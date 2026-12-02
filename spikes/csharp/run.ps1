@@ -9,5 +9,5 @@ Pop-Location
 cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.0+v0.32.0
 uniffi-bindgen-cs --library ../../target/$target/release/ledger_core.dll --out-dir gen
 Copy-Item ../../target/$target/release/ledger_core.dll .
-Copy-Item gen/*.cs .
 dotnet run -c Release
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

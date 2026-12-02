@@ -29,14 +29,35 @@ Notes from the Mac:
 - No parameter or field may be named `void` (it breaks the generated C header); the field is `is_void`.
 - Dates cross as `"YYYY-MM-DD"` strings (a UniFFI custom type over `chrono::NaiveDate`).
 
-## Windows (C#) — NOT YET VERIFIED (needs the Windows PC)
+## Windows (C#) — verified 2026-12-01
 
-1. Install Rust (rustup, MSVC toolchain), Visual Studio Build Tools with the C++ workload, the .NET 8 SDK, git and Claude Code.
-2. `git clone https://github.com/christoarmani/ledger.git`, then `sh scripts/install-hooks.sh` (from Git Bash).
-3. `powershell -ExecutionPolicy Bypass -File spikes\csharp\run.ps1`
-   It picks `x86_64-` or `aarch64-pc-windows-msvc` from `%PROCESSOR_ARCHITECTURE%`, builds `ledger_core.dll`,
-   installs `uniffi-bindgen-cs` at the pinned tag, generates the C# file and runs the console app.
-4. The output must match the Mac's eleven lines (timing will differ). `Program.cs` was written on the Mac without a
-   compiler, so generated names (namespace, `LedgerCoreMethods`, `SpikeException.NotFound`, field casing) may need small fixes.
-5. Record the exact versions, chip and timing here. If the C# bindings can't be made to work, stop and tell Chris
-   (fallback: hand-written C ABI with JSON strings).
+- Windows 11 Pro, AMD Ryzen 7 7800X3D (x64, `x86_64-pc-windows-msvc`).
+- Rust 1.100.1 (rustup, MSVC), Visual Studio 2022 Build Tools with the C++ workload, .NET SDK 8.0.428, all installed with winget.
+- C# bindings from NordSecurity `uniffi-bindgen-cs` **v0.12.0+v0.32.0** (`cargo install --git ... --tag`).
+- Run: `powershell -ExecutionPolicy Bypass -File spikes\csharpun.ps1` (builds `ledger_core.dll`, regenerates
+  the bindings into `spikes\csharp\gen\`, runs the console app; exits non-zero if the C# build or run fails).
+
+Output, identical to the Mac's eleven lines (timing differs):
+```
+core_version: 0.1.0
+balance cents: -114548
+caught NotFound id: 42
+memo set: a memo | memo empty: nil
+rows: 50000 last payee: Payee 49999 in 20.8 ms
+reconcile difference: 0
+schedule entries: 1
+second open: AlreadyOpen
+balance Checking: 25000
+balance Savings: 25000
+unmatched transfers: 0
+```
+The 50,000-row list took 14–21 ms across runs. `cargo test --workspace` also passes on this PC (48 tests, restore included).
+
+Notes from Windows (useful for the WinUI app):
+- Generated records use PascalCase properties (`Cents`, `Memo`, `DifferenceCents`), but error-variant fields keep
+  the Rust name (`SpikeException.NotFound.id`).
+- `Vec<T>` crosses as `T[]`, not `List<T>`. `NaiveDate` is `using NaiveDate = String`.
+- Generated types are `internal`, so the generated file must be compiled into the app project itself.
+- The generator only writes `gen\ledger_core.cs`; SDK projects compile it from there, so it must not also be copied
+  next to the project (that duplicated every type). The project needs `ImplicitUsings` and `AllowUnsafeBlocks`.
+- The generator tries to format with CSharpier and warns if it isn't installed; that's harmless.

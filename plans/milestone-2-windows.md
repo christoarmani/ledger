@@ -1,0 +1,132 @@
+# Milestone 2 — Windows app (detailed plan)
+
+Status: **approved by Chris 2026-12-01.**
+Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
+Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
+for code, code-review before meaningful commits). Commit only when Chris asks.
+
+## Before step 1 (gates from the Milestone 1 plan)
+
+| Gate | State |
+|---|---|
+| C# bindings spike and step 10 C# scenario (`spikes\csharp\run.ps1`) | **Passed 2026-12-01** on this PC (`docs/BINDINGS.md`) |
+| Step 6 real-data check (Chris's and Dad's exports) | Open — Chris |
+| Step 6 speed check: register query on the largest real account ≤ 100 ms, else paging first | Open — comes with step 6 |
+| `v0.1.0-core` tag | Open — after step 6 and the Windows check |
+| CI pushed (`gh auth refresh -h github.com -s workflow`) | Open — Chris. `ci.yml` isn't in the repo (it was only on the Mac). `cargo test --workspace` passed by hand on this PC, restore test included. |
+
+Steps 1–3 below use invented data only, so they can start before step 6 closes. Step 9 (import wizard) and step 11 (Dad's PC)
+must wait for step 6. If step 6 changes the core API, the app follows; the binding layer is regenerated, never hand-edited.
+
+## Tech choices (fixed here)
+
+- **WinUI 3 / Windows App SDK 2.7, .NET 10, C#** (.NET 10 instead of 8: .NET 8 support ended 10 Nov 2026; Chris chose 10 on 2026-12-01), unpackaged (`WindowsPackageType=None`, self-contained Windows App SDK)
+  so Velopack can install it per user with no MSIX/Store. x64 build; add arm64 only if Dad's PC needs it.
+- **Bindings:** `uniffi-bindgen-cs` (pinned in `docs/BINDINGS.md`) run by a script `windows/gen-bindings.ps1` that builds
+  `ledger_core.dll` and writes the generated `.cs` into `windows/LedgerKit/Generated/` (gitignored, regenerated on
+  every build so it can never drift from the core). `LedgerKit.csproj` runs it before each build and copies the DLL.
+- **Structure:** `windows/Ledger.slnx` with `LedgerKit/` (class library: generated bindings plus UI-free logic such as
+  `Format`, `Prefs`, `SyncedFolders`), `Ledger/` (the WinUI app) and `Ledger.Tests/` (xUnit against `LedgerKit` and a
+  temp `.ldg`). The generated types are `internal`, so `LedgerKit` grants `InternalsVisibleTo` to the app and the tests.
+  Step 1's shell is plain code-behind; `CommunityToolkit.Mvvm` is added only if the register (step 2) needs it.
+  No DI container: `MainWindow` owns the open `LedgerFile`.
+- **Money and dates in the UI:** one small `Format` class: cents ↔ `"1,234.56"` / `"(12.00)"` parsing that matches the core's
+  rules, and `"YYYY-MM-DD"` ↔ M/D/YYYY. No `double`/`decimal` money anywhere in the app; amounts stay `long` cents.
+- **Errors:** one `ErrorPresenter` turns `LedgerException` into ContentDialogs: `Invalid` shows its message,
+  `Reconciled` shows the SPEC wording and retries with `allowReconciled: true` on OK, `AlreadyOpen` shows
+  "This file is already open", `TooNew`, `Db`, `Io` show a plain message.
+- **Per-computer preferences** (last file, text size, window size) in `%LOCALAPPDATA%\Ledger\settings.json`, not in the
+  `.ldg`. File-level settings (backup folder, payee auto-delete) use `setting`/`set_setting`.
+
+## Steps
+
+Each step ends with: it builds, `dotnet test windows` passes, Chris has seen it run on this PC, then one commit.
+
+### 1. Shell, file open, first run (screens 2, 13)
+- `MainWindow`: title bar "Ledger — Dad.ldg", `MenuBar` (File: New, Open, Import from Quicken, Back Up Now, Restore,
+  Export CSV, Exit; Edit: Undo; View: Text Size; Help: About), `NavigationView` left pane with Settings at the bottom.
+- Sidebar: accounts grouped Spending (checking, cash) / Savings / Credit with ending balance, "Reconciled M/D/YYYY"
+  under each, then Scheduled, Payees, Categories, then the backup line. Drag to reorder (`reorder_accounts`), context
+  menu Rename / Close account / New account, "Show closed accounts" toggle.
+- First run (13) when there is no last file; otherwise reopen it. Missing last file → first run with a note.
+- New files default to `%USERPROFILE%\Ledger\`. Synced-folder warning when the chosen path is under OneDrive
+  (`%OneDrive%`, `%OneDriveConsumer%`, `%OneDriveCommercial%`), iCloud Drive or Dropbox (`%USERPROFILE%\Dropbox`, or
+  Dropbox's `info.json`).
+- Single instance: `AppInstance.FindOrRegisterForKey`; a second launch activates the first window. `AlreadyOpen` from
+  the core (another user or app) shows the message.
+- At launch and when the date changes (a 1-minute `DispatcherTimer` comparing `DateOnly.Today`):
+  `run_due_schedules`, `daily_backup_if_due`, `apply_payee_auto_delete`, then refresh.
+- Edit → Undo (`Ctrl+Z` outside text fields) calls `undo()` and refreshes; disabled when `can_undo()` is false.
+**Verify:** create, close, reopen a file; second launch activates the first; OneDrive path warns; undo after a rename.
+
+### 2. Register (screen 2) — the biggest step
+- Stock `ListView` with a two-line `DataTemplate` (line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance;
+  line 2: Category or `--Split--` or `[Account]` · Memo). UI virtualization on; opens scrolled to the bottom on a blank row.
+- Only the row being edited swaps to an edit template (TextBoxes, an `AutoSuggestBox` for payee and for category, Save
+  button). Tab / Shift-Tab order Date → Chk # → Payee → Payment → Deposit → Category → Memo; Enter saves and opens a
+  new blank row; Esc cancels. Date field: `+` / `-` one day, `T` today. Chk # suggests `next_check_number`.
+- Picking a payee fills memorized amount and category (`payee_defaults`) and jumps to Payment.
+- Clr click cycles blank → c → R via `set_cleared` (R asks first).
+- Context menu: Delete, Void/Un-void, Go to other side (transfers). Reconciled guard through `ErrorPresenter`.
+- In-register filter from the toolbar Search box (client-side filter on the loaded rows).
+- View → Text Size (Small / Medium / Large) as a resource scale on the register and lists; saved per computer.
+- **Performance check first:** before building the editing, load an invented 50,000-row file (made by a test helper)
+  and measure open-to-bottom time and scroll smoothness. If it is poor, stop and tell Chris (options: paging in the
+  core, or `ItemsRepeater`).
+**Verify:** keyboard walk-through on invented data; void shows 0.00 VOID; edit of a reconciled amount asks; xUnit tests
+for `Format` parsing and the row view model.
+
+### 3. Split editor and Transfer Money (screens 3, 4)
+- Split editor as a ContentDialog: Category · Memo · Amount lines, `[Account]` allowed, Total and Remaining, Done only
+  at 0.00, Cancel leaves the row unchanged.
+- Transfer Money dialog: From (defaults to the account on screen), To, Amount, Date, Memo → `transfer_money`.
+**Verify:** split with a transfer line creates the other side; editing the other side of a split transfer shows the
+core's `Invalid` message.
+
+### 4. Reconcile (screens 5, 6)
+- Details dialog → `start_reconcile`; prior balance prefilled; optional service charge / interest with date and
+  category. Update Balance… → `update_balance`.
+- Ticking page replaces the register: two columns from `reconcile_items`, Mark All, live Cleared / Statement / Difference
+  from `reconcile_status`, Cancel (`cancel_reconcile`), Finish Later (just leave), Done (`finish_reconcile`, offering the
+  adjustment when the difference isn't 0.00). Resume via `reconcile_session` when Reconcile is pressed again.
+**Verify:** reconcile to zero, Finish Later and resume, Cancel, adjustment, credit card.
+
+### 5. Scheduled (screens 7, 8, 9)
+- This Month with month arrows and totals; All with New Schedule; editor ContentDialog (Bill / Income one line,
+  Group several). Double-click jumps to the register entry (`register_position`).
+**Verify:** create a monthly group of 13 transfers, run, see them in This Month and in both registers.
+
+### 6. Payees and Categories (screens 10, 11)
+- Payees: search, Edit, Merge/Rename, Delete, auto-delete Off/12/18/24 (`payees.auto_delete_months`).
+- Categories: tree shown by indent, search, All/Income/Expense filter, New Category, edit, Hide, Delete asking for a
+  replacement when in use.
+
+### 7. Search (screen 12)
+- Toolbar Search with This account / All accounts; All shows the results list in the main area; double-click jumps.
+
+### 8. Backup settings (screen 15) and the backup indicator
+- Settings page: daily switch, folder picker, Back Up Now (save dialog), Restore… (explains the before-restore copy).
+- Sidebar line from `backup_status`; warning style and reason after 3 days.
+
+### 9. Import wizard and CSV export (screens 14, 16) — after step 6
+- Import: pick QIF, pick the new `.ldg` path (synced-folder warning), run `import_qif`, then the balance check table;
+  Done only when every account matches to the cent; accounts not imported listed below. Then the closed-accounts tick list.
+- Export CSV dialog → system save dialog → `export_csv`.
+**Verify:** with Chris's real export from `private/` — the agent only runs the app; Chris reads the screen.
+
+### 10. Velopack and release
+- `vpk pack` in a GitHub Actions workflow on tag `win-v*`, publishing to GitHub Releases; the app checks for updates at
+  launch (`UpdateManager` with `GithubSource`) and offers to restart. Unsigned ("unknown publisher" accepted per SPEC).
+- Needs the CI `workflow` permission from Milestone 1.
+
+### 11. Dad's PC
+- Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side
+  for a few weeks, compare balances account by account, then retire Quicken. No second import.
+
+## Risks
+- `ListView` editing with a two-line template and full keyboard control is the hardest part; step 2 starts with the
+  50,000-row check and a keyboard prototype before the rest of the register.
+- Unpackaged WinUI 3 plus Velopack: confirm in step 1 that an unpackaged self-contained build runs on a clean user
+  account, so step 10 has no surprises.
+- Core API changes from step 6 regenerate the bindings; any name changes surface as build errors, which is the intent.
+- When `windows/` exists, `spikes/` is deleted (Milestone 1 step 10).
