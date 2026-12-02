@@ -176,6 +176,7 @@ struct EditRow: View {
     let onSave: () -> Void
     let onCancel: () -> Void
     let onPayeeDone: () -> Void
+    let onSplit: () -> Void
 
     var body: some View {
         let split = reg.draft.keptSplits != nil
@@ -201,6 +202,7 @@ struct EditRow: View {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
                 TextField("Category", text: $reg.draft.category).frame(width: Col.category)
                     .focused($focus, equals: .category).disabled(split)
+                Button("Split…", action: onSplit).controlSize(.small)
                 TextField("Memo", text: $reg.draft.memo).focused($focus, equals: .memo)
                 Button("Save", action: onSave).controlSize(.small)
             }
@@ -228,11 +230,12 @@ struct RegisterView: View {
     @State var reg: RegisterState
     /// A change the core refused because the entry is reconciled; retried with allowReconciled on confirm.
     @State private var guarded: Guarded?
+    @State private var splitting = false
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
     var body: some View {
         RegisterTable(reg: reg, version: reg.version,
-                      edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: payeeDone) },
+                      edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: payeeDone, onSplit: { splitting = true }) },
                       menu: menu)
             .searchable(text: $reg.filter, placement: .toolbar, prompt: "Filter Register")
             .onChange(of: reg.filter) { reg.applyFilter() }
@@ -244,6 +247,7 @@ struct RegisterView: View {
                         .help("New Entry")
                 }
             }
+            .sheet(isPresented: $splitting) { SplitEditor(reg: reg, onDone: applySplit) }
             .confirmationDialog("This entry is reconciled.", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
                 Button("Change It Anyway") { if let g = guarded { guarded = nil; attempt(g.change, allow: true, then: g.then) } }
                 Button("Cancel", role: .cancel) {}
@@ -292,6 +296,20 @@ struct RegisterView: View {
 
     private func cancel() { reg.endEdit() }
 
+    /// One line back from the split editor makes a normal entry again; several make a split entry.
+    private func applySplit(_ lines: [SplitInput]) {
+        let total = lines.reduce(Int64(0)) { $0 + $1.amountCents }
+        reg.draft.payment = total < 0 ? Format.money(-total) : ""
+        reg.draft.deposit = total > 0 ? Format.money(total) : ""
+        if lines.count == 1, let l = lines.first {
+            reg.draft.keptSplits = nil
+            reg.draft.category = l.transferAccountId.flatMap { reg.transferNames[$0] } ?? l.categoryId.flatMap { reg.categoryNames[$0] } ?? ""
+        } else {
+            reg.draft.keptSplits = lines
+            reg.draft.category = "--Split--"
+        }
+    }
+
     /// Leaving Payee: complete to the first memorized payee that starts with what was typed, then fill its amount and category.
     private func payeeDone() {
         guard let file = model.file else { return }
@@ -327,10 +345,11 @@ struct EditHost: View {
     let onSave: () -> Void
     let onCancel: () -> Void
     let onPayeeDone: () -> Void
+    let onSplit: () -> Void
     @FocusState private var focus: Field?
 
     var body: some View {
-        EditRow(reg: reg, focus: $focus, onSave: onSave, onCancel: onCancel, onPayeeDone: onPayeeDone)
+        EditRow(reg: reg, focus: $focus, onSave: onSave, onCancel: onCancel, onPayeeDone: onPayeeDone, onSplit: onSplit)
             .padding(.horizontal, 8)
             .onAppear { DispatchQueue.main.async { focus = .date } }
     }

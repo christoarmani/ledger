@@ -6,6 +6,7 @@ struct MainView: View {
     @AppStorage("showClosedAccounts") private var showClosed = false
     @State private var selection: Int64?
     @State private var newAccount = false
+    @State private var transfer = false
 
     private static let groups: [(String, Set<AccountKind>)] = [
         ("Spending", [.checking, .cash]), ("Savings", [.savings]), ("Credit", [.credit]),
@@ -50,6 +51,14 @@ struct MainView: View {
             }
         }
         .sheet(isPresented: $newAccount) { NewAccountSheet(model: model) }
+        .sheet(isPresented: $transfer) { TransferMoneySheet(model: model, fromAccount: selection) }
+        .toolbar {
+            ToolbarItem {
+                Button("Transfer Money…", systemImage: "arrow.left.arrow.right") { transfer = true }
+                    .help("Transfer Money")
+                    .disabled(model.accounts.filter { !$0.closed }.count < 2)
+            }
+        }
     }
 }
 
