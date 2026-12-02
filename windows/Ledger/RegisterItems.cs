@@ -21,9 +21,10 @@ public static class Cols
         _ => (14d, 1d),
     };
     static GridLength W(double px) => new(px * Scale);
-    public static GridLength Date => W(116); // room for 12/31/2026 plus the text box's clear button
-    public static GridLength Chk => W(60);
+    public static GridLength Date => W(116); // room for 12/31/2026 in a text box
+    public static GridLength Chk => W(72); // room for a 5-digit number in a text box
     public static GridLength Amount => W(96);
+    public static GridLength Deposit => W(120);
     public static GridLength Clr => W(36);
     public static GridLength Balance => W(108);
     public static GridLength Category => W(240);
@@ -70,10 +71,11 @@ static class Rows
     }
 
     /// On the row template's root (a Grid), because the stock ListViewItem never paints its own Background. The stripe is
-    /// translucent and lies over the hover and selection fill, so both still show.
+    /// translucent and lies over the hover and selection fill, so both still show. An entry keeps its stripe while it is
+    /// edited; the blank new row has none.
     static void Stripe(ListView list, SelectorItem row, int index)
     {
-        if (row.ContentTemplateRoot is Panel p) p.Background = index % 2 == 1 ? list.BorderBrush : Clear;
+        if (row.ContentTemplateRoot is Panel p) p.Background = index % 2 == 1 && list.Items[index] is not EditItem { IsNew: true } ? list.BorderBrush : Clear;
     }
 
     static readonly Brush Clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // not null: the whole row takes clicks
@@ -153,6 +155,13 @@ internal sealed class Names
         return q.Length == 0 ? null : _categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value))
             .Where(n => n.Contains(q, StringComparison.OrdinalIgnoreCase)).Order().Take(12).ToList();
     }
+}
+
+public sealed partial class RowStyles : StyleSelector
+{
+    public Style? Read { get; set; }
+    public Style? Edit { get; set; }
+    protected override Style? SelectStyleCore(object item, DependencyObject container) => item is EditItem ? Edit : Read;
 }
 
 public sealed partial class RowTemplates : DataTemplateSelector

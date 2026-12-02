@@ -87,6 +87,10 @@ final class RegisterState {
         let pay = draft.payment.isEmpty ? 0 : parseMoney(text: draft.payment)
         let dep = draft.deposit.isEmpty ? 0 : parseMoney(text: draft.deposit)
         guard let pay, let dep else { return .failure("Enter the amount as a number, like 12.50.") }
+        // 0.00 is fine when typed. A split entry's amount comes from its lines.
+        if draft.keptSplits == nil, draft.payment.isEmpty, draft.deposit.isEmpty {
+            return .failure("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.")
+        }
         let amount = dep - pay
         var splits: [SplitInput]
         if let kept = draft.keptSplits {
@@ -133,7 +137,8 @@ struct Draft {
         date = Format.date(t.date)
         chk = t.chkNo
         payee = t.payee
-        payment = t.amountCents < 0 ? Format.money(-t.amountCents) : ""
+        // A zero entry shows 0.00, since saving needs an amount.
+        payment = t.amountCents <= 0 ? Format.money(-t.amountCents) : ""
         deposit = t.amountCents > 0 ? Format.money(t.amountCents) : ""
         cleared = t.cleared
         self.category = category
@@ -355,6 +360,8 @@ struct RegisterView: View {
 
     private func save() {
         guard let file = model.file, let id = reg.editing else { return }
+        // Enter on an untouched new row saves nothing.
+        if id == RegisterState.newRow, reg.canOpenAnother { return }
         switch reg.input() {
         case .failure(let e): model.alert = e.message
         case .success(let input):
@@ -375,7 +382,7 @@ struct RegisterView: View {
     /// One line back from the split editor makes a normal entry again; several make a split entry.
     private func applySplit(_ lines: [SplitInput]) {
         let total = lines.reduce(Int64(0)) { $0 + $1.amountCents }
-        reg.draft.payment = total < 0 ? Format.money(-total) : ""
+        reg.draft.payment = total <= 0 ? Format.money(-total) : ""
         reg.draft.deposit = total > 0 ? Format.money(total) : ""
         if lines.count == 1, let l = lines.first {
             reg.draft.keptSplits = nil
@@ -396,7 +403,7 @@ struct RegisterView: View {
         reg.draft.payee = match.name
         // Fill only an entry with no amount yet, so editing an old entry never overwrites it.
         guard reg.draft.payment.isEmpty, reg.draft.deposit.isEmpty, reg.draft.keptSplits == nil else { return }
-        if let a = match.amountCents {
+        if let a = match.amountCents, a != 0 {
             if a < 0 { reg.draft.payment = Format.money(-a) } else { reg.draft.deposit = Format.money(a) }
         }
         if !match.isSplit, let c = match.categoryId {

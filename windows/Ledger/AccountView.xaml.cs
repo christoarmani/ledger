@@ -143,7 +143,8 @@ public sealed partial class AccountView : UserControl
         row.DateBox.Text = Format.Date(t.Date);
         row.ChkBox.Text = t.ChkNo;
         row.PayeeBox.Text = t.Payee;
-        row.PaymentBox.Text = t.AmountCents < 0 ? Format.Money(-t.AmountCents) : "";
+        // A zero entry shows 0.00, since saving needs an amount.
+        row.PaymentBox.Text = t.AmountCents <= 0 ? Format.Money(-t.AmountCents) : "";
         row.DepositBox.Text = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "";
         row.Cleared = t.Cleared;
         row.CategoryBox.Text = line.Category;
@@ -173,9 +174,19 @@ public sealed partial class AccountView : UserControl
         row.PayeeBox.TextChanged += (box, e) =>
         {
             if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+            row.PayeeHighlighted = false;
             box.ItemsSource = box.Text.Trim().Length == 0 ? null : _file.Payees(box.Text.Trim()).Select(p => p.Name).Take(12).ToList();
         };
-        row.PayeeBox.SuggestionChosen += (_, _) => { PayeeDone(row); row.PaymentBox.Focus(FocusState.Keyboard); };
+        // Raised for every arrow key press in the list, so it isn't a pick yet. Enter or a click is, through QuerySubmitted.
+        row.PayeeBox.SuggestionChosen += (_, _) => row.PayeeHighlighted = true;
+        row.PayeeBox.QuerySubmitted += (box, e) =>
+        {
+            if (e.ChosenSuggestion is not string name) return;
+            row.PayeeHighlighted = false;
+            box.Text = name;
+            PayeeDone(row);
+            row.PaymentBox.Focus(FocusState.Keyboard);
+        };
         row.PayeeBox.LostFocus += (_, _) => PayeeDone(row);
         row.CategoryBox.TextChanged += (box, e) =>
         {
@@ -198,12 +209,18 @@ public sealed partial class AccountView : UserControl
         var typed = row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
         Payee? match;
-        try { match = _file.Payees(typed).FirstOrDefault(p => p.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase)); }
+        try
+        {
+            var found = _file.Payees(typed);
+            // A full name wins over a longer one that starts with it.
+            match = found.FirstOrDefault(p => p.Name.Equals(typed, StringComparison.OrdinalIgnoreCase))
+                ?? found.FirstOrDefault(p => p.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
+        }
         catch (LedgerException) { return; }
         if (match is null) return;
         row.PayeeBox.Text = match.Name;
         if (row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled) return;
-        if (match.AmountCents is { } a)
+        if (match.AmountCents is { } a and not 0)
         {
             if (a < 0) row.PaymentBox.Text = Format.Money(-a);
             else row.DepositBox.Text = Format.Money(a);
@@ -246,6 +263,12 @@ public sealed partial class AccountView : UserControl
             problem = "Enter the amount as a number, like 12.50.";
             return null;
         }
+        // 0.00 is fine when typed. A split entry's amount comes from its lines.
+        if (row.KeptSplits is null && row.PaymentBox.Text.Trim().Length == 0 && row.DepositBox.Text.Trim().Length == 0)
+        {
+            problem = "Enter a payment or deposit amount. Use 0.00 for an entry with no amount.";
+            return null;
+        }
         SplitInput[] splits;
         // A split entry's lines are changed in the split editor; here only the other fields change.
         if (row.KeptSplits is { } kept) splits = kept;
@@ -276,7 +299,7 @@ public sealed partial class AccountView : UserControl
         var editor = new SplitEditor(XamlRoot, _names, AccountId, row);
         if (await editor.ShowAsync() != ContentDialogResult.Primary || editor.Lines is not { } lines) return;
         var total = lines.Sum(l => l.AmountCents);
-        row.PaymentBox.Text = total < 0 ? Format.Money(-total) : "";
+        row.PaymentBox.Text = total <= 0 ? Format.Money(-total) : "";
         row.DepositBox.Text = total > 0 ? Format.Money(total) : "";
         if (lines.Length == 1)
         {

@@ -7,14 +7,14 @@
         <DataTemplate x:Key="ReadTemplate" x:DataType="local:ReadItem">
             <!-- The outer grid carries the stripe, so fading a reconciled entry leaves the stripe alone. -->
             <Grid>
-                <Grid ColumnSpacing="8" Padding="12,4" Opacity="{x:Bind Opacity}">
+                <Grid ColumnSpacing="8" Padding="16,4" Opacity="{x:Bind Opacity}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
                         <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
                         <ColumnDefinition Width="{x:Bind local:Cols.Clr}" />
-                        <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                        <ColumnDefinition Width="{x:Bind local:Cols.Deposit}" />
                         <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -41,11 +41,30 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="EditTemplate" x:DataType="local:EditItem">
-            <Grid Padding="12,0">
+            <Grid Padding="16,0">
                 <ContentPresenter Content="{x:Bind Row}" />
             </Grid>
         </DataTemplate>
         <local:RowTemplates x:Key="Templates" Read="{StaticResource ReadTemplate}" Edit="{StaticResource EditTemplate}" />
+        <Style x:Key="ReadRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+        <!-- The row being edited has no hover or selection highlight. -->
+        <Style x:Key="EditRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource ReadRow}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="Stretch" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <local:RowStyles x:Key="Styles" Read="{StaticResource ReadRow}" Edit="{StaticResource EditRowStyle}" />
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -57,7 +76,7 @@
                 <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" Click="Reconcile_Click" />
             </StackPanel>
         </Grid>
-        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1"
+        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
@@ -65,7 +84,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Clr}" />
-                <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                <ColumnDefinition Width="{x:Bind local:Cols.Deposit}" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="Date" />
@@ -81,20 +100,12 @@
                 x:Name="List"
                 BorderBrush="{ThemeResource RowStripeBrush}"
                 SelectionMode="Single"
+                ScrollViewer.VerticalScrollBarVisibility="Hidden"
                 ItemTemplateSelector="{StaticResource Templates}"
+                ItemContainerStyleSelector="{StaticResource Styles}"
                 PreviewKeyDown="List_PreviewKeyDown"
                 DoubleTapped="List_DoubleTapped"
-                RightTapped="List_RightTapped">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="0" />
-                        <Setter Property="MinHeight" Value="0" />
-                        <Setter Property="BorderThickness" Value="0,0,0,1" />
-                        <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                    </Style>
-                </ListView.ItemContainerStyle>
-            </ListView>
+                RightTapped="List_RightTapped" />
         </Grid>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="16,8">
             <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

@@ -5,46 +5,50 @@
     xmlns:local="using:Ledger"
     PreviewKeyDown="Row_PreviewKeyDown">
     <!-- Wireframe 2's edit row: line 1 Date · Chk # · Payee · Payment · Clr · Deposit · Save; line 2 Category · Memo.
-         Tab order (SPEC): Date, Chk #, Payee, Payment, Deposit, Category, Memo. -->
-    <Grid ColumnSpacing="8" RowSpacing="4" Padding="0,4">
+         Tab order (SPEC): Date, Chk #, Payee, Payment, Deposit, Category, Memo.
+         TextWrapping="Wrap" is there because a wrapping TextBox has no clear (X) button.
+         Date, Chk #, Payee and Category move left by a text box's 11 px inset, so their text lines up with the rows above. Deposit moves right by its 7 px.
+         Save and Memo reach 11 px past the right edge, so the row has the same 5 px margin on all four sides.
+         Category and Split… share Payee's column and Memo starts at Payment's, so the corners meet at any width. -->
+    <Grid ColumnSpacing="8" RowSpacing="8" Padding="0,5">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
             <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
             <ColumnDefinition Width="{x:Bind local:Cols.Clr}" />
-            <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+            <ColumnDefinition Width="{x:Bind local:Cols.Deposit}" />
             <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition />
             <RowDefinition />
         </Grid.RowDefinitions>
-        <TextBox x:Name="DateBox" x:FieldModifier="internal" PlaceholderText="Date" TabIndex="1"
+        <TextBox x:Name="DateBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" PlaceholderText="Date" TabIndex="1"
                  BeforeTextChanging="DateBox_BeforeTextChanging" />
-        <TextBox x:Name="ChkBox" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Chk #" TabIndex="2" />
-        <AutoSuggestBox x:Name="PayeeBox" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Payee" TabIndex="3"
+        <TextBox x:Name="ChkBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Chk #" TabIndex="2" />
+        <AutoSuggestBox x:Name="PayeeBox" Margin="-11,0,0,0" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Payee" TabIndex="3"
                         UpdateTextOnSelect="True" />
-        <TextBox x:Name="PaymentBox" x:FieldModifier="internal" Grid.Column="3" PlaceholderText="Payment" TabIndex="4"
+        <TextBox x:Name="PaymentBox" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="3" PlaceholderText="Payment" TabIndex="4"
                  TextAlignment="Right" InputScope="Number" />
         <Button x:Name="ClrButton" x:FieldModifier="internal" Grid.Column="4" IsTabStop="False" Padding="0" MinWidth="0"
                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="ClrButton_Click"
                 ToolTipService.ToolTip="Cleared: blank, c (cleared) or R (reconciled)" />
-        <TextBox x:Name="DepositBox" x:FieldModifier="internal" Grid.Column="5" PlaceholderText="Deposit" TabIndex="5"
+        <TextBox x:Name="DepositBox" Margin="0,0,-7,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="5" PlaceholderText="Deposit" TabIndex="5"
                  TextAlignment="Right" InputScope="Number" />
-        <Button x:Name="SaveButton" x:FieldModifier="internal" Grid.Column="6" Content="Save" TabIndex="8"
+        <Button x:Name="SaveButton" x:FieldModifier="internal" Grid.Column="6" Margin="7,0,-11,0" Content="Save" TabIndex="8"
                 Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
-        <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" ColumnSpacing="8">
+        <Grid Grid.Row="1" Grid.Column="2" ColumnSpacing="8" Margin="-11,0,0,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{x:Bind local:Cols.Category}" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="CategoryBox" x:FieldModifier="internal" PlaceholderText="Category" TabIndex="6"
                             UpdateTextOnSelect="True" />
             <Button x:Name="SplitButton" Grid.Column="1" Content="Split…" IsTabStop="False" Click="SplitButton_Click"
                     ToolTipService.ToolTip="Split this entry across categories or accounts" />
-            <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Memo" TabIndex="7" />
         </Grid>
+        <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="4" Margin="0,0,-11,0"
+                 PlaceholderText="Memo" TabIndex="7" />
     </Grid>
 </UserControl>
