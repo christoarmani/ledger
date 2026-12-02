@@ -140,4 +140,58 @@ public class CoreTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    /// Step 4: the reconcile calls the ticking page makes.
+    [Fact]
+    public void Reconcile()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var chk = f.CreateAccount("Checking", AccountKind.Checking);
+            var fees = f.CreateCategory(null, "Bank Fees", false, "");
+            TxnInput Entry(long account, string date, long cents) =>
+                new(account, date, "", "Store", "", Cleared.None, [new SplitInput(null, null, cents, "")]);
+            f.AddTransaction(Entry(chk, "2026-11-02", 100000));
+            f.AddTransaction(Entry(chk, "2026-11-10", -2500));
+            f.AddTransaction(Entry(chk, "2026-12-20", -999)); // after the statement: listed, but Mark All skips it
+
+            // Statement: 1,000.00 in, 25.00 out, 2.50 service charge → 972.50.
+            f.StartReconcile(chk, "2026-11-30", 0, 97250, new StatementLine(250, "2026-11-30", fees), null);
+            Assert.NotNull(f.ReconcileSession(chk)); // Finish Later just leaves; the session is still there
+            Assert.Equal(4, f.ReconcileItems(chk).Length); // the three entries and the service charge
+            Assert.Equal(97500L, f.ReconcileStatus(chk).DifferenceCents); // the service charge entry starts ticked
+            f.MarkAll(chk);
+            Assert.Equal(0L, f.ReconcileStatus(chk).DifferenceCents);
+            f.ToggleCleared(f.ReconcileItems(chk).First(t => t.AmountCents == -2500).Id);
+            Assert.Equal(-2500L, f.ReconcileStatus(chk).DifferenceCents);
+            f.CancelReconcile(chk);
+            Assert.Null(f.ReconcileSession(chk));
+
+            // Again, finishing with a 1.00 difference adds an adjustment.
+            f.StartReconcile(chk, "2026-11-30", 0, 97400, null, null); // Cancel took the service charge entry away too
+            f.MarkAll(chk);
+            Assert.Equal(-100L, f.ReconcileStatus(chk).DifferenceCents);
+            f.FinishReconcile(chk, true);
+            Assert.Null(f.ReconcileSession(chk));
+            Assert.All(f.RegisterLines(chk).Where(r => r.Date != "2026-12-20"), r => Assert.Equal(Cleared.Reconciled, r.Cleared));
+            Assert.Equal(97400L - 999, f.EndingBalance(chk));
+
+            // Update Balance: one adjustment entry, no ticking.
+            f.UpdateBalance(chk, "2026-12-21", 100000);
+            Assert.Equal(100000L, f.EndingBalance(chk));
+
+            // A credit card reconciles the same way against the statement balance.
+            var visa = f.CreateAccount("Visa", AccountKind.Credit);
+            f.AddTransaction(Entry(visa, "2026-11-05", -5000));
+            f.AddTransaction(Entry(visa, "2026-11-20", 2000));
+            f.StartReconcile(visa, "2026-11-30", 0, -3000, null, null);
+            f.MarkAll(visa);
+            Assert.Equal(0L, f.ReconcileStatus(visa).DifferenceCents);
+            f.FinishReconcile(visa, false);
+            Assert.Null(f.ReconcileSession(visa));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) built 2026-12-02, not yet committed.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) built 2026-12-02, not yet committed.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -115,6 +115,18 @@ open accounts); From defaults to the account on screen, Date to today.
   from `reconcile_status`, Cancel (`cancel_reconcile`), Finish Later (just leave), Done (`finish_reconcile`, offering the
   adjustment when the difference isn't 0.00). Resume via `reconcile_session` when Reconcile is pressed again.
 **Verify:** reconcile to zero, Finish Later and resume, Cancel, adjustment, credit card.
+
+**Done (2026-12-02).** Follows `mac/Ledger/Reconcile.swift`. The register toolbar's Reconcile button opens the details
+dialog (prior balance prefilled from the reconciled entries; service charge / interest with date, defaulting to the
+statement date, and category; Update Balance… switches the same dialog to Date + Balance). Continue replaces the register
+with the ticking page; Cancel, Finish Later and Done put the register back. The Mac opens the ticking page in its own
+window instead; the behaviour is the same.
+- Checked in the app on invented entries: Wallet reconciled to zero with a 1.00 service charge, after a Finish Later and
+  resume; a second reconcile finished with a −3.75 Balance Adjustment; Visa (credit card) ticked, cancelled (the tick
+  came off), then reconciled to zero; Update Balance added a 5.00 adjustment. `CoreTests.Reconcile` covers the same calls.
+- The ticking list shows every unreconciled entry, including ones after the statement date (as on the Mac); Mark All
+  ticks only up to the statement date. The service charge / interest entries start ticked; Cancel removes them.
+- Debug builds now log unhandled exceptions to `%TEMP%\ledger-debug.log`.
 
 ### 5. Scheduled (screens 7, 8, 9)
 - This Month with month arrows and totals; All with New Schedule; editor ContentDialog (Bill / Income one line,

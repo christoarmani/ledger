@@ -19,6 +19,8 @@ public sealed partial class AccountView : UserControl
     readonly Action _sidebarChanged;
     readonly Action _undo;
     public long AccountId { get; }
+    /// The register page; the reconcile page takes its place while ticking.
+    readonly UIElement _register;
 
     RegisterLine[] _rows = [];
     Names? _names;
@@ -37,6 +39,7 @@ public sealed partial class AccountView : UserControl
         _undo = undo;
         AccountId = account.Id;
         NameText.Text = account.Name;
+        _register = (UIElement)Content;
         Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
         Loaded += (_, _) => Reload();
     }
@@ -263,6 +266,27 @@ public sealed partial class AccountView : UserControl
         }
         else row.KeptSplits = lines;
         row.MemoBox.Focus(FocusState.Keyboard);
+    }
+
+    // ---- Reconcile ----
+
+    /// An unfinished reconcile (Finish Later) resumes at the ticking page; otherwise the statement details come first.
+    async void Reconcile_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_file.ReconcileSession(AccountId) is null)
+            {
+                if (_names is null) return;
+                var prior = _rows.Where(r => r.Cleared == Cleared.Reconciled).Sum(r => r.AmountCents);
+                var start = new ReconcileStartDialog(XamlRoot, _file, _names, AccountId, NameText.Text, prior);
+                if (await start.ShowAsync() != ContentDialogResult.Primary) return;
+                _sidebarChanged();
+                if (!start.Started) { Reload(); return; } // Update Balance
+            }
+        }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        Content = new ReconcileView(_file, AccountId, NameText.Text, _sidebarChanged, () => { Content = _register; Reload(); });
     }
 
     async void Transfer_Click(object sender, RoutedEventArgs e)

@@ -13,6 +13,9 @@ public partial class App : Application
     {
         Current = this;
         InitializeComponent();
+#if DEBUG
+        UnhandledException += (_, e) => File.AppendAllText(Path.Combine(Path.GetTempPath(), "ledger-debug.log"), $"{DateTime.Now:HH:mm:ss.fff} unhandled: {e.Exception}\n");
+#endif
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

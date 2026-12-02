@@ -1,0 +1,118 @@
+using LedgerKit;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using uniffi.ledger_core;
+
+namespace Ledger;
+
+/// One entry in a ticking column.
+public sealed class TickItem
+{
+    public long Id { get; init; }
+    public bool Ticked { get; init; }
+    public string Date { get; init; } = "";
+    public string Chk { get; init; } = "";
+    public string Payee { get; init; } = "";
+    public string Amount { get; init; } = "";
+}
+
+/// Wireframe 6, like ReconcileWindow in mac/Ledger/Reconcile.swift: two columns with tick boxes, Mark All, live
+/// Cleared / Statement / Difference, Cancel, Finish Later and Done (offering an adjustment when the difference isn't 0.00).
+public sealed partial class ReconcileView : UserControl
+{
+    readonly LedgerFile _file;
+    readonly long _accountId;
+    readonly Action _changed;
+    readonly Action _close;
+    ReconcileStatus? _status;
+    static readonly Brush Critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+    static readonly Brush Normal = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+
+    /// `changed` runs after each change (sidebar and Undo); `close` puts the register back.
+    internal ReconcileView(LedgerFile file, long accountId, string accountName, Action changed, Action close)
+    {
+        InitializeComponent();
+        _file = file;
+        _accountId = accountId;
+        _changed = changed;
+        _close = close;
+        TitleText.Text = $"Reconcile: {accountName}";
+        Loaded += (_, _) => Reload();
+    }
+
+    void Reload()
+    {
+        try
+        {
+            if (_file.ReconcileSession(_accountId) is not { } session) { _close(); return; }
+            StatementText.Text = $"Statement ending {Format.Date(session.StatementDate)}";
+            var items = _file.ReconcileItems(_accountId);
+            Payments.ItemsSource = items.Where(t => t.AmountCents < 0).Select(Item).ToList();
+            Deposits.ItemsSource = items.Where(t => t.AmountCents >= 0).Select(Item).ToList();
+            ShowStatus();
+        }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+    }
+
+    static TickItem Item(Txn t) => new()
+    {
+        Id = t.Id,
+        Ticked = t.Cleared != Cleared.None,
+        Date = Format.Date(t.Date),
+        Chk = t.ChkNo,
+        Payee = t.Payee,
+        Amount = Format.Money(Math.Abs(t.AmountCents)),
+    };
+
+    void ShowStatus()
+    {
+        _status = _file.ReconcileStatus(_accountId);
+        ClearedText.Text = Format.Money(_status.ClearedBalanceCents);
+        EndingText.Text = Format.Money(_status.EndingBalanceCents);
+        DifferenceText.Text = Format.Money(_status.DifferenceCents);
+        DifferenceText.Foreground = _status.DifferenceCents == 0 ? Normal : Critical;
+    }
+
+    void List_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args) =>
+        args.ItemContainer.FontSize = Cols.FontSize;
+
+    // A tick only changes the totals, so the lists stay where they are.
+    async void Tick_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not TickItem item) return;
+        try
+        {
+            _file.ToggleCleared(item.Id);
+            ShowStatus();
+            _changed();
+        }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); Reload(); }
+    }
+
+    void MarkAll_Click(object sender, RoutedEventArgs e) => Run(() => _file.MarkAll(_accountId), close: false);
+
+    void Cancel_Click(object sender, RoutedEventArgs e) => Run(() => _file.CancelReconcile(_accountId), close: true);
+
+    /// Finish Later just leaves; pressing Reconcile again resumes here.
+    void FinishLater_Click(object sender, RoutedEventArgs e) => _close();
+
+    async void Done_Click(object sender, RoutedEventArgs e)
+    {
+        if (_status is not { } s) return;
+        if (s.DifferenceCents == 0) { Run(() => _file.FinishReconcile(_accountId, false), close: true); return; }
+        if (await Dialogs.Confirm(XamlRoot, "The difference isn't 0.00",
+                $"Ledger can add a Balance Adjustment entry of {Format.Money(s.DifferenceCents)} so the account matches the statement.",
+                "Add Adjustment and Finish", "Keep Reconciling"))
+            Run(() => _file.FinishReconcile(_accountId, true), close: true);
+    }
+
+    async void Run(Action change, bool close)
+    {
+        try { change(); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        _changed();
+        if (close) _close();
+        else Reload();
+    }
+}

@@ -1,0 +1,132 @@
+using LedgerKit;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using uniffi.ledger_core;
+
+namespace Ledger;
+
+/// Wireframe 5, like ReconcileStartSheet in mac/Ledger/Reconcile.swift: statement details, or Update Balance (a quick
+/// adjustment with no ticking). After Continue the session is started and `Started` is true.
+sealed partial class ReconcileStartDialog : ContentDialog
+{
+    readonly LedgerFile _file;
+    readonly Names _names;
+    readonly long _accountId;
+    readonly string _accountName;
+    bool _updatingBalance;
+
+    readonly TextBox _date = new() { Header = "Ending statement date" };
+    readonly TextBox _prior = new() { Header = "Prior balance" };
+    readonly TextBox _ending = new() { Header = "Ending balance" };
+    readonly TextBox _scAmount = Small("Amount"), _scDate = Small("Date"), _intAmount = Small("Amount"), _intDate = Small("Date");
+    readonly AutoSuggestBox _scCategory = Category(), _intCategory = Category();
+    readonly StackPanel _optional = new() { Spacing = 8 };
+    readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
+
+    internal bool Started { get; private set; }
+
+    internal ReconcileStartDialog(XamlRoot root, LedgerFile file, Names names, long accountId, string accountName, long priorCents)
+    {
+        XamlRoot = root;
+        _file = file;
+        _names = names;
+        _accountId = accountId;
+        _accountName = accountName;
+        Title = $"Reconcile: {accountName}";
+        PrimaryButtonText = "Continue";
+        SecondaryButtonText = "Update Balance…";
+        CloseButtonText = "Cancel";
+        DefaultButton = ContentDialogButton.Primary;
+        Resources["ContentDialogMaxWidth"] = 760d;
+
+        _date.Text = Format.Date(DateOnly.FromDateTime(DateTime.Today));
+        // Prior balance comes from the last reconcile: the sum of reconciled entries.
+        _prior.Text = Format.Money(priorCents);
+        foreach (var b in new[] { _scCategory, _intCategory })
+            b.TextChanged += (box, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = _names.Suggest(box.Text, _accountId); };
+
+        _optional.Children.Add(new TextBlock { Text = "Optional", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], Margin = new Thickness(0, 8, 0, 0) });
+        _optional.Children.Add(Row("Service charge", _scAmount, _scDate, _scCategory));
+        _optional.Children.Add(Row("Interest earned", _intAmount, _intDate, _intCategory));
+        var panel = new StackPanel { Spacing = 12, Width = 600 };
+        foreach (var e in new UIElement[] { _date, _prior, _ending, _optional, _error }) panel.Children.Add(e);
+        Content = panel;
+
+        PrimaryButtonClick += Primary;
+        SecondaryButtonClick += (_, args) => { args.Cancel = true; UpdateBalanceMode(); };
+        Opened += (_, _) => _ending.Focus(FocusState.Keyboard);
+    }
+
+    static TextBox Small(string placeholder) => new() { PlaceholderText = placeholder };
+    static AutoSuggestBox Category() => new() { PlaceholderText = "Category", UpdateTextOnSelect = true };
+
+    static Grid Row(string label, TextBox amount, TextBox date, AutoSuggestBox category)
+    {
+        var g = new Grid { ColumnSpacing = 8 };
+        foreach (var w in new[] { 130d, 110, 120 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var l = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(amount, 1);
+        Grid.SetColumn(date, 2);
+        Grid.SetColumn(category, 3);
+        foreach (var e in new FrameworkElement[] { l, amount, date, category }) g.Children.Add(e);
+        return g;
+    }
+
+    void UpdateBalanceMode()
+    {
+        _updatingBalance = true;
+        Title = $"Update Balance: {_accountName}";
+        PrimaryButtonText = "Update";
+        SecondaryButtonText = "";
+        _date.Header = "Date";
+        _ending.Header = "Balance";
+        _prior.Visibility = _optional.Visibility = Visibility.Collapsed;
+        _error.Text = "";
+        _ending.Focus(FocusState.Keyboard);
+    }
+
+    static DateOnly? ParseDate(string text) => Format.ParseDate(text, DateOnly.FromDateTime(DateTime.Today));
+
+    void Primary(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true; // closed below only when it worked
+        if (ParseDate(_date.Text) is not { } date) { _error.Text = "Enter the date as M/D/YYYY."; return; }
+        if (LedgerCoreMethods.ParseMoney(_ending.Text) is not { } ending) { _error.Text = _updatingBalance ? "Enter the balance." : "Enter the ending balance."; return; }
+        try
+        {
+            if (_updatingBalance)
+            {
+                _file.UpdateBalance(_accountId, Format.Iso(date), ending);
+                args.Cancel = false;
+                return;
+            }
+            long? prior = null;
+            if (_prior.Text.Trim().Length > 0)
+            {
+                if (LedgerCoreMethods.ParseMoney(_prior.Text) is not { } p) { _error.Text = "Enter the prior balance as a number."; return; }
+                prior = p;
+            }
+            if (!Line(_scAmount, _scDate, _scCategory, date, out var sc) || !Line(_intAmount, _intDate, _intCategory, date, out var interest)) return;
+            _file.StartReconcile(_accountId, Format.Iso(date), prior, ending, sc, interest);
+            Started = true;
+            args.Cancel = false;
+        }
+        catch (LedgerException e) { _error.Text = e.Message; }
+    }
+
+    /// A service charge or interest line; an empty amount means none. The date defaults to the statement date.
+    bool Line(TextBox amount, TextBox date, AutoSuggestBox category, DateOnly statementDate, out StatementLine? line)
+    {
+        line = null;
+        if (amount.Text.Trim().Length == 0) return true;
+        if (LedgerCoreMethods.ParseMoney(amount.Text) is not { } cents || cents <= 0) { _error.Text = "Enter the amount as a number, like 2.50."; return false; }
+        DateOnly? d = date.Text.Trim().Length == 0 ? statementDate : ParseDate(date.Text);
+        if (d is null) { _error.Text = "Enter the date as M/D/YYYY."; return false; }
+        if (_names.Parse(category.Text, out var problem) is not { } ids) { _error.Text = problem!; return false; }
+        if (ids.Transfer is not null) { _error.Text = $"There's no category named {category.Text.Trim()}."; return false; }
+        line = new StatementLine(cents, Format.Iso(d.Value), ids.Category);
+        return true;
+    }
+}
