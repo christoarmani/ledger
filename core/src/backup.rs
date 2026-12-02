@@ -1,0 +1,146 @@
+//! Back Up Now, the daily automatic backup, backup status and restore.
+//! Settings: backup.folder, backup.last_auto_date, backup.last_success_date, backup.last_error.
+
+use crate::ledger::{invalid, Error, Ledger, Result};
+use chrono::{Local, NaiveDate};
+use rusqlite::{backup::Backup, Connection};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const KEEP: usize = 30;
+const WARN_AFTER_DAYS: i64 = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupStatus {
+    pub last_success: Option<NaiveDate>,
+    pub days_since: Option<i64>,
+    pub last_error: Option<String>,
+    /// True after 3 days without a successful backup (or none ever, once a folder is set).
+    pub warning: bool,
+}
+
+impl Ledger {
+    /// "Dad" from "Dad.ldg".
+    pub fn owner(&self) -> String {
+        self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Ledger".into())
+    }
+
+    /// Copies the open file to `dest` with SQLite's online backup (safe while open). Overwrites `dest`.
+    pub fn backup_to(&self, dest: &Path) -> Result<()> {
+        // Write to a temp name first so a failed copy never leaves a half-written backup under the real name.
+        let tmp = dest.with_extension("ldg-partial");
+        let res = (|| {
+            let mut out = Connection::open(&tmp)?;
+            Backup::new(&self.conn, &mut out)?.run_to_completion(256, Duration::ZERO, None)?;
+            drop(out);
+            std::fs::rename(&tmp, dest)?;
+            Ok(())
+        })();
+        if res.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        res
+    }
+
+    /// Runs the daily backup if it hasn't run today. Returns Ok(true) if a backup was written.
+    /// A failure (folder not reachable) is saved in backup.last_error and retried on the next call.
+    pub fn daily_backup_if_due(&mut self, today: NaiveDate) -> Result<bool> {
+        let Some(folder) = self.setting("backup.folder")? else { return Ok(false) };
+        let today_s = today.to_string();
+        if self.setting("backup.last_auto_date")?.as_deref() == Some(today_s.as_str()) {
+            return Ok(false);
+        }
+        let folder = PathBuf::from(folder);
+        let owner = self.owner();
+        let res = if folder.is_dir() {
+            self.backup_to(&folder.join(format!("{owner} {today_s}.ldg"))).and_then(|_| prune(&folder, &owner))
+        } else {
+            invalid("Backup folder not reachable")
+        };
+        match res {
+            Ok(()) => {
+                self.set_setting("backup.last_auto_date", Some(&today_s))?;
+                self.set_setting("backup.last_success_date", Some(&today_s))?;
+                self.set_setting("backup.last_error", None)?;
+                Ok(true)
+            }
+            Err(e) => {
+                let msg = match &e {
+                    Error::Invalid(m) => m.clone(),
+                    other => format!("Backup failed: {other}"),
+                };
+                self.set_setting("backup.last_error", Some(&msg))?;
+                Err(e)
+            }
+        }
+    }
+
+    pub fn backup_status(&self, today: NaiveDate) -> Result<BackupStatus> {
+        let last_success = self.setting("backup.last_success_date")?.and_then(|s| s.parse().ok());
+        let days_since = last_success.map(|d: NaiveDate| (today - d).num_days());
+        let folder_set = self.setting("backup.folder")?.is_some();
+        Ok(BackupStatus {
+            last_success,
+            days_since,
+            last_error: self.setting("backup.last_error")?,
+            warning: folder_set && days_since.is_none_or(|d| d > WARN_AFTER_DAYS - 1),
+        })
+    }
+
+    /// Replaces this file with the backup at `from`. The current file is first copied beside it as
+    /// "<Owner> before-restore YYYY-MM-DD HHMM.ldg" so the restore can be undone.
+    /// On any failure this object still holds the original file, open.
+    pub fn restore(&mut self, from: &Path) -> Result<()> {
+        let path = self.path.clone();
+        let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+        // 1. Validate a copy of the backup (opening may migrate it; the original backup stays untouched).
+        let staged = dir.join(format!("{}.restore-tmp", self.owner()));
+        let _ = std::fs::remove_file(&staged);
+        std::fs::copy(from, &staged)?;
+        let valid = Ledger::open(&staged).and_then(|l| l.check_consistency().map(|_| ()));
+        if let Err(e) = valid {
+            // Nothing was closed or changed yet.
+            let _ = std::fs::remove_file(&staged);
+            return Err(Error::Invalid(format!("That backup can't be used: {e}")));
+        }
+        // 2. Close the current file (Windows can't replace an open file).
+        let owner = self.owner();
+        drop(std::mem::replace(&mut self.conn, Connection::open_in_memory()?));
+        // 3. Keep the current file aside.
+        let aside = dir.join(format!("{owner} before-restore {}.ldg", Local::now().format("%Y-%m-%d %H%M")));
+        std::fs::copy(&path, &aside)?;
+        // 4. Replace and reopen; on any failure put the original back.
+        let swap = std::fs::rename(&staged, &path).map_err(Error::from).and_then(|_| Ledger::open(&path));
+        match swap {
+            Ok(l) => {
+                *self = l;
+                Ok(())
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&staged);
+                std::fs::copy(&aside, &path)?;
+                *self = Ledger::open(&path)?;
+                Err(e)
+            }
+        }
+    }
+}
+
+/// Deletes the oldest automatic backups beyond 30. Only names exactly "<Owner> YYYY-MM-DD.ldg" are touched.
+fn prune(folder: &Path, owner: &str) -> Result<()> {
+    let mut ours: Vec<(NaiveDate, PathBuf)> = std::fs::read_dir(folder)?
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let date = name.strip_prefix(owner)?.strip_prefix(' ')?.strip_suffix(".ldg")?;
+            let ok = date.len() == 10 && date.as_bytes().iter().enumerate().all(|(i, b)| if i == 4 || i == 7 { *b == b'-' } else { b.is_ascii_digit() });
+            Some((NaiveDate::parse_from_str(date, "%Y-%m-%d").ok().filter(|_| ok)?, e.path()))
+        })
+        .collect();
+    ours.sort();
+    let extra = ours.len().saturating_sub(KEEP);
+    for (_, p) in ours.into_iter().take(extra) {
+        std::fs::remove_file(p)?;
+    }
+    Ok(())
+}

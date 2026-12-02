@@ -1,0 +1,104 @@
+use chrono::NaiveDate;
+use ledger_core::*;
+
+fn d(day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 11, day).unwrap()
+}
+
+fn setup() -> (tempfile::TempDir, Ledger, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut l = Ledger::create(dir.path().join("Dad.ldg")).unwrap();
+    let a = l.create_account("Checking", AccountKind::Checking).unwrap();
+    l.add_transaction(&TxnInput {
+        account_id: a,
+        date: d(1),
+        chk_no: String::new(),
+        payee: "Opening".into(),
+        memo: String::new(),
+        cleared: Cleared::None,
+        splits: vec![SplitInput { amount_cents: 10_000, ..Default::default() }],
+    })
+    .unwrap();
+    let folder = dir.path().join("nas");
+    std::fs::create_dir(&folder).unwrap();
+    l.set_setting("backup.folder", Some(folder.to_str().unwrap())).unwrap();
+    (dir, l, folder)
+}
+
+#[test]
+fn daily_backup_due_and_not_due() {
+    let (_d, mut l, folder) = setup();
+    assert!(l.daily_backup_if_due(d(27)).unwrap());
+    assert!(folder.join("Dad 2026-11-27.ldg").exists());
+    assert!(!l.daily_backup_if_due(d(27)).unwrap(), "not due twice a day");
+    assert!(l.daily_backup_if_due(d(28)).unwrap(), "due on date change");
+    let s = l.backup_status(d(28)).unwrap();
+    assert_eq!((s.last_success, s.days_since, s.warning), (Some(d(28)), Some(0), false));
+    assert!(l.backup_status(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()).unwrap().warning, "3 days without backup");
+}
+
+#[test]
+fn pruning_keeps_30_and_leaves_others_alone() {
+    let (_d, mut l, folder) = setup();
+    for i in 1..=35 {
+        let day = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap() + chrono::Days::new(i - 1);
+        std::fs::write(folder.join(format!("Dad {day}.ldg")), b"x").unwrap();
+    }
+    for other in ["Dad 2025-01-01 copy.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+        std::fs::write(folder.join(other), b"x").unwrap();
+    }
+    l.daily_backup_if_due(d(27)).unwrap();
+    let names: Vec<String> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let ours = names.iter().filter(|n| n.starts_with("Dad 20") && n.len() == "Dad 2026-11-27.ldg".len()).count();
+    assert_eq!(ours, 30);
+    assert!(names.contains(&"Dad 2026-11-27.ldg".to_string()));
+    assert!(!names.contains(&"Dad 2025-01-01.ldg".to_string()), "oldest pruned");
+    for other in ["Dad 2025-01-01 copy.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+        assert!(names.contains(&other.to_string()), "{other} kept");
+    }
+}
+
+#[test]
+fn missing_folder_errors_retries_and_shows_in_status() {
+    let (dir, mut l, _) = setup();
+    l.set_setting("backup.folder", Some(dir.path().join("asleep").to_str().unwrap())).unwrap();
+    assert!(l.daily_backup_if_due(d(27)).is_err());
+    let s = l.backup_status(d(27)).unwrap();
+    assert_eq!(s.last_error.as_deref(), Some("Backup folder not reachable"));
+    assert!(s.warning);
+    std::fs::create_dir(dir.path().join("asleep")).unwrap();
+    assert!(l.daily_backup_if_due(d(27)).unwrap(), "retried the same day");
+    assert_eq!(l.backup_status(d(27)).unwrap().last_error, None);
+}
+
+#[test]
+fn restore_keeps_before_restore_copy() {
+    let (dir, mut l, folder) = setup();
+    let backup = folder.join("manual.ldg");
+    l.backup_to(&backup).unwrap();
+    let acc = l.accounts().unwrap()[0].id;
+    let sav = l.create_account("Savings", AccountKind::Savings).unwrap();
+    l.transfer_money(acc, sav, 2_500, d(2), "").unwrap();
+    assert_eq!(l.ending_balance(acc).unwrap(), 7_500);
+    l.restore(&backup).unwrap();
+    assert_eq!(l.ending_balance(acc).unwrap(), 10_000);
+    assert_eq!(l.accounts().unwrap().len(), 1);
+    let aside: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("Dad before-restore ")).collect();
+    assert_eq!(aside.len(), 1);
+    drop(l);
+    let old = Ledger::open(aside[0].path()).unwrap();
+    assert_eq!(old.ending_balance(acc).unwrap(), 7_500, "pre-restore copy has the newer data");
+}
+
+#[test]
+fn corrupt_backup_is_refused_and_original_untouched() {
+    let (dir, mut l, folder) = setup();
+    let bad = folder.join("bad.ldg");
+    std::fs::write(&bad, b"this is not a database at all, just text pretending").unwrap();
+    let path = dir.path().join("Dad.ldg");
+    let before = std::fs::read(&path).unwrap();
+    assert!(l.restore(&bad).is_err());
+    assert_eq!(l.accounts().unwrap().len(), 1, "still open and usable");
+    drop(l);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
