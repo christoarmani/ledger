@@ -24,7 +24,14 @@
     <Grid RowDefinitions="Auto,Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" Padding="16,8" ColumnSpacing="8">
             <TextBlock Text="Payees" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-            <AutoSuggestBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search payees" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search payees" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+                <DropDownButton Content="Possible Merges">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="MergesMenu" Placement="BottomEdgeAlignedRight" Opening="MergesMenu_Opening" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
         </Grid>
         <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <Grid.ColumnDefinitions>
