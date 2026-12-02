@@ -62,6 +62,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 1. Details: ending statement date, prior balance, ending balance; optional service charge (+date, category) and interest earned (+date, category).
 2. Two columns (Payments and Checks / Deposits) with tick boxes, Mark All, Finish Later, Cleared Balance, Statement Ending Balance, Difference.
 3. On Done with a non-zero difference, offer an adjustment entry.
+- Statement Details… on the ticking page reopens step 1 to correct it; ticks are kept (Chris, 2026-12-02; Windows, the Mac is still to do).
 - Update Balance: quick adjustment entry, no ticking.
 - Credit cards reconcile the same way against the statement balance.
 

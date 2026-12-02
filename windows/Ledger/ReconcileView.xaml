@@ -32,7 +32,10 @@
         <Grid ColumnDefinitions="*,Auto,Auto" Padding="16,8" ColumnSpacing="16">
             <TextBlock x:Name="TitleText" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
             <TextBlock x:Name="StatementText" Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Button Grid.Column="2" Content="Mark All" Click="MarkAll_Click" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button Content="Statement Details…" Click="Details_Click" />
+                <Button Content="Mark All" Click="MarkAll_Click" />
+            </StackPanel>
         </Grid>
         <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16" Padding="16,0">
             <Grid RowDefinitions="Auto,*">

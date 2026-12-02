@@ -243,6 +243,17 @@ impl LedgerFile {
     ) -> Result<(), Error> {
         self.l().start_reconcile(account_id, statement_date, prior_cents, ending_cents, service_charge, interest)
     }
+    pub fn update_reconcile(
+        &self,
+        account_id: i64,
+        statement_date: NaiveDate,
+        prior_cents: Option<i64>,
+        ending_cents: i64,
+        service_charge: Option<StatementLine>,
+        interest: Option<StatementLine>,
+    ) -> Result<(), Error> {
+        self.l().update_reconcile(account_id, statement_date, prior_cents, ending_cents, service_charge, interest)
+    }
     pub fn reconcile_session(&self, account_id: i64) -> Result<Option<ReconcileSession>, Error> {
         self.l().reconcile_session(account_id)
     }

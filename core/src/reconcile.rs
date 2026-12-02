@@ -5,7 +5,7 @@
 //! Done is one undo op.
 
 use crate::ledger::{invalid, Error, Ledger, Result, Tx};
-use crate::register::{add_in, delete_in, load_txn, set_cleared_in, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
+use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
 use chrono::NaiveDate;
 use rusqlite::{params, OptionalExtension};
 
@@ -23,6 +23,9 @@ pub struct ReconcileSession {
     pub statement_date: NaiveDate,
     pub prior_balance_cents: i64,
     pub ending_balance_cents: i64,
+    /// The entries added with the statement details, as they are now. None if there isn't one, or it was deleted or voided.
+    pub service_charge: Option<StatementLine>,
+    pub interest: Option<StatementLine>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -37,20 +40,46 @@ pub struct ReconcileStatus {
 type SessionRow = (ReconcileSession, Option<i64>, Option<i64>, Vec<i64>);
 
 fn session_in(c: &rusqlite::Connection, account: i64) -> Result<Option<SessionRow>> {
-    Ok(c
+    let row: Option<SessionRow> = c
         .query_row(
             "SELECT statement_date, prior_balance, ending_balance, service_charge_txn_id, interest_txn_id, ticks_json FROM reconcile_sessions WHERE account_id = ?1",
             [account],
             |r| {
                 Ok((
-                    ReconcileSession { account_id: account, statement_date: r.get(0)?, prior_balance_cents: r.get(1)?, ending_balance_cents: r.get(2)? },
+                    ReconcileSession {
+                        account_id: account,
+                        statement_date: r.get(0)?,
+                        prior_balance_cents: r.get(1)?,
+                        ending_balance_cents: r.get(2)?,
+                        service_charge: None,
+                        interest: None,
+                    },
                     r.get(3)?,
                     r.get(4)?,
                     serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
                 ))
             },
         )
-        .optional()?)
+        .optional()?;
+    let Some((mut s, sc, int, ticks)) = row else { return Ok(None) };
+    s.service_charge = line_of(c, sc)?;
+    s.interest = line_of(c, int)?;
+    Ok(Some((s, sc, int, ticks)))
+}
+
+/// A service charge or interest entry as a statement line.
+fn line_of(c: &rusqlite::Connection, txn: Option<i64>) -> Result<Option<StatementLine>> {
+    let Some(id) = txn else { return Ok(None) };
+    match load_txn(c, id) {
+        Ok(x) if x.is_void || x.amount_cents == 0 => Ok(None),
+        Ok(x) => Ok(Some(StatementLine {
+            amount_cents: x.amount_cents.abs(),
+            date: x.date,
+            category_id: if x.splits.len() == 1 { x.splits[0].category_id } else { None },
+        })),
+        Err(Error::NotFound) => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 fn reconciled_sum(c: &rusqlite::Connection, account: i64) -> Result<i64> {
@@ -74,6 +103,30 @@ fn statement_txn(t: &mut Tx, account: i64, line: &StatementLine, payee: &str, si
             splits: vec![SplitInput { category_id: line.category_id, amount_cents: sign * line.amount_cents.abs(), ..Default::default() }],
         },
     )
+}
+
+/// Makes a service charge or interest entry match `new` and returns its id. An unchanged line leaves the entry alone,
+/// so anything else changed on it in the register is kept.
+fn update_statement_txn(t: &mut Tx, account: i64, id: Option<i64>, new: Option<&StatementLine>, payee: &str, sign: i64) -> Result<Option<i64>> {
+    let old = line_of(t.conn(), id)?;
+    if old.as_ref() == new {
+        return Ok(id);
+    }
+    let (Some(id), Some(_)) = (id, &old) else {
+        return new.map(|l| statement_txn(t, account, l, payee, sign)).transpose();
+    };
+    let Some(line) = new else {
+        delete_in(t, id, true)?;
+        return Ok(None);
+    };
+    let x = load_txn(t.conn(), id)?;
+    if x.splits.len() != 1 || x.splits[0].transfer_account_id.is_some() {
+        return invalid(format!("The {payee} entry is now split or a transfer. Change it in the register."));
+    }
+    let split = SplitInput { category_id: line.category_id, amount_cents: sign * line.amount_cents.abs(), memo: x.splits[0].memo.clone(), ..Default::default() };
+    let input = TxnInput { account_id: x.account_id, date: line.date, chk_no: x.chk_no, payee: x.payee, memo: x.memo, cleared: x.cleared, splits: vec![split] };
+    edit_in(t, id, &input, true)?;
+    Ok(Some(id))
 }
 
 impl Ledger {
@@ -103,6 +156,33 @@ impl Ledger {
                 params![account, statement_date, prior, ending, sc, int],
             )?;
             Ok(())
+        })
+    }
+
+    /// Changes the statement details of an open reconcile. Ticks are kept. One undo op.
+    pub fn update_reconcile(
+        &mut self,
+        account: i64,
+        statement_date: NaiveDate,
+        prior: Option<i64>,
+        ending: i64,
+        service_charge: Option<StatementLine>,
+        interest: Option<StatementLine>,
+    ) -> Result<()> {
+        self.mutate(|t| {
+            let (_, sc, int, _) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            let prior = match prior {
+                Some(p) => p,
+                None => reconciled_sum(t.conn(), account)?,
+            };
+            let sc = update_statement_txn(t, account, sc, service_charge.as_ref(), "Service Charge", -1)?;
+            let int = update_statement_txn(t, account, int, interest.as_ref(), "Interest Earned", 1)?;
+            t.change(
+                "reconcile_sessions",
+                account,
+                "UPDATE reconcile_sessions SET statement_date = ?2, prior_balance = ?3, ending_balance = ?4, service_charge_txn_id = ?5, interest_txn_id = ?6 WHERE account_id = ?1",
+                params![account, statement_date, prior, ending, sc, int],
+            )
         })
     }
 

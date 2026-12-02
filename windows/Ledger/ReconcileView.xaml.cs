@@ -23,6 +23,7 @@ public sealed partial class ReconcileView : UserControl
 {
     readonly LedgerFile _file;
     readonly long _accountId;
+    readonly string _accountName;
     readonly Action _changed;
     readonly Action _close;
     ReconcileStatus? _status;
@@ -36,6 +37,7 @@ public sealed partial class ReconcileView : UserControl
         Rows.Setup(Payments, Deposits);
         _file = file;
         _accountId = accountId;
+        _accountName = accountName;
         _changed = changed;
         _close = close;
         TitleText.Text = $"Reconcile: {accountName}";
@@ -86,6 +88,20 @@ public sealed partial class ReconcileView : UserControl
             _changed();
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); Reload(); }
+    }
+
+    /// Back to the statement details, to fix a wrong date, balance, service charge or interest. Ticks are kept.
+    async void Details_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_file.ReconcileSession(_accountId) is not { } session) { _close(); return; }
+            var dialog = new ReconcileStartDialog(XamlRoot, _file, new Names(_file), _accountId, _accountName, session.PriorBalanceCents, session);
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        _changed();
+        Reload();
     }
 
     void MarkAll_Click(object sender, RoutedEventArgs e) => Run(() => _file.MarkAll(_accountId), close: false);
