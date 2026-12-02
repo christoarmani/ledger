@@ -1,0 +1,73 @@
+<UserControl
+    x:Class="Ledger.PayeesView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ledger">
+    <!-- Wireframe 10: the memorized payees, used only for autofill. -->
+    <UserControl.Resources>
+        <DataTemplate x:Key="PayeeTemplate" x:DataType="local:PayeeItem">
+            <Grid ColumnSpacing="8" Padding="12,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Amount}" TextAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Category}" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" />
+                <TextBlock Grid.Column="3" Text="{x:Bind LastUsed}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto" Padding="16,8" ColumnSpacing="8">
+            <TextBlock Text="Payees" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="EditButton" Content="Edit…" IsEnabled="False" Click="Edit_Click" />
+                <Button x:Name="MergeButton" Content="Merge/Rename…" IsEnabled="False" Click="Merge_Click" />
+                <Button x:Name="DeleteButton" Content="Delete…" IsEnabled="False" Click="Delete_Click" />
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search payees" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+            </StackPanel>
+        </Grid>
+        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Name" />
+            <TextBlock Grid.Column="1" Text="Last Amount" TextAlignment="Right" />
+            <TextBlock Grid.Column="2" Text="Category" Margin="16,0,0,0" />
+            <TextBlock Grid.Column="3" Text="Last Used" />
+        </Grid>
+        <Grid Grid.Row="2">
+            <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource PayeeTemplate}"
+                      SelectionChanged="List_SelectionChanged" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="MinHeight" Value="0" />
+                        <Setter Property="Padding" Value="0" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
+        </Grid>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Padding="16,8">
+            <TextBlock Text="Delete payees not used for" VerticalAlignment="Center" />
+            <!-- A menu, not a ComboBox: arrow keys or the wheel on a closed ComboBox would pick, and so delete. -->
+            <DropDownButton x:Name="AutoDeleteButton" AutomationProperties.Name="Delete payees not used for">
+                <DropDownButton.Flyout>
+                    <MenuFlyout>
+                        <RadioMenuFlyoutItem Text="Off" Tag="0" GroupName="AutoDelete" Click="AutoDelete_Click" />
+                        <RadioMenuFlyoutItem Text="12 months" Tag="12" GroupName="AutoDelete" Click="AutoDelete_Click" />
+                        <RadioMenuFlyoutItem Text="18 months" Tag="18" GroupName="AutoDelete" Click="AutoDelete_Click" />
+                        <RadioMenuFlyoutItem Text="24 months" Tag="24" GroupName="AutoDelete" Click="AutoDelete_Click" />
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </StackPanel>
+    </Grid>
+</UserControl>

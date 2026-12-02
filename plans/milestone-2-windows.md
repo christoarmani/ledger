@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -156,6 +156,14 @@ Grid, which keeps rows off the footers, so the footers have no fill. New lists (
 - Payees: search, Edit, Merge/Rename, Delete, auto-delete Off/12/18/24 (`payees.auto_delete_months`).
 - Categories: tree shown by indent, search, All/Income/Expense filter, New Category, edit, Hide, Delete asking for a
   replacement when in use.
+
+Built 2026-12-02: both pages follow the Mac (M3.7, M3.8) and use the 5a look. Differences from the plan and wireframes:
+- Auto-delete runs only when a time is picked on the Payees page, as on the Mac. The step 1 launch job was removed.
+  `docs/API.md` and the build plan still say it runs at launch; **Chris to decide** which both apps should do.
+- The auto-delete choice is a menu button, not segments. Edit and Delete are toolbar buttons on Categories too.
+- The category outline can't be collapsed (the Mac's can).
+
+Matches core schema 2 (`e2f8b10`): a payee can remember an `[Account]`, and register autofill fills it in.
 
 ### 7. Search (screen 12)
 - Toolbar Search with This account / All accounts; All shows the results list in the main area; double-click jumps.

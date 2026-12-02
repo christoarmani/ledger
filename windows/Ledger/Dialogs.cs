@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -35,6 +36,26 @@ static class Dialogs
         d.Content = content;
         d.PrimaryButtonText = ok;
         d.DefaultButton = ContentDialogButton.Primary;
+        return await d.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    /// Fields under a title. `save` returns a problem to show (the dialog stays open) or null when it worked; a core error is
+    /// shown the same way. Returns true after a save.
+    public static async Task<bool> Form(XamlRoot root, string title, string ok, Func<string?> save, params UIElement[] fields)
+    {
+        var d = Make(root, title, null, "Cancel");
+        d.PrimaryButtonText = ok;
+        d.DefaultButton = ContentDialogButton.Primary;
+        var problem = new TextBlock { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
+        var panel = new StackPanel { Spacing = 12, Width = 400 };
+        foreach (var f in fields.Append(problem)) panel.Children.Add(f);
+        d.Content = panel;
+        d.PrimaryButtonClick += (_, e) =>
+        {
+            try { problem.Text = save() ?? ""; }
+            catch (LedgerException ex) { problem.Text = ex.Message; }
+            e.Cancel = problem.Text.Length > 0;
+        };
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 

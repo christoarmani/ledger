@@ -1,0 +1,64 @@
+<UserControl
+    x:Class="Ledger.CategoriesView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ledger">
+    <!-- Wireframe 11: categories nested up to 3 levels, shown by indent. Transfers aren't listed. -->
+    <UserControl.Resources>
+        <DataTemplate x:Key="CategoryTemplate" x:DataType="local:CategoryItem">
+            <Grid ColumnSpacing="8" Padding="12,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Name}" Margin="{x:Bind Indent}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Type}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Description}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <CheckBox Grid.Column="3" IsChecked="{x:Bind Hidden}" MinWidth="0" Click="Hide_Click" AutomationProperties.Name="Hide" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*">
+        <Grid ColumnDefinitions="Auto,*,Auto" Padding="16,8" ColumnSpacing="16">
+            <TextBlock Text="Categories" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+            <SelectorBar x:Name="Filter" Grid.Column="1" SelectionChanged="Filter_SelectionChanged">
+                <SelectorBarItem Text="All" IsSelected="True" />
+                <SelectorBarItem x:Name="IncomeTab" Text="Income" />
+                <SelectorBarItem x:Name="ExpenseTab" Text="Expense" />
+            </SelectorBar>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="EditButton" Content="Edit…" IsEnabled="False" Click="Edit_Click" />
+                <Button x:Name="DeleteButton" Content="Delete…" IsEnabled="False" Click="Delete_Click" />
+                <Button Content="New Category…" Click="New_Click" />
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search categories" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+            </StackPanel>
+        </Grid>
+        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Name" />
+            <TextBlock Grid.Column="1" Text="Type" />
+            <TextBlock Grid.Column="2" Text="Description" />
+            <TextBlock Grid.Column="3" Text="Hide" />
+        </Grid>
+        <Grid Grid.Row="2">
+            <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource CategoryTemplate}"
+                      SelectionChanged="List_SelectionChanged" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="MinHeight" Value="0" />
+                        <Setter Property="Padding" Value="0" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
+        </Grid>
+    </Grid>
+</UserControl>

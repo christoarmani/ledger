@@ -202,8 +202,9 @@ public sealed partial class AccountView : UserControl
             if (a < 0) row.PaymentBox.Text = Format.Money(-a);
             else row.DepositBox.Text = Format.Money(a);
         }
-        if (!match.IsSplit && match.CategoryId is { } c && row.CategoryBox.Text.Length == 0)
-            row.CategoryBox.Text = _names?.Category(c) ?? "";
+        // A transfer payee fills its account ([Savings]); never this register's own account.
+        if (!match.IsSplit && match.TransferAccountId != AccountId && row.CategoryBox.Text.Length == 0)
+            row.CategoryBox.Text = _names?.Of(match.CategoryId, match.TransferAccountId) ?? "";
     }
 
     // ---- Saving ----

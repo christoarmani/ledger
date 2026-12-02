@@ -31,6 +31,16 @@ public static class Cols
 
 static class Rows
 {
+    /// After a change: on the list, with the row that took a deleted one's place. Otherwise focus ends up in the search box,
+    /// where Ctrl+Z undoes typing and not the change.
+    internal static void Return(ListView list, int index)
+    {
+        if (list.SelectedItem is null && index >= 0 && list.Items.Count > 0) list.SelectedIndex = Math.Min(index, list.Items.Count - 1);
+        list.UpdateLayout();
+        if (list.SelectedItem is { } row) list.ScrollIntoView(row);
+        list.Focus(FocusState.Programmatic);
+    }
+
     /// Text size and stripes for each list's rows. A list has no border, so its
     /// BorderBrush holds the stripe brush, and a theme change reaches it.
     /// Every change that moves rows gives the list a new ItemsSource, which prepares every row again.
@@ -134,8 +144,8 @@ internal sealed class Names
         return null;
     }
 
-    /// Category box suggestions: categories and other accounts' transfer names containing `q`.
-    internal List<string>? Suggest(string q, long accountId)
+    /// Category box suggestions: categories and transfer names containing `q`, without the given account's own.
+    internal List<string>? Suggest(string q, long? accountId = null)
     {
         q = q.Trim();
         return q.Length == 0 ? null : _categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value))

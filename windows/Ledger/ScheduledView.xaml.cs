@@ -26,14 +26,15 @@ public sealed class ScheduleItem
 }
 
 /// Wireframes 7 and 8, like ScheduledView in mac/Ledger/Scheduled.swift.
-public sealed partial class ScheduledView : UserControl
+public sealed partial class ScheduledView : UserControl, IFilePage
 {
     readonly Action _changed;
     readonly Action<long, long> _goTo;
     DateOnly _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     Schedule[] _schedules = [];
 
-    internal LedgerFile File { get; }
+    LedgerFile File { get; }
+    LedgerFile IFilePage.File => File;
 
     /// `changed` updates the sidebar and Undo; `goTo` (account, entry) jumps to an entry in its register.
     internal ScheduledView(LedgerFile file, Action changed, Action<long, long> goTo)
@@ -47,7 +48,7 @@ public sealed partial class ScheduledView : UserControl
     }
 
     /// Reads both tabs again; the tab and month on screen stay.
-    internal void Reload()
+    public void Reload()
     {
         try
         {

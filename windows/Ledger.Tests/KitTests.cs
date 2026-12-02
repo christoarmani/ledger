@@ -195,6 +195,61 @@ public class CoreTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// Step 6: merging, deleting and auto-deleting payees; deleting a category in use with a replacement.
+    [Fact]
+    public void PayeesAndCategories()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var chk = f.CreateAccount("Checking", AccountKind.Checking);
+            var auto = f.CreateCategory(null, "Zebra Auto", false, "");
+            var fuel = f.CreateCategory(auto, "Fuel", false, "Gas");
+            var other = f.CreateCategory(null, "Zebra Other", false, "");
+            void Add(string payee, string date) => f.AddTransaction(new(chk, date, "", payee, "", Cleared.None, [new SplitInput(fuel, null, -100, "")]));
+            Add("Gas Go", "2026-11-01");
+            Add("Gas & Go", "2026-11-02");
+            Add("Old Shop", "2020-01-01");
+            Payee One(string name) => f.Payees(name).Single(p => p.Name == name);
+
+            f.MergePayee(One("Gas Go").Id, "Gas & Go");
+            Assert.Equal(2, f.RegisterLines(chk).Count(r => r.Payee == "Gas & Go"));
+            Assert.Empty(f.Payees("Gas Go"));
+            f.EditPayee(One("Gas & Go").Id, -250, null, null);
+            Assert.Equal((-250L, (long?)null), (One("Gas & Go").AmountCents, One("Gas & Go").CategoryId));
+
+            // A payee remembers a category or a transfer account, not both.
+            var sav = f.CreateAccount("Savings", AccountKind.Savings);
+            f.AddTransaction(new(chk, "2026-11-03", "", "To savings", "", Cleared.None, [new SplitInput(null, sav, -500, "")]));
+            Assert.Equal((null, sav), (One("To savings").CategoryId, f.PayeeDefaults("To savings")?.TransferAccountId));
+            Assert.ThrowsAny<LedgerException>(() => f.EditPayee(One("To savings").Id, -500, fuel, sav));
+            f.EditPayee(One("To savings").Id, -500, fuel, null);
+            Assert.Equal((fuel, null), (One("To savings").CategoryId, One("To savings").TransferAccountId));
+            f.EditPayee(One("To savings").Id, -500, null, sav);
+            Assert.Equal((null, sav), (One("To savings").CategoryId, One("To savings").TransferAccountId));
+            f.DeletePayee(One("To savings").Id);
+
+            f.SetSetting("payees.auto_delete_months", "12");
+            Assert.Equal(1u, f.ApplyPayeeAutoDelete("2026-12-02"));
+            Assert.Equal("Gas & Go", f.Payees("").Single().Name);
+            Assert.Contains(f.RegisterLines(chk), r => r.Payee == "Old Shop"); // entries keep their payee
+            f.Undo();
+            Assert.Equal(2, f.Payees("").Length);
+
+            Assert.ThrowsAny<LedgerException>(() => f.DeleteCategory(auto, other)); // has a subcategory
+            Assert.ThrowsAny<LedgerException>(() => f.DeleteCategory(fuel, null)); // in use
+            f.DeleteCategory(fuel, other);
+            Assert.All(f.RegisterLines(chk).Where(r => r.Payee != "To savings"), r => Assert.Equal("Zebra Other", r.Category));
+            f.DeleteCategory(auto, null);
+            Assert.Equal("Zebra Other", f.Categories("", CategoryFilter.Expense).Single().FullName);
+
+            var sub = f.CreateCategory(f.CreateCategory(other, "Two", false, ""), "Three", false, "");
+            Assert.ThrowsAny<LedgerException>(() => f.CreateCategory(sub, "Four", false, "")); // at most 3 levels
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     /// Step 5: a monthly group of 13 transfers, entered and caught up, in This Month and in both registers.
     [Fact]
     public void ScheduledGroup()

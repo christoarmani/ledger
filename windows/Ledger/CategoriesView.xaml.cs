@@ -1,0 +1,187 @@
+using System.Globalization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using uniffi.ledger_core;
+using Windows.System;
+
+namespace Ledger;
+
+public sealed class CategoryItem
+{
+    public long Id { get; init; }
+    /// The full name when its parent isn't on screen (searching or filtering).
+    public string Name { get; init; } = "";
+    public Thickness Indent { get; init; }
+    public string Type { get; init; } = "";
+    public string Description { get; init; } = "";
+    /// Set by the tick box, so a row scrolled away and back shows it.
+    public bool Hidden { get; set; }
+}
+
+/// Wireframe 11, like CategoriesView in mac/Ledger/PayeesCategories.swift.
+public sealed partial class CategoriesView : UserControl, IFilePage
+{
+    readonly LedgerFile _file;
+    readonly Action _changed;
+    /// Every category, whatever the search and filter.
+    CategoryRow[] _all = [];
+
+    LedgerFile IFilePage.File => _file;
+
+    /// `changed` updates the sidebar and Undo.
+    internal CategoriesView(LedgerFile file, Action changed)
+    {
+        InitializeComponent();
+        Rows.Setup(List);
+        _file = file;
+        _changed = changed;
+        Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Loaded += (_, _) => Reload();
+    }
+
+    CategoryRow? Selected => Row(List.SelectedItem);
+    CategoryRow? Row(object? item) => item is CategoryItem i ? _all.FirstOrDefault(c => c.Id == i.Id) : null;
+
+    /// Reads the list again, keeping the search, the filter and the selected category.
+    public void Reload()
+    {
+        var selected = (List.SelectedItem as CategoryItem)?.Id;
+        try
+        {
+            CategoryRow[] Read(string search, CategoryFilter filter) => [.. _file.Categories(search, filter).Where(c => c.Kind != "transfer")];
+            _all = Read("", CategoryFilter.All);
+            var search = SearchBox.Text.Trim();
+            var filter = Filter.SelectedItem == IncomeTab ? CategoryFilter.Income : Filter.SelectedItem == ExpenseTab ? CategoryFilter.Expense : CategoryFilter.All;
+            var items = Outline(Read(search, filter), flat: search.Length > 0);
+            List.ItemsSource = items;
+            if (items.FirstOrDefault(i => i.Id == selected) is { } keep)
+            {
+                List.SelectedItem = keep;
+                List.ScrollIntoView(keep);
+            }
+        }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+    }
+
+    /// Each category followed by its subcategories. One whose parent was filtered out starts at the left by its full name.
+    static List<CategoryItem> Outline(CategoryRow[] rows, bool flat)
+    {
+        var shown = rows.Select(r => r.Id).ToHashSet();
+        var children = rows.ToLookup(r => !flat && r.ParentId is { } p && shown.Contains(p) ? p : 0);
+        var items = new List<CategoryItem>();
+        void Add(long parent, int level)
+        {
+            foreach (var r in children[parent])
+            {
+                items.Add(new CategoryItem
+                {
+                    Id = r.Id,
+                    Name = level == 0 ? r.FullName : r.Name,
+                    Indent = new Thickness(level * 20, 0, 0, 0),
+                    Type = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(r.Kind),
+                    Description = r.Description,
+                    Hidden = r.Hidden,
+                });
+                if (!flat) Add(r.Id, level + 1);
+            }
+        }
+        Add(0, 0);
+        return items;
+    }
+
+    void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Reload();
+
+    void Filter_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (IsLoaded) Reload();
+    }
+
+    void List_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        EditButton.IsEnabled = DeleteButton.IsEnabled = List.SelectedItem is not null;
+
+    void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        // Two quick clicks on the tick box aren't a request to edit.
+        if (e.OriginalSource is FrameworkElement { DataContext: CategoryItem i } el && !InCheckBox(el)) Edit(Row(i));
+    }
+
+    static bool InCheckBox(DependencyObject? el)
+    {
+        for (; el is not null and not ListViewItem; el = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(el))
+            if (el is CheckBox) return true;
+        return false;
+    }
+
+    void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter || e.OriginalSource is not ListViewItem { Content: CategoryItem i }) return;
+        e.Handled = true;
+        Edit(Row(i));
+    }
+
+    /// A tick changes nothing else on screen, so the list stays where it is.
+    async void Hide_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: CategoryItem item } box || Row(item) is not { } c) return;
+        var hidden = box.IsChecked == true;
+        try { _file.EditCategory(c.Id, c.Name, c.Kind == "income", c.Description, hidden); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); Reload(); return; }
+        item.Hidden = hidden;
+        _all[Array.IndexOf(_all, c)] = c with { Hidden = hidden };
+        _changed();
+    }
+
+    void New_Click(object sender, RoutedEventArgs e) => Edit(null);
+
+    void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected is { } c) Edit(c);
+    }
+
+    /// New Category (null) asks for a parent too, and starts with the selected one.
+    async void Edit(CategoryRow? category)
+    {
+        var parents = _all.Where(c => c.Depth < 3).ToArray();
+        var name = new TextBox { Header = "Name", Text = category?.Name ?? "" };
+        var parent = new ComboBox { Header = "Subcategory of", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = parents.Select(p => p.FullName).Prepend("None").ToList() };
+        parent.SelectedIndex = Array.FindIndex(parents, p => p.Id == Selected?.Id) + 1;
+        var type = new RadioButtons { Header = "Type", MaxColumns = 2, ItemsSource = new[] { "Expense", "Income" } };
+        var like = category ?? (parent.SelectedIndex > 0 ? parents[parent.SelectedIndex - 1] : null);
+        type.SelectedIndex = like?.Kind == "income" ? 1 : 0;
+        var description = new TextBox { Header = "Description", Text = category?.Description ?? "" };
+        UIElement[] fields = category is null ? [name, parent, type, description] : [name, type, description];
+
+        if (await Dialogs.Form(XamlRoot, category is null ? "New Category" : "Edit Category", category is null ? "Create" : "Save", () =>
+        {
+            if (name.Text.Trim().Length == 0) return "Enter a name.";
+            var income = type.SelectedIndex == 1;
+            var under = category is null ? parent.SelectedIndex > 0 ? parents[parent.SelectedIndex - 1].Id : (long?)null : category.ParentId;
+            if (_all.Any(c => c.Id != category?.Id && c.ParentId == under && c.Name == name.Text.Trim())) return $"There's already a category named {name.Text.Trim()} here.";
+            if (category is null) _file.CreateCategory(under, name.Text, income, description.Text);
+            else _file.EditCategory(category.Id, name.Text, income, description.Text, category.Hidden);
+            return null;
+        }, fields)) Changed();
+    }
+
+    /// The core refuses to delete a category in use without a replacement.
+    async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not { } category) return;
+        var others = _all.Where(c => c.Id != category.Id).ToArray();
+        var replacement = new ComboBox { Header = "Replace with", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = others.Select(c => c.FullName).Prepend("None (only if unused)").ToList(), SelectedIndex = 0 };
+        if (await Dialogs.Form(XamlRoot, $"Delete {category.FullName}", "Delete", () =>
+        {
+            _file.DeleteCategory(category.Id, replacement.SelectedIndex > 0 ? others[replacement.SelectedIndex - 1].Id : null);
+            return null;
+        }, replacement)) Changed();
+    }
+
+    void Changed()
+    {
+        var index = List.SelectedIndex;
+        _changed();
+        Reload();
+        Rows.Return(List, index);
+    }
+}

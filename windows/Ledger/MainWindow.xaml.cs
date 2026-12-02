@@ -12,6 +12,13 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace Ledger;
 
+/// A page of the open file that can read itself again in place.
+interface IFilePage
+{
+    LedgerFile File { get; }
+    void Reload();
+}
+
 /// The shell (wireframe 2): menu bar, sidebar, main area. Owns the open file.
 public sealed partial class MainWindow : Window
 {
@@ -145,7 +152,7 @@ public sealed partial class MainWindow : Window
             $"Syncing can damage a Ledger file while it is open. Keep your file in a folder that isn't synced, such as the Ledger folder in your user folder. Backups can still go to any folder.",
             goAhead, "Choose Another Folder");
 
-    /// Launch and date-change jobs: scheduled entries, the daily backup, payee auto-delete.
+    /// Launch and date-change jobs: scheduled entries and the daily backup. Payee auto-delete runs on the Payees page.
     async Task RunDailyTasks()
     {
         if (_file is null) return;
@@ -153,7 +160,6 @@ public sealed partial class MainWindow : Window
         try
         {
             _file.RunDueSchedules(today);
-            _file.ApplyPayeeAutoDelete(today);
         }
         catch (LedgerException e) { await Dialogs.Error(Root, e); }
         // A failed backup is recorded by the core and shown in the sidebar; it never blocks.
@@ -271,20 +277,20 @@ public sealed partial class MainWindow : Window
         Main.Content = tag switch
         {
             long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs())),
-            "scheduled" => Scheduled(file),
-            "payees" => Placeholder("Payees"),
-            "categories" => Placeholder("Categories"),
+            "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
+            "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
+            "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
             "settings" => Placeholder("Settings"),
             _ => null,
         };
     }
 
-    /// Kept while it is on screen, so Undo doesn't go back to This Month.
-    ScheduledView Scheduled(LedgerFile file)
+    /// A page already on screen is kept, so Undo doesn't lose its tab, search or selection.
+    T Keep<T>(LedgerFile file, Func<T> make) where T : class, IFilePage
     {
-        if (Main.Content is not ScheduledView v || v.File != file) return new ScheduledView(file, () => Refresh(reloadView: false), GoTo);
-        v.Reload();
-        return v;
+        if (Main.Content is not T page || page.File != file) return make();
+        page.Reload();
+        return page;
     }
 
     /// The account last jumped to; listed in the sidebar even if it is closed.
