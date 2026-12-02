@@ -1,0 +1,336 @@
+!Type:Cat
+NSalary
+DPaycheck income
+T
+I
+^
+NInterest Income
+I
+^
+NDining
+E
+^
+NDining:Coffee
+E
+^
+NGroceries
+E
+^
+NHousehold
+E
+^
+NUtilities
+E
+^
+NUtilities:Electric
+E
+^
+NHome
+E
+^
+NHome:Repairs
+E
+^
+NAuto
+E
+^
+NAuto:Fuel
+E
+^
+NAuto:Fuel:Premium
+DTop-grade fuel
+E
+^
+NRent
+E
+^
+NBank Fees
+E
+^
+!Type:Class
+NBusiness
+DWork expenses
+^
+!Option:AutoSwitch
+!Account
+NChecking
+TBank
+DMain checking
+^
+NRainy Day Savings
+TBank
+^
+NVacation Savings
+TBank
+^
+NVisa Card
+TCCard
+L5,000.00
+^
+NWallet
+TCash
+^
+NHouse
+TOth A
+^
+NBrokerage IRA
+TInvst
+^
+!Clear:AutoSwitch
+!Account
+NChecking
+TBank
+^
+!Type:Bank
+D1/ 1'26
+CX
+T1,000.00
+POpening Balance
+L[Checking]
+^
+D1/ 5'26
+C*
+T-12.50
+U-12.00
+PCafé Olé
+LDining
+^
+D1/10'26
+T-200.00
+PTransfer to savings
+L[Rainy Day Savings]
+^
+D1/15'26
+T-50.00
+PVacation fund
+L[Vacation Savings]
+^
+D1/15'26
+T-50.00
+PVacation fund
+L[Vacation Savings]
+^
+D1/15'26
+T-50.00
+PVacation fund
+L[Vacation Savings]
+^
+D1/20'26
+T-300.00
+PMonthly allocation
+MSplit with two transfers
+S[Rainy Day Savings]
+$-100.00
+S[Vacation Savings]
+EBeach trip
+$-150.00
+SUtilities:Electric
+$-50.00
+^
+D1/22'26
+Cc
+T2,500.00
+PEmployer Inc
+LSalary
+^
+D1/25'26
+N1001
+T0.00
+P**VOID**Hardware Barn
+LHome:Repairs
+^
+D1/26'26
+T-80.00
+PSplit Mart
+SGroceries
+$-50.00
+SHousehold
+$-20.00
+^
+D1/27'26
+N1002
+T-150.00
+PVisa payment
+L[Visa Card]
+^
+D1/28'26
+T-1,000.00
+PHouse down payment
+L[House]
+^
+D1/29'26
+T-75.00
+POld broker
+L[Old Brokerage]
+^
+D1/30'26
+T-40.00
+PFuel Stop
+LAuto:Fuel:Premium/Business
+^
+D12/31/99
+T-5.00
+PFirst Bank
+LBank Fees
+A12 Elm Street
+A Springfield
+^
+D2/1/2026
+T-1,234.56
+PLandlord Co
+LRent
+^
+!Account
+NRainy Day Savings
+TBank
+^
+!Type:Bank
+D1/ 1'26
+CX
+T500.00
+POpening Balance
+L[Rainy Day Savings]
+^
+D1/10'26
+T200.00
+PTransfer to savings
+L[Checking]
+^
+D1/20'26
+T100.00
+PMonthly allocation
+L[Checking]
+^
+D1/31'26
+T1.25
+PInterest
+LInterest Income
+^
+!Account
+NVacation Savings
+TBank
+^
+!Type:Bank
+D1/ 1'26
+T0.00
+POpening Balance
+L[Vacation Savings]
+^
+D1/15'26
+T50.00
+PVacation fund
+L[Checking]
+^
+D1/15'26
+T50.00
+PVacation fund
+L[Checking]
+^
+D1/15'26
+T50.00
+PVacation fund
+L[Checking]
+^
+D1/20'26
+T150.00
+PMonthly allocation
+MBeach trip
+L[Checking]
+^
+!Account
+NVisa Card
+TCCard
+^
+!Type:CCard
+D1/ 1'26
+T-250.00
+POpening Balance
+L[Visa Card]
+^
+D1/12'26
+T-63.47
+PCorner Grocer
+LGroceries
+^
+D1/27'26
+T150.00
+PVisa payment
+L[Checking]
+^
+D1/29'26
+T20.00
+PCorner Grocer
+MRefund
+LHousehold
+^
+!Account
+NWallet
+TCash
+^
+!Type:Cash
+D1/ 1'26
+T60.00
+POpening Balance
+L[Wallet]
+^
+D1/ 6'26
+T-4.75
+PBean There
+LDining:Coffee
+^
+!Account
+NHouse
+TOth A
+^
+!Type:Oth A
+D1/ 1'26
+T250,000.00
+POpening Balance
+L[House]
+^
+D1/28'26
+T1,000.00
+PHouse down payment
+L[Checking]
+^
+!Account
+NBrokerage IRA
+TInvst
+^
+!Type:Invst
+D1/ 3'26
+NBuy
+YIndex Fund
+I100.00
+Q2
+T200.00
+^
+D1/ 4'26
+NDiv
+YIndex Fund
+T3.10
+^
+!Type:Memorized
+KP
+PCorner Grocer
+T-63.47
+LGroceries
+^
+KC
+PCity Power
+T-50.00
+LUtilities:Electric
+^
+KD
+PEmployer Inc
+T2,500.00
+LSalary
+^
+KP
+PSplit Mart
+T-80.00
+SGroceries
+$-60.00
+SHousehold
+$-20.00
+^

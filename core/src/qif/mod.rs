@@ -1,0 +1,437 @@
+//! Pure QIF parser (Quicken for Windows exports). No database. See docs/QIF.md.
+use chrono::NaiveDate;
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKind {
+    Bank,
+    CCard,
+    Cash,
+    OthA,
+    OthL,
+    Invst,
+    Unknown,
+}
+
+impl AccountKind {
+    fn from_qif(s: &str) -> Self {
+        match s.trim() {
+            "Bank" => Self::Bank,
+            "CCard" => Self::CCard,
+            "Cash" => Self::Cash,
+            "Oth A" => Self::OthA,
+            "Oth L" => Self::OthL,
+            "Invst" | "Port" => Self::Invst,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Cleared {
+    #[default]
+    None,
+    Cleared,
+    Reconciled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum QifTarget {
+    #[default]
+    None,
+    Category(String),
+    Transfer(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QifSplit {
+    pub target: QifTarget,
+    pub memo: Option<String>,
+    pub amount_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QifTxn {
+    pub date: NaiveDate,
+    pub amount_cents: i64,
+    pub cleared: Cleared,
+    pub chk_no: Option<String>,
+    pub payee: Option<String>,
+    pub memo: Option<String>,
+    pub category: QifTarget,
+    pub void: bool,
+    pub splits: Vec<QifSplit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QifAccount {
+    pub name: String,
+    pub kind: AccountKind,
+    pub description: Option<String>,
+    pub transactions: Vec<QifTxn>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QifCategory {
+    /// Full path, e.g. "Auto:Fuel:Premium".
+    pub name: String,
+    pub income: bool,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QifMemorized {
+    /// Letter(s) after `K`: "C" check, "D" deposit, "P" payment, "E" electronic, "I" invest.
+    pub kind: String,
+    pub payee: Option<String>,
+    pub amount_cents: i64,
+    pub category: QifTarget,
+    pub memo: Option<String>,
+    pub splits: Vec<QifSplit>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QifFile {
+    pub accounts: Vec<QifAccount>,
+    pub categories: Vec<QifCategory>,
+    pub memorized: Vec<QifMemorized>,
+    /// Header (e.g. "Type:Invst") -> number of records skipped.
+    pub unknown_sections: BTreeMap<String, usize>,
+    /// "Header:Code" (e.g. "Type:Bank:A") -> number of lines skipped.
+    pub ignored_fields: BTreeMap<String, usize>,
+    pub warnings: Vec<String>,
+}
+
+/// Decode Windows-1252 bytes and parse. Never fails; problems land in `warnings`.
+pub fn parse(bytes: &[u8]) -> QifFile {
+    let (text, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
+    Parser::default().run(&text)
+}
+
+#[derive(Default)]
+struct Parser {
+    out: QifFile,
+    header: String,
+    autoswitch: bool,
+    current: Option<usize>,
+}
+
+type Rec<'a> = Vec<(char, &'a str, usize)>;
+
+impl Parser {
+    fn run(mut self, text: &str) -> QifFile {
+        let mut rec: Rec = Vec::new();
+        for (i, raw) in text.lines().enumerate() {
+            let line = raw.trim_end_matches(['\r', ' ', '\t']);
+            let lineno = i + 1;
+            let Some(code) = line.chars().next() else { continue };
+            match code {
+                '!' => {
+                    if !rec.is_empty() {
+                        self.warn(lineno, "record not terminated by ^ before header");
+                        self.record(std::mem::take(&mut rec));
+                    }
+                    self.set_header(line[1..].trim());
+                }
+                '^' => self.record(std::mem::take(&mut rec)),
+                _ => rec.push((code, &line[code.len_utf8()..], lineno)),
+            }
+        }
+        if !rec.is_empty() {
+            self.record(rec);
+        }
+        self.out
+    }
+
+    fn warn(&mut self, line: usize, msg: &str) {
+        self.out.warnings.push(format!("line {line}: {msg}"));
+    }
+
+    fn ignore(&mut self, code: char) {
+        *self.out.ignored_fields.entry(format!("{}:{code}", self.header)).or_default() += 1;
+    }
+
+    fn set_header(&mut self, h: &str) {
+        match h {
+            "Option:AutoSwitch" => self.autoswitch = true,
+            "Clear:AutoSwitch" => self.autoswitch = false,
+            _ => self.header = h.to_string(),
+        }
+    }
+
+    fn record(&mut self, rec: Rec) {
+        if rec.is_empty() {
+            return;
+        }
+        match self.header.as_str() {
+            "Account" => self.account(rec),
+            "Type:Cat" => self.category(rec),
+            "Type:Memorized" => self.memorized(rec),
+            "Type:Bank" | "Type:CCard" | "Type:Cash" | "Type:Oth A" | "Type:Oth L" => self.txn(rec),
+            h => *self.out.unknown_sections.entry(h.to_string()).or_default() += 1,
+        }
+    }
+
+    fn account(&mut self, rec: Rec) {
+        let (mut name, mut kind, mut desc) = (None, AccountKind::Unknown, None);
+        for (c, v, _) in rec {
+            match c {
+                'N' => name = Some(v.trim().to_string()),
+                'T' => kind = AccountKind::from_qif(v),
+                'D' => desc = non_empty(v),
+                _ => self.ignore(c),
+            }
+        }
+        let Some(name) = name else { return };
+        let idx = match self.out.accounts.iter().position(|a| a.name == name) {
+            Some(i) => i,
+            None => {
+                self.out.accounts.push(QifAccount { name, kind, description: None, transactions: vec![] });
+                self.out.accounts.len() - 1
+            }
+        };
+        let a = &mut self.out.accounts[idx];
+        if a.kind == AccountKind::Unknown {
+            a.kind = kind;
+        }
+        if desc.is_some() {
+            a.description = desc;
+        }
+        if !self.autoswitch {
+            self.current = Some(idx);
+        }
+    }
+
+    fn category(&mut self, rec: Rec) {
+        let (mut name, mut income, mut desc) = (None, false, None);
+        for (c, v, _) in rec {
+            match c {
+                'N' => name = Some(v.trim().to_string()),
+                'I' => income = true,
+                'E' => income = false,
+                'D' => desc = non_empty(v),
+                _ => self.ignore(c),
+            }
+        }
+        if let Some(name) = name {
+            self.out.categories.push(QifCategory { name, income, description: desc });
+        }
+    }
+
+    fn memorized(&mut self, rec: Rec) {
+        let first = rec[0].2;
+        let mut m = QifMemorized {
+            kind: String::new(),
+            payee: None,
+            amount_cents: 0,
+            category: QifTarget::None,
+            memo: None,
+            splits: vec![],
+        };
+        for (c, v, line) in rec {
+            match c {
+                'K' => m.kind = v.trim().to_string(),
+                'P' => m.payee = non_empty(v),
+                'T' => m.amount_cents = self.amount(v, line),
+                'L' => m.category = target(v),
+                'M' => m.memo = non_empty(v),
+                'S' | 'E' | '$' => split_field(&mut m.splits, c, v, line, self),
+                _ => self.ignore(c),
+            }
+        }
+        if m.kind.is_empty() {
+            self.warn(first, "memorized record without K code");
+        }
+        self.out.memorized.push(m);
+    }
+
+    fn txn(&mut self, rec: Rec) {
+        let first = rec[0].2;
+        let (mut date, mut t, mut u) = (None, None, None);
+        let mut x = QifTxn {
+            date: NaiveDate::MIN,
+            amount_cents: 0,
+            cleared: Cleared::None,
+            chk_no: None,
+            payee: None,
+            memo: None,
+            category: QifTarget::None,
+            void: false,
+            splits: vec![],
+        };
+        for (c, v, line) in rec {
+            match c {
+                'D' => match parse_date(v) {
+                    Some(d) => date = Some(d),
+                    None => self.warn(line, &format!("bad date {v:?}")),
+                },
+                'T' => t = Some(self.amount(v, line)),
+                'U' => u = Some(self.amount(v, line)),
+                'C' => {
+                    x.cleared = match v.trim() {
+                        "*" | "c" => Cleared::Cleared,
+                        "X" | "R" => Cleared::Reconciled,
+                        _ => Cleared::None,
+                    }
+                }
+                'N' => x.chk_no = non_empty(v),
+                'P' => {
+                    let p = v.trim();
+                    if let Some(rest) = p.strip_prefix("**VOID**") {
+                        x.void = true;
+                        x.payee = non_empty(rest);
+                    } else {
+                        x.payee = non_empty(p);
+                    }
+                }
+                'M' => x.memo = non_empty(v),
+                'L' => x.category = target(v),
+                'S' | 'E' | '$' => split_field(&mut x.splits, c, v, line, self),
+                _ => self.ignore(c),
+            }
+        }
+        let Some(date) = date else {
+            self.warn(first, "transaction without a valid date skipped");
+            return;
+        };
+        x.date = date;
+        x.amount_cents = match (t, u) {
+            (Some(t), Some(u)) if t != u => {
+                self.warn(first, &format!("T {t} and U {u} differ; using T"));
+                t
+            }
+            (Some(t), _) => t,
+            (None, Some(u)) => u,
+            (None, None) => 0,
+        };
+        if !x.splits.is_empty() {
+            let rest = x.amount_cents - x.splits.iter().map(|s| s.amount_cents).sum::<i64>();
+            if rest != 0 {
+                x.splits.push(QifSplit { target: QifTarget::None, memo: None, amount_cents: rest });
+            }
+        }
+        let idx = match self.current {
+            Some(i) => i,
+            None => {
+                self.warn(first, "transaction before any !Account; using an unnamed account");
+                let kind = AccountKind::from_qif(self.header.trim_start_matches("Type:"));
+                self.out.accounts.push(QifAccount { name: String::new(), kind, description: None, transactions: vec![] });
+                let i = self.out.accounts.len() - 1;
+                self.current = Some(i);
+                i
+            }
+        };
+        self.out.accounts[idx].transactions.push(x);
+    }
+
+    fn amount(&mut self, v: &str, line: usize) -> i64 {
+        parse_amount(v).unwrap_or_else(|| {
+            self.warn(line, &format!("bad amount {v:?}, using 0"));
+            0
+        })
+    }
+}
+
+fn split_field(splits: &mut Vec<QifSplit>, c: char, v: &str, line: usize, p: &mut Parser) {
+    if c == 'S' || splits.is_empty() {
+        splits.push(QifSplit { target: QifTarget::None, memo: None, amount_cents: 0 });
+    }
+    let s = splits.last_mut().expect("pushed above");
+    match c {
+        'S' => s.target = target(v),
+        'E' => s.memo = non_empty(v),
+        _ => s.amount_cents = p.amount(v, line),
+    }
+}
+
+fn non_empty(v: &str) -> Option<String> {
+    let v = v.trim();
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// `L`/`S` value: `[Account]` is a transfer; a `/Class` suffix is dropped.
+pub fn target(v: &str) -> QifTarget {
+    let v = v.trim();
+    if let Some(rest) = v.strip_prefix('[') {
+        return match rest.find(']') {
+            Some(end) if end > 0 => QifTarget::Transfer(rest[..end].trim().to_string()),
+            _ => QifTarget::None,
+        };
+    }
+    let cat = v.split('/').next().unwrap_or("").trim();
+    if cat.is_empty() { QifTarget::None } else { QifTarget::Category(cat.to_string()) }
+}
+
+/// `-1,234.56` -> -123456. Integer math only.
+pub fn parse_amount(v: &str) -> Option<i64> {
+    let s: String = v.trim().chars().filter(|c| *c != ',').collect();
+    let (neg, s) = match s.strip_prefix('-') {
+        Some(r) => (true, r.to_string()),
+        None => (false, s),
+    };
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
+    if (whole.is_empty() && frac.is_empty())
+        || frac.len() > 2
+        || !whole.chars().chain(frac.chars()).all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    let w: i64 = if whole.is_empty() { 0 } else { whole.parse().ok()? };
+    let f: i64 = format!("{frac:0<2}").parse().ok()?;
+    let cents = w.checked_mul(100)?.checked_add(f)?;
+    Some(if neg { -cents } else { cents })
+}
+
+/// `11/27'26` -> 2026, `11/27/26` and `11/ 7/96` -> 19xx, `11/27/2026`.
+pub fn parse_date(v: &str) -> Option<NaiveDate> {
+    let v = v.trim();
+    let cut = v.rfind(['/', '\''])?;
+    let (md, year) = (&v[..cut], v[cut + 1..].trim());
+    let (m, d) = md.split_once('/')?;
+    let (m, d): (u32, u32) = (m.trim().parse().ok()?, d.trim().parse().ok()?);
+    let y: i32 = year.parse().ok()?;
+    let y = match (year.len(), &v[cut..cut + 1]) {
+        (4, _) => y,
+        (1 | 2, "'") => 2000 + y,
+        (1 | 2, _) => 1900 + y,
+        _ => return None,
+    };
+    NaiveDate::from_ymd_opt(y, m, d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn amounts() {
+        assert_eq!(parse_amount("-1,234.56"), Some(-123456));
+        assert_eq!(parse_amount("250,000.00"), Some(25000000));
+        assert_eq!(parse_amount("1,234.5"), Some(123450));
+        assert_eq!(parse_amount("-.01"), Some(-1));
+        assert_eq!(parse_amount("12"), Some(1200));
+        assert_eq!(parse_amount("1.234"), None);
+        assert_eq!(parse_amount("abc"), None);
+        assert_eq!(parse_amount(""), None);
+    }
+
+    #[test]
+    fn dates() {
+        let d = |y, m, d| NaiveDate::from_ymd_opt(y, m, d);
+        assert_eq!(parse_date("11/27'26"), d(2026, 11, 27));
+        assert_eq!(parse_date("1/ 5'26"), d(2026, 1, 5));
+        assert_eq!(parse_date("11/27/26"), d(1926, 11, 27));
+        assert_eq!(parse_date("11/ 7/96"), d(1996, 11, 7));
+        assert_eq!(parse_date("11/27/2026"), d(2026, 11, 27));
+        assert_eq!(parse_date("13/01/2026"), None);
+        assert_eq!(parse_date("junk"), None);
+    }
+
+    #[test]
+    fn targets() {
+        assert_eq!(target("Auto:Fuel/Business"), QifTarget::Category("Auto:Fuel".into()));
+        assert_eq!(target("[Checking]"), QifTarget::Transfer("Checking".into()));
+        assert_eq!(target("[Checking]/Class"), QifTarget::Transfer("Checking".into()));
+        assert_eq!(target(""), QifTarget::None);
+    }
+}

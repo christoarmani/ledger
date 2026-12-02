@@ -1,0 +1,281 @@
+use chrono::NaiveDate;
+use ledger_core::*;
+
+struct T {
+    l: Ledger,
+    _d: tempfile::TempDir,
+    chk: i64,
+    sav: i64,
+    sav2: i64,
+    card: i64,
+}
+
+impl Drop for T {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.l.check_consistency().expect("consistency after test");
+        }
+    }
+}
+
+fn d(m: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, m, day).unwrap()
+}
+
+fn setup() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let mut l = Ledger::create(dir.path().join("T.ldg")).unwrap();
+    let chk = l.create_account("Checking", AccountKind::Checking).unwrap();
+    let sav = l.create_account("Savings", AccountKind::Savings).unwrap();
+    let sav2 = l.create_account("Vacation", AccountKind::Savings).unwrap();
+    let card = l.create_account("Visa", AccountKind::Credit).unwrap();
+    T { l, _d: dir, chk, sav, sav2, card }
+}
+
+fn simple(account: i64, date: NaiveDate, payee: &str, cents: i64) -> TxnInput {
+    TxnInput {
+        account_id: account,
+        date,
+        chk_no: String::new(),
+        payee: payee.into(),
+        memo: String::new(),
+        cleared: Cleared::None,
+        splits: vec![SplitInput { amount_cents: cents, ..Default::default() }],
+    }
+}
+
+fn xfer(from: i64, to: i64, date: NaiveDate, cents: i64) -> TxnInput {
+    let mut t = simple(from, date, "Transfer", cents);
+    t.splits[0].transfer_account_id = Some(to);
+    t
+}
+
+fn mirror_txn(l: &Ledger, txn: i64, split_idx: usize) -> Txn {
+    let t = l.transaction(txn).unwrap();
+    let m = t.splits[split_idx].mirror_split_id.expect("has mirror");
+    // The mirror split's transaction is found through the other account's register.
+    let acc = t.splits[split_idx].transfer_account_id.unwrap();
+    l.register(acc).unwrap().into_iter().map(|r| r.txn).find(|x| x.splits.iter().any(|s| s.id == m)).unwrap()
+}
+
+#[test]
+fn transfer_creates_mirror_and_edits_sync_both_ways() {
+    let mut t = setup();
+    let id = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -10_000)).unwrap();
+    assert_eq!(t.l.ending_balance(t.chk).unwrap(), -10_000);
+    assert_eq!(t.l.ending_balance(t.sav).unwrap(), 10_000);
+    // Edit amount on the source side.
+    let mut e = xfer(t.chk, t.sav, d(1, 6), -12_500);
+    e.memo = "rent share".into();
+    t.l.edit_transaction(id, &e, false).unwrap();
+    let m = mirror_txn(&t.l, id, 0);
+    assert_eq!((m.amount_cents, m.date, m.memo.as_str()), (12_500, d(1, 6), "rent share"));
+    // Edit amount on the mirror side.
+    let mut me = xfer(t.sav, t.chk, d(1, 6), 7_000);
+    me.memo = "changed".into();
+    t.l.edit_transaction(m.id, &me, false).unwrap();
+    let src = t.l.transaction(id).unwrap();
+    assert_eq!((src.amount_cents, src.memo.as_str()), (-7_000, "changed"));
+    assert_eq!(t.l.ending_balance(t.sav).unwrap(), 7_000);
+}
+
+#[test]
+fn deleting_either_side_deletes_both() {
+    let mut t = setup();
+    let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();
+    t.l.delete_transaction(a, false).unwrap();
+    assert!(t.l.register(t.sav).unwrap().is_empty());
+    let b = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();
+    let m = mirror_txn(&t.l, b, 0);
+    t.l.delete_transaction(m.id, false).unwrap();
+    assert!(t.l.register(t.chk).unwrap().is_empty());
+}
+
+#[test]
+fn voiding_either_side_voids_both_and_unvoid_restores() {
+    let mut t = setup();
+    let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -4_200)).unwrap();
+    let m = mirror_txn(&t.l, a, 0);
+    t.l.set_void(m.id, true, false).unwrap();
+    let src = t.l.transaction(a).unwrap();
+    assert!(src.void && src.amount_cents == 0);
+    assert!(t.l.transaction(m.id).unwrap().void);
+    assert_eq!(t.l.ending_balance(t.sav).unwrap(), 0);
+    t.l.check_consistency().unwrap();
+    t.l.set_void(a, false, false).unwrap();
+    assert_eq!(t.l.ending_balance(t.sav).unwrap(), 4_200);
+    assert_eq!(t.l.ending_balance(t.chk).unwrap(), -4_200);
+}
+
+#[test]
+fn split_with_two_transfer_lines() {
+    let mut t = setup();
+    let mut input = simple(t.chk, d(1, 20), "Bank", 0);
+    input.splits = vec![
+        SplitInput { transfer_account_id: Some(t.sav), amount_cents: -10_000, memo: "a".into(), ..Default::default() },
+        SplitInput { transfer_account_id: Some(t.sav2), amount_cents: -15_000, memo: "b".into(), ..Default::default() },
+        SplitInput { amount_cents: -5_000, ..Default::default() },
+    ];
+    let id = t.l.add_transaction(&input).unwrap();
+    assert_eq!(t.l.ending_balance(t.chk).unwrap(), -30_000);
+    assert_eq!(t.l.ending_balance(t.sav).unwrap(), 10_000);
+    assert_eq!(t.l.ending_balance(t.sav2).unwrap(), 15_000);
+    let m2 = mirror_txn(&t.l, id, 1);
+    assert_eq!(m2.memo, "b");
+    // Editing the mirror side changes the source line; restructuring it is refused.
+    t.l.edit_transaction(m2.id, &xfer(t.sav2, t.chk, d(1, 21), 16_000), false).unwrap();
+    let src = t.l.transaction(id).unwrap();
+    assert_eq!((src.amount_cents, src.date), (-31_000, d(1, 21)));
+    assert_eq!(mirror_txn(&t.l, id, 0).date, d(1, 21));
+    assert!(matches!(t.l.edit_transaction(m2.id, &simple(t.sav2, d(1, 21), "x", 1), false), Err(Error::Invalid(_))));
+    // Dropping a transfer line from the source deletes its mirror.
+    input.splits.remove(0);
+    t.l.edit_transaction(id, &input, false).unwrap();
+    assert!(t.l.register(t.sav).unwrap().is_empty());
+    assert_eq!(t.l.ending_balance(t.sav2).unwrap(), 15_000);
+    // Deleting the mirror side deletes the whole group.
+    let m = mirror_txn(&t.l, id, 0);
+    t.l.delete_transaction(m.id, false).unwrap();
+    assert!(t.l.register(t.chk).unwrap().is_empty());
+}
+
+#[test]
+fn cleared_state_does_not_sync() {
+    let mut t = setup();
+    let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();
+    t.l.set_cleared(a, Cleared::Cleared).unwrap();
+    let m = mirror_txn(&t.l, a, 0);
+    assert_eq!(m.cleared, Cleared::None);
+    // An amount edit keeps each side's own cleared state.
+    let mut e = xfer(t.chk, t.sav, d(1, 5), -200);
+    e.cleared = Cleared::Cleared;
+    t.l.edit_transaction(a, &e, false).unwrap();
+    assert_eq!(mirror_txn(&t.l, a, 0).cleared, Cleared::None);
+    assert_eq!(t.l.cleared_balance(t.chk).unwrap(), -200);
+    assert_eq!(t.l.cleared_balance(t.sav).unwrap(), 0);
+}
+
+#[test]
+fn reconciled_guard() {
+    let mut t = setup();
+    let mut input = simple(t.chk, d(1, 5), "Grocer", -1_000);
+    input.cleared = Cleared::Reconciled;
+    let id = t.l.add_transaction(&input).unwrap();
+    let mut amt = input.clone();
+    amt.splits[0].amount_cents = -2_000;
+    assert!(matches!(t.l.edit_transaction(id, &amt, false), Err(Error::Reconciled)));
+    let mut date = input.clone();
+    date.date = d(1, 6);
+    assert!(matches!(t.l.edit_transaction(id, &date, false), Err(Error::Reconciled)));
+    assert!(matches!(t.l.delete_transaction(id, false), Err(Error::Reconciled)));
+    assert!(matches!(t.l.set_void(id, true, false), Err(Error::Reconciled)));
+    let mut memo = input.clone();
+    memo.memo = "note".into();
+    memo.payee = "Grocer Inc".into();
+    t.l.edit_transaction(id, &memo, false).unwrap();
+    t.l.edit_transaction(id, &amt, true).unwrap();
+    assert_eq!(t.l.ending_balance(t.chk).unwrap(), -2_000);
+    t.l.set_void(id, true, true).unwrap();
+    t.l.delete_transaction(id, true).unwrap();
+    // A transfer whose other side is reconciled.
+    let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();
+    let m = mirror_txn(&t.l, a, 0);
+    t.l.set_cleared(m.id, Cleared::Reconciled).unwrap();
+    assert!(matches!(t.l.edit_transaction(a, &xfer(t.chk, t.sav, d(1, 5), -300), false), Err(Error::Reconciled)));
+    assert!(matches!(t.l.delete_transaction(a, false), Err(Error::Reconciled)));
+}
+
+#[test]
+fn running_balance_and_order() {
+    let mut t = setup();
+    t.l.add_transaction(&simple(t.chk, d(1, 3), "B", -500)).unwrap();
+    t.l.add_transaction(&simple(t.chk, d(1, 1), "Opening", 10_000)).unwrap();
+    let mut c100 = simple(t.chk, d(1, 3), "Check 100", -100);
+    c100.chk_no = "100".into();
+    let mut c99 = simple(t.chk, d(1, 3), "Check 99", -99);
+    c99.chk_no = "99".into();
+    t.l.add_transaction(&c100).unwrap();
+    let id99 = t.l.add_transaction(&c99).unwrap();
+    let r = t.l.register(t.chk).unwrap();
+    let payees: Vec<_> = r.iter().map(|x| x.txn.payee.as_str()).collect();
+    assert_eq!(payees, ["Opening", "Check 99", "Check 100", "B"]);
+    let bals: Vec<_> = r.iter().map(|x| x.balance_cents).collect();
+    assert_eq!(bals, [10_000, 9_901, 9_801, 9_301]);
+    assert_eq!(t.l.register_position(id99).unwrap(), (t.chk, 1));
+    assert_eq!(t.l.balance_as_of(t.chk, d(1, 2)).unwrap(), 10_000);
+}
+
+#[test]
+fn credit_card_sign_and_balance() {
+    let mut t = setup();
+    t.l.add_transaction(&simple(t.card, d(1, 2), "Store", -4_500)).unwrap();
+    t.l.add_transaction(&simple(t.card, d(1, 3), "Refund", 500)).unwrap();
+    assert_eq!(t.l.ending_balance(t.card).unwrap(), -4_000, "negative = owed");
+    t.l.transfer_money(t.chk, t.card, 4_000, d(1, 10), "pay card").unwrap();
+    assert_eq!(t.l.ending_balance(t.card).unwrap(), 0);
+    assert_eq!(t.l.ending_balance(t.chk).unwrap(), -4_000);
+}
+
+#[test]
+fn next_check_number_ignores_text() {
+    let mut t = setup();
+    assert_eq!(t.l.next_check_number(t.chk).unwrap(), None);
+    for no in ["1001", "TXFR", "EFT", "999", "DEP"] {
+        let mut x = simple(t.chk, d(1, 2), "p", -1);
+        x.chk_no = no.into();
+        t.l.add_transaction(&x).unwrap();
+    }
+    assert_eq!(t.l.next_check_number(t.chk).unwrap().as_deref(), Some("1002"));
+}
+
+#[test]
+fn undo_every_op_type() {
+    let mut t = setup();
+    let snapshot = |l: &Ledger| -> Vec<(i64, Vec<RegisterRow>)> {
+        l.accounts().unwrap().iter().map(|a| (a.id, l.register(a.id).unwrap())).collect()
+    };
+    let accounts = |l: &Ledger| l.accounts().unwrap();
+
+    let s0 = snapshot(&t.l);
+    let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();
+    let s1 = snapshot(&t.l);
+    t.l.undo().unwrap();
+    assert_eq!(snapshot(&t.l), s0, "undo add");
+    let _ = a;
+
+    let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();
+    let s1b = snapshot(&t.l);
+    assert_eq!(s1b.len(), s1.len());
+    t.l.edit_transaction(a, &xfer(t.chk, t.sav2, d(1, 7), -900), false).unwrap();
+    t.l.check_consistency().unwrap();
+    t.l.undo().unwrap();
+    assert_eq!(snapshot(&t.l), s1b, "undo edit (retarget)");
+
+    t.l.set_void(a, true, false).unwrap();
+    t.l.undo().unwrap();
+    assert_eq!(snapshot(&t.l), s1b, "undo void");
+
+    t.l.delete_transaction(a, false).unwrap();
+    t.l.undo().unwrap();
+    assert_eq!(snapshot(&t.l), s1b, "undo delete");
+
+    t.l.set_cleared(a, Cleared::Cleared).unwrap();
+    t.l.undo().unwrap();
+    assert_eq!(snapshot(&t.l), s1b, "undo cleared");
+
+    t.l.transfer_money(t.sav, t.chk, 50, d(1, 8), "").unwrap();
+    t.l.undo().unwrap();
+    assert_eq!(snapshot(&t.l), s1b, "undo transfer money");
+
+    let acc0 = accounts(&t.l);
+    t.l.rename_account(t.chk, "Main").unwrap();
+    t.l.reorder_accounts(&[t.card, t.chk, t.sav, t.sav2]).unwrap();
+    t.l.set_account_closed(t.sav2, true).unwrap();
+    t.l.undo().unwrap();
+    t.l.undo().unwrap();
+    t.l.undo().unwrap();
+    assert_eq!(accounts(&t.l), acc0, "undo account edits");
+    let n = t.l.create_account("New", AccountKind::Cash).unwrap();
+    t.l.undo().unwrap();
+    assert!(t.l.account(n).is_err(), "undo account create");
+}

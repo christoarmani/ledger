@@ -1,4 +1,13 @@
 //! Ledger core: money rules, file format, QIF import and backups.
 pub mod ffi;
+pub mod ledger;
+pub mod money;
+pub mod payees;
+pub mod qif;
+pub mod register;
+
+pub use ledger::{Error, Ledger, Result, Tx};
+pub use money::Money;
+pub use register::*;
 
 uniffi::setup_scaffolding!();
