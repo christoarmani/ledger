@@ -95,23 +95,34 @@ struct ImportCheckView: View {
                 Text("\(report.memorizedPayees) payees · \(report.categories) categories").foregroundStyle(.secondary)
             }
             .padding(20)
-            Table(accounts) {
-                TableColumn("Account") { a in Text(a.name) }
-                TableColumn("Imported") { a in Text(Format.money(a.endingBalanceCents)).frame(maxWidth: .infinity, alignment: .trailing) }
-                    .width(110)
-                TableColumn("Quicken Says") { a in
-                    TextField("Quicken says", text: Binding(get: { typed[a.name] ?? "" }, set: { typed[a.name] = $0 }), prompt: Text("Balance"))
-                        .labelsHidden().multilineTextAlignment(.trailing)
-                }
-                .width(120)
-                TableColumn("") { a in
-                    if let d = off(a) {
-                        Text(d == 0 ? "Match" : "Off \(Format.money(abs(d)))").foregroundStyle(d == 0 ? Color.green : Color.red)
+            // A Grid, not a Table: a table cell's field needs a click to select the row first, and Tab stays in the row.
+            ScrollView {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    GridRow {
+                        Text("Account")
+                        Text("Imported").gridColumnAlignment(.trailing)
+                        Text("Quicken Says").gridColumnAlignment(.trailing)
+                        Text("")
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    ForEach(accounts) { a in
+                        GridRow {
+                            Text(a.name)
+                            Text(Format.money(a.endingBalanceCents))
+                            TextField("Quicken says", text: Binding(get: { typed[a.name] ?? "" }, set: { typed[a.name] = $0 }), prompt: Text("Balance"))
+                                .labelsHidden().multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 120)
+                            if let d = off(a) {
+                                Text(d == 0 ? "Match" : "Off \(Format.money(abs(d)))").foregroundStyle(d == 0 ? Color.green : Color.red)
+                            } else {
+                                Text("")
+                            }
+                        }
                     }
                 }
-                .width(110)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
             }
-            .monospacedDigit()
             if !report.skippedAccounts.isEmpty {
                 Text("Not imported: " + report.skippedAccounts.map { "\($0.name) (\($0.qifType))" }.joined(separator: ", "))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
