@@ -24,7 +24,7 @@ sealed partial class ReconcileStartDialog : Dialog
     readonly TextBox _ending = new() { Header = "Ending balance" };
     readonly TextBox _scAmount = Small("Amount"), _scDate = Small("Date"), _intAmount = Small("Amount"), _intDate = Small("Date");
     readonly AutoSuggestBox _scCategory = Category(), _intCategory = Category();
-    readonly StackPanel _optional = new() { Spacing = 8 };
+    readonly StackPanel _optional = new() { Spacing = 12 };
     readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
 
     internal bool Started { get; private set; }
@@ -42,7 +42,6 @@ sealed partial class ReconcileStartDialog : Dialog
         SecondaryButtonText = _editing ? "" : "Update Balance…";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
-        Resources["ContentDialogMaxWidth"] = 760d;
 
         if (session is null) _date.Text = _suggested = Format.Date(file.SuggestedStatementDate(accountId, Format.Iso(DateOnly.FromDateTime(DateTime.Today))));
         // Prior balance comes from the last reconcile: the sum of reconciled entries.
@@ -61,15 +60,21 @@ sealed partial class ReconcileStartDialog : Dialog
         foreach (var b in new[] { _scCategory, _intCategory })
             b.TextChanged += (box, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = _names.Suggest(box.Text, _accountId); };
 
-        _optional.Children.Add(new TextBlock { Text = "Optional", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], Margin = new Thickness(0, 8, 0, 0) });
-        _optional.Children.Add(Row("Interest earned", _intAmount, _intDate, _intCategory));
-        _optional.Children.Add(Row("Service charge", _scAmount, _scDate, _scCategory));
+        _optional.Children.Add(Row("Interest earned (optional)", _intAmount, _intDate, _intCategory));
+        _optional.Children.Add(Row("Service charge (optional)", _scAmount, _scDate, _scCategory));
         // A blank date means the statement date, so that is what the empty boxes show.
         void ShowStatementDate() => _scDate.PlaceholderText = _intDate.PlaceholderText = _date.Text;
         ShowStatementDate();
         _date.TextChanged += (_, _) => ShowStatementDate();
-        var panel = new StackPanel { Spacing = 12, Width = 600 };
-        foreach (var e in new UIElement[] { _date, _prior, _ending, _optional, _error }) panel.Children.Add(e);
+        var balances = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() } };
+        Grid.SetColumn(_ending, 1);
+        balances.Children.Add(_prior);
+        balances.Children.Add(_ending);
+        // The error line takes no room until there is one.
+        _error.Visibility = Visibility.Collapsed;
+        _error.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => _error.Visibility = _error.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
+        var panel = new StackPanel { Spacing = 12, Width = 440 };
+        foreach (var e in new UIElement[] { _date, balances, _optional, _error }) panel.Children.Add(e);
         Content = panel;
 
         PrimaryButtonClick += Primary;
@@ -89,17 +94,16 @@ sealed partial class ReconcileStartDialog : Dialog
     static TextBox Small(string placeholder) => new() { PlaceholderText = placeholder };
     static AutoSuggestBox Category() => new() { PlaceholderText = "Category", UpdateTextOnSelect = true };
 
-    static Grid Row(string label, TextBox amount, TextBox date, AutoSuggestBox category)
+    /// The label is above its three boxes.
+    static StackPanel Row(string label, TextBox amount, TextBox date, AutoSuggestBox category)
     {
         var g = new Grid { ColumnSpacing = 8 };
-        foreach (var w in new[] { 130d, 110, 120 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var l = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(amount, 1);
-        Grid.SetColumn(date, 2);
-        Grid.SetColumn(category, 3);
-        foreach (var e in new FrameworkElement[] { l, amount, date, category }) g.Children.Add(e);
-        return g;
+        foreach (var w in new[] { 104d, 112 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(date, 1);
+        Grid.SetColumn(category, 2);
+        foreach (var e in new FrameworkElement[] { amount, date, category }) g.Children.Add(e);
+        return new StackPanel { Spacing = 8, Children = { new TextBlock { Text = label }, g } };
     }
 
     void UpdateBalanceMode()
@@ -112,6 +116,8 @@ sealed partial class ReconcileStartDialog : Dialog
         if (_date.Text == _suggested) _date.Text = Format.Date(DateOnly.FromDateTime(DateTime.Today)); // not a statement date
         _ending.Header = "Balance";
         _prior.Visibility = _optional.Visibility = Visibility.Collapsed;
+        Grid.SetColumn(_ending, 0);
+        Grid.SetColumnSpan(_ending, 2);
         _error.Text = "";
         _ending.Focus(FocusState.Keyboard);
     }

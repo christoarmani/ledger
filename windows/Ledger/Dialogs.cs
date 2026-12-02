@@ -10,6 +10,18 @@ namespace Ledger;
 /// (Chris, 2026-12-02). Every dialog in the app is one of these.
 partial class Dialog : ContentDialog
 {
+    static bool _open;
+
+    /// WinUI throws, and the app closes, when a second dialog is asked for while one is open (a double-click on a button that
+    /// opens one is enough). The second request counts as Cancel.
+    public new async Task<ContentDialogResult> ShowAsync()
+    {
+        if (_open) return ContentDialogResult.None;
+        _open = true;
+        try { return await base.ShowAsync(); }
+        finally { _open = false; }
+    }
+
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
