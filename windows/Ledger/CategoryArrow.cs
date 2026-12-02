@@ -27,7 +27,8 @@ static class CategoryArrow
     {
         // The register's box can be narrower than its names.
         var list = new ListView { ItemsSource = all, SelectedItem = all.Find(n => n == box.Text), IsItemClickEnabled = true, Width = Math.Max(240, box.ActualWidth), MaxHeight = 300 };
-        var flush = new Style(typeof(FlyoutPresenter));
+        // Based on the stock style, which has the rounded corners.
+        var flush = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Application.Current.Resources["DefaultFlyoutPresenterStyle"] };
         flush.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         var flyout = new Flyout { Content = list, FlyoutPresenterStyle = flush, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         list.ItemClick += (_, e) => { box.Text = (string)e.ClickedItem; flyout.Hide(); };
