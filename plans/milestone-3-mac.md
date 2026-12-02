@@ -74,7 +74,8 @@ Mac-specific rules for every step:
   offer on Done with a difference; Update Balance.
 - Verify: reconcile the fixture's checking account to zero; Finish Later then resume; Cancel restores ticks.
 
-### M3.6 Scheduled (7, 8, 9)
+### M3.6 Scheduled (7, 8, 9) — done 2026-12-01
+- Built: Scheduled row in the sidebar; This Month shows each entry's payee in Name (entries don't carry the schedule name); double-click opens that entry's account (not scrolled to the row); a schedule saved with a past due date is entered right away.
 - This Month / All tabs (`Picker(.segmented)`), month arrows, schedule editor sheet incl. Group lines.
 - `run_due_schedules` at launch and on `NSCalendarDayChanged`.
 - Verify: a monthly schedule dated last month is entered at launch; the day-change path with a faked date.

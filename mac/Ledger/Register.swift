@@ -26,14 +26,19 @@ final class RegisterState {
     func load(_ file: LedgerFile) throws {
         self.file = file
         rows = try file.registerLines(accountId: accountId)
-        let cats = try file.categories(search: "", filter: .all)
-        categoryNames = [:]; transferNames = [:]; categoryIds = [:]; transferIds = [:]
-        for c in cats {
-            if c.kind == "transfer" { transferNames[c.id] = c.fullName; transferIds[c.fullName.lowercased()] = c.id }
-            else { categoryNames[c.id] = c.fullName; categoryIds[c.fullName.lowercased()] = c.id }
-        }
+        (categoryNames, transferNames, categoryIds, transferIds) = try Self.categoryMaps(file)
         nextCheck = try file.nextCheckNumber(accountId: accountId)
         applyFilter()
+    }
+
+    /// Category names by id, transfer names ("[Savings]") by account id, and both back by lowercased name.
+    static func categoryMaps(_ file: LedgerFile) throws -> ([Int64: String], [Int64: String], [String: Int64], [String: Int64]) {
+        var names: [Int64: String] = [:], tNames: [Int64: String] = [:], ids: [String: Int64] = [:], tIds: [String: Int64] = [:]
+        for c in try file.categories(search: "", filter: .all) {
+            if c.kind == "transfer" { tNames[c.id] = c.fullName; tIds[c.fullName.lowercased()] = c.id }
+            else { names[c.id] = c.fullName; ids[c.fullName.lowercased()] = c.id }
+        }
+        return (names, tNames, ids, tIds)
     }
 
     func applyFilter() {

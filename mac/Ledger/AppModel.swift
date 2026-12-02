@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// Owns the open `.ldg` file. The last file's path is per computer (UserDefaults), never in the file.
 @Observable @MainActor
 final class AppModel {
-    private(set) var file: LedgerFile? { didSet { reload() } }
+    private(set) var file: LedgerFile? { didSet { runDueSchedules(); reload() } }
     var alert: String?
     /// Sidebar data, reloaded after every change.
     private(set) var accounts: [Account] = []
@@ -22,6 +22,15 @@ final class AppModel {
             // shortcut: open runs on the main actor; it is one SQLite open (milliseconds). Move to a background actor if that changes.
             open(path: last)
         }
+        NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runDueSchedules(); self?.changed() }
+        }
+    }
+
+    /// Enters every schedule due up to today (catching up missed days). Runs on open and when the day changes.
+    func runDueSchedules() {
+        guard let file, let today = Format.iso(Format.today()) else { return }
+        do { _ = try file.runDueSchedules(today: today) } catch { alert = Self.message(error) }
     }
 
     var fileName: String { file.map { URL(fileURLWithPath: $0.path()).deletingPathExtension().lastPathComponent } ?? "Ledger" }
