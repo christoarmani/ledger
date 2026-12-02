@@ -26,6 +26,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         table.headerView = nil
         table.usesAutomaticRowHeights = false
         table.rowHeight = Self.rowHeight
+        table.usesAlternatingRowBackgroundColors = true
         table.style = .plain
         table.intercellSpacing = .zero
         let col = NSTableColumn(identifier: .init("row"))
