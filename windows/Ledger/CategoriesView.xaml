@@ -13,9 +13,9 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Name}" Margin="{x:Bind Indent}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Type}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Description}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Text="{x:Bind Name}" Opacity="{x:Bind Opacity, Mode=OneWay}" Margin="{x:Bind Indent}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Type}" Opacity="{x:Bind Opacity, Mode=OneWay}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Description}" Opacity="{x:Bind Opacity, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <CheckBox Grid.Column="3" IsChecked="{x:Bind Hidden}" MinWidth="0" Click="Hide_Click" AutomationProperties.Name="Hide" />
             </Grid>
         </DataTemplate>

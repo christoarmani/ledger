@@ -28,27 +28,30 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="AllTemplate" x:DataType="local:ScheduleItem">
-            <Grid ColumnSpacing="8" Padding="16,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
-                    <ColumnDefinition Width="3*" />
-                    <ColumnDefinition Width="4*" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Status}" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" Text="{x:Bind Type}" />
-                <TextBlock Grid.Column="4" Text="{x:Bind Method}" />
-                <TextBlock Grid.Column="5" Text="{x:Bind Frequency}" />
-                <TextBlock Grid.Column="6" Text="{x:Bind Date}" TextAlignment="Right" />
-                <TextBlock Grid.Column="7" Text="{x:Bind Payment}" TextAlignment="Right" />
-                <TextBlock Grid.Column="8" Text="{x:Bind Deposit}" TextAlignment="Right" />
+            <!-- As in the register: the outer grid carries the stripe, so fading a paused schedule leaves the stripe alone. -->
+            <Grid>
+                <Grid ColumnSpacing="8" Padding="16,8" Opacity="{x:Bind Opacity}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="4*" />
+                        <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
+                        <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
+                        <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                        <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                        <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
+                        <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Status}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{x:Bind Type}" />
+                    <TextBlock Grid.Column="4" Text="{x:Bind Method}" />
+                    <TextBlock Grid.Column="5" Text="{x:Bind Frequency}" />
+                    <TextBlock Grid.Column="6" Text="{x:Bind Date}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="7" Text="{x:Bind Payment}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="8" Text="{x:Bind Deposit}" TextAlignment="Right" />
+                </Grid>
             </Grid>
         </DataTemplate>
     </UserControl.Resources>

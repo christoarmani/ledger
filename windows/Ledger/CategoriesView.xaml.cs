@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,7 +8,7 @@ using Windows.System;
 
 namespace Ledger;
 
-public sealed class CategoryItem
+public sealed partial class CategoryItem : INotifyPropertyChanged
 {
     public long Id { get; init; }
     /// The full name when its parent isn't on screen (searching or filtering).
@@ -16,7 +17,14 @@ public sealed class CategoryItem
     public string Type { get; init; } = "";
     public string Description { get; init; } = "";
     /// Set by the tick box, so a row scrolled away and back shows it.
-    public bool Hidden { get; set; }
+    public bool Hidden
+    {
+        get;
+        set { field = value; PropertyChanged?.Invoke(this, new(nameof(Opacity))); }
+    }
+    /// Hidden categories are faded, except for the tick box.
+    public double Opacity => Hidden ? 0.6 : 1;
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 /// Wireframe 11, like CategoriesView in mac/Ledger/PayeesCategories.swift.
@@ -133,7 +141,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         else menu.ShowAt((FrameworkElement)e.OriginalSource);
     }
 
-    /// A tick changes nothing else on screen, so the list stays where it is.
+    /// A tick only fades its own row, so the list stays where it is.
     async void Hide_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not CheckBox { DataContext: CategoryItem item } box || Row(item) is not { } c) return;

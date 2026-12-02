@@ -19,6 +19,8 @@ public sealed class ScheduleItem
     public string Date { get; init; } = "";
     /// Paid or Received on This Month, Active or Paused on All.
     public string Status { get; init; } = "";
+    /// Paused schedules are faded.
+    public double Opacity { get; init; } = 1;
     public string Payee { get; init; } = "";
     public string Type { get; init; } = "";
     public string Method { get; init; } = "";
@@ -90,6 +92,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
                 Type = TypeOf(s.Input.Kind),
                 Frequency = ScheduleEditor.FrequencyName(s.Input.Frequency),
                 Status = s.Input.Active ? "Active" : "Paused",
+                Opacity = s.Input.Active ? 1 : 0.6,
                 Payee = PayeeOf(s.Input),
                 Method = MethodOf(s.Input.Kind),
                 Date = Format.Date(s.Input.NextDue),

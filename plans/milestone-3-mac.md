@@ -141,6 +141,7 @@ Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/
   there are none).
 - [ ] Right-click on All also has Delete, which asks like the editor's. New Schedule is the main button.
 - [ ] All has Status (Active or Paused; Next Due always shows the date), Pay To/Receive From (`PayeeOf`) and Method, and Payment and Deposit in place of the signed Amount (a Group by its total). Dates on both tabs are right-aligned.
+- [ ] Paused schedules are greyed out on All, like reconciled entries in the register.
 - [ ] This Month has Status (Received for a deposit, else Paid), Pay To/Receive From (was Name), Type and Method, in the Windows column order.
 - [ ] The month between the arrows opens a picker: year arrows and twelve months; picking one goes there.
 - [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
@@ -159,6 +160,7 @@ Chris asked for this while using the Windows app (2026-12-02). See `MayClose` in
 Chris asked for this while using the Windows app (2026-12-02). The Mac side is `CategoriesView` and `PayeesView` in `mac/Ledger/PayeesCategories.swift`.
 - [ ] Right-click a category: Edit and Delete (the same dialogs as the buttons).
 - [ ] Then no Edit or Delete button at the top, only search and New Category (the main button).
+- [ ] Hidden categories are greyed out, all but the tick box.
 - [ ] Right-click a payee: Edit, Merge/Rename and Delete. Then only search at the top.
 - [ ] Merge/Rename: the box suggests other payees, and the note and button say Merge or Rename (`Merge` in
   `windows/Ledger/PayeesView.xaml.cs`). Another payee's name in other capitals merges too.
