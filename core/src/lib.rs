@@ -6,6 +6,7 @@ pub mod ledger;
 pub mod money;
 pub mod payees;
 pub mod qif;
+pub mod reconcile;
 pub mod register;
 
 pub use ledger::{Error, Ledger, Result, Tx};

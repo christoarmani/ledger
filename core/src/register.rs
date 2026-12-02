@@ -413,15 +413,7 @@ impl Ledger {
 
     /// Deletes the transaction and its whole transfer group.
     pub fn delete_transaction(&mut self, id: i64, allow_reconciled: bool) -> Result<()> {
-        self.mutate(|t| {
-            let txn = load_txn(t.conn(), id)?;
-            let g = group(t.conn(), &txn)?;
-            guard(&g, allow_reconciled)?;
-            for x in &g {
-                delete_rows(t, x)?;
-            }
-            Ok(())
-        })
+        self.mutate(|t| delete_in(t, id, allow_reconciled))
     }
 
     /// Void keeps the entry at 0.00; un-void restores the amounts. Acts on the whole transfer group.
@@ -612,6 +604,16 @@ impl Ledger {
         )?;
         Ok(ConsistencyReport { unmatched_transfers: unmatched })
     }
+}
+
+pub(crate) fn delete_in(t: &mut Tx, id: i64, allow_reconciled: bool) -> Result<()> {
+    let txn = load_txn(t.conn(), id)?;
+    let g = group(t.conn(), &txn)?;
+    guard(&g, allow_reconciled)?;
+    for x in &g {
+        delete_rows(t, x)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn set_cleared_in(t: &mut Tx, id: i64, cleared: Cleared) -> Result<()> {

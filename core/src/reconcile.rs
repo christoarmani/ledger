@@ -1,0 +1,247 @@
+//! Reconcile (details, tick, Finish Later, Cancel, Done) and Update Balance.
+//!
+//! Cancel design: the session row stores the ids of transactions ticked during the session
+//! (`ticks_json`), so Cancel can set exactly those back to `none`. Each tick is its own undo op;
+//! Done is one undo op.
+
+use crate::ledger::{invalid, Error, Ledger, Result, Tx};
+use crate::register::{add_in, delete_in, load_txn, set_cleared_in, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
+use chrono::NaiveDate;
+use rusqlite::{params, OptionalExtension};
+
+/// A service charge or interest line entered with the statement details. `amount_cents` is positive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatementLine {
+    pub amount_cents: i64,
+    pub date: NaiveDate,
+    pub category_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReconcileSession {
+    pub account_id: i64,
+    pub statement_date: NaiveDate,
+    pub prior_balance_cents: i64,
+    pub ending_balance_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReconcileStatus {
+    pub cleared_balance_cents: i64,
+    pub ending_balance_cents: i64,
+    /// ending - cleared. Done is clean when this is 0.
+    pub difference_cents: i64,
+}
+
+/// (session, service charge txn, interest txn, ticked ids)
+type SessionRow = (ReconcileSession, Option<i64>, Option<i64>, Vec<i64>);
+
+fn session_in(c: &rusqlite::Connection, account: i64) -> Result<Option<SessionRow>> {
+    Ok(c
+        .query_row(
+            "SELECT statement_date, prior_balance, ending_balance, service_charge_txn_id, interest_txn_id, ticks_json FROM reconcile_sessions WHERE account_id = ?1",
+            [account],
+            |r| {
+                Ok((
+                    ReconcileSession { account_id: account, statement_date: r.get(0)?, prior_balance_cents: r.get(1)?, ending_balance_cents: r.get(2)? },
+                    r.get(3)?,
+                    r.get(4)?,
+                    serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
+                ))
+            },
+        )
+        .optional()?)
+}
+
+fn reconciled_sum(c: &rusqlite::Connection, account: i64) -> Result<i64> {
+    Ok(c.query_row(
+        "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.account_id = ?1 AND t.cleared = 'reconciled'",
+        [account],
+        |r| r.get(0),
+    )?)
+}
+
+fn statement_txn(t: &mut Tx, account: i64, line: &StatementLine, payee: &str, sign: i64) -> Result<i64> {
+    add_in(
+        t,
+        &TxnInput {
+            account_id: account,
+            date: line.date,
+            chk_no: String::new(),
+            payee: payee.into(),
+            memo: String::new(),
+            cleared: Cleared::Cleared,
+            splits: vec![SplitInput { category_id: line.category_id, amount_cents: sign * line.amount_cents.abs(), ..Default::default() }],
+        },
+    )
+}
+
+impl Ledger {
+    /// Step 1 of reconcile. `prior` defaults to the sum of reconciled entries.
+    pub fn start_reconcile(
+        &mut self,
+        account: i64,
+        statement_date: NaiveDate,
+        prior: Option<i64>,
+        ending: i64,
+        service_charge: Option<StatementLine>,
+        interest: Option<StatementLine>,
+    ) -> Result<()> {
+        self.mutate(|t| {
+            if session_in(t.conn(), account)?.is_some() {
+                return invalid("A reconcile is already in progress for this account");
+            }
+            let prior = match prior {
+                Some(p) => p,
+                None => reconciled_sum(t.conn(), account)?,
+            };
+            let sc = service_charge.as_ref().map(|l| statement_txn(t, account, l, "Service Charge", -1)).transpose()?;
+            let int = interest.as_ref().map(|l| statement_txn(t, account, l, "Interest Earned", 1)).transpose()?;
+            t.insert(
+                "reconcile_sessions",
+                "INSERT INTO reconcile_sessions (account_id, statement_date, prior_balance, ending_balance, service_charge_txn_id, interest_txn_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![account, statement_date, prior, ending, sc, int],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The open (or Finish Later) session for an account.
+    pub fn reconcile_session(&self, account: i64) -> Result<Option<ReconcileSession>> {
+        Ok(session_in(&self.conn, account)?.map(|s| s.0))
+    }
+
+    /// Every entry not yet reconciled, in register order. The app splits them into Payments / Deposits by sign.
+    pub fn reconcile_items(&self, account: i64) -> Result<Vec<Txn>> {
+        let mut st = self.conn.prepare(&format!("SELECT t.id FROM transactions t WHERE t.account_id = ?1 AND t.cleared <> 'reconciled' ORDER BY {REGISTER_ORDER}"))?;
+        let ids: Vec<i64> = st.query_map([account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        ids.into_iter().map(|id| load_txn(&self.conn, id)).collect()
+    }
+
+    /// Tick / untick one entry during a reconcile.
+    pub fn toggle_cleared(&mut self, txn: i64) -> Result<()> {
+        self.mutate(|t| {
+            let x = load_txn(t.conn(), txn)?;
+            let next = match x.cleared {
+                Cleared::None => Cleared::Cleared,
+                Cleared::Cleared => Cleared::None,
+                Cleared::Reconciled => return invalid("already reconciled"),
+            };
+            tick(t, x.account_id, txn, next)
+        })
+    }
+
+    /// Mark All: ticks every unreconciled entry dated on or before the statement date.
+    pub fn mark_all(&mut self, account: i64) -> Result<()> {
+        self.mutate(|t| {
+            let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            let ids: Vec<i64> = {
+                let mut st = t.conn().prepare("SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2")?;
+                let v = st.query_map(params![account, s.statement_date], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                v
+            };
+            for id in ids {
+                tick(t, account, id, Cleared::Cleared)?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn reconcile_status(&self, account: i64) -> Result<ReconcileStatus> {
+        let (s, ..) = session_in(&self.conn, account)?.ok_or(Error::NotFound)?;
+        let cleared = self.cleared_balance(account)?;
+        Ok(ReconcileStatus { cleared_balance_cents: cleared, ending_balance_cents: s.ending_balance_cents, difference_cents: s.ending_balance_cents - cleared })
+    }
+
+    /// Cancel: removes the service charge and interest entries, unticks this session's ticks, ends the session.
+    pub fn cancel_reconcile(&mut self, account: i64) -> Result<()> {
+        self.mutate(|t| {
+            let (_, sc, int, ticks) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            for id in [sc, int].into_iter().flatten() {
+                match delete_in(t, id, true) {
+                    Ok(()) | Err(Error::NotFound) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            for id in ticks {
+                let still: Option<String> = t.conn().query_row("SELECT cleared FROM transactions WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+                if still.as_deref() == Some("cleared") {
+                    set_cleared_in(t, id, Cleared::None)?;
+                }
+            }
+            t.change("reconcile_sessions", account, "DELETE FROM reconcile_sessions WHERE account_id = ?1", [account])
+        })
+    }
+
+    /// Done. With a non-zero difference, `create_adjustment` must be true (the app offers it first).
+    pub fn finish_reconcile(&mut self, account: i64, create_adjustment: bool) -> Result<()> {
+        let status = self.reconcile_status(account)?;
+        if status.difference_cents != 0 && !create_adjustment {
+            return invalid("The difference isn't zero");
+        }
+        self.mutate(|t| {
+            let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            if status.difference_cents != 0 {
+                add_in(
+                    t,
+                    &TxnInput {
+                        account_id: account,
+                        date: s.statement_date,
+                        chk_no: String::new(),
+                        payee: "Balance Adjustment".into(),
+                        memo: String::new(),
+                        cleared: Cleared::Cleared,
+                        splits: vec![SplitInput { amount_cents: status.difference_cents, ..Default::default() }],
+                    },
+                )?;
+            }
+            let ids: Vec<i64> = {
+                let mut st = t.conn().prepare("SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'")?;
+                let v = st.query_map([account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                v
+            };
+            for id in ids {
+                set_cleared_in(t, id, Cleared::Reconciled)?;
+            }
+            t.change("accounts", account, "UPDATE accounts SET last_reconciled_on = ?2 WHERE id = ?1", params![account, s.statement_date])?;
+            t.change("reconcile_sessions", account, "DELETE FROM reconcile_sessions WHERE account_id = ?1", [account])
+        })
+    }
+
+    /// Update Balance: adds an adjustment entry so the balance on `date` equals `target`. Returns its id,
+    /// or None if no adjustment was needed.
+    pub fn update_balance(&mut self, account: i64, date: NaiveDate, target: i64) -> Result<Option<i64>> {
+        let diff = target - self.balance_as_of(account, date)?;
+        if diff == 0 {
+            return Ok(None);
+        }
+        self.mutate(|t| {
+            add_in(
+                t,
+                &TxnInput {
+                    account_id: account,
+                    date,
+                    chk_no: String::new(),
+                    payee: "Balance Adjustment".into(),
+                    memo: String::new(),
+                    cleared: Cleared::None,
+                    splits: vec![SplitInput { amount_cents: diff, ..Default::default() }],
+                },
+            )
+            .map(Some)
+        })
+    }
+}
+
+/// Sets cleared and, if a session is open and this is a new tick, remembers it for Cancel.
+fn tick(t: &mut Tx, account: i64, txn: i64, to: Cleared) -> Result<()> {
+    set_cleared_in(t, txn, to)?;
+    if let Some((_, _, _, mut ticks)) = session_in(t.conn(), account)? {
+        if to == Cleared::Cleared && !ticks.contains(&txn) {
+            ticks.push(txn);
+            let json = serde_json::to_string(&ticks).map_err(|e| Error::Invalid(e.to_string()))?;
+            t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])?;
+        }
+    }
+    Ok(())
+}
