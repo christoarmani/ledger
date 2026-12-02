@@ -9,8 +9,10 @@ permissions:
   contents: write
 jobs:
   release:
-    runs-on: macos-latest
+    # Same Xcode as Chris's Mac. macos-latest's Xcode 26.6 crashes compiling the app in Release.
+    runs-on: xcode-27
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'mac-v0.0.0' }}
     steps:
