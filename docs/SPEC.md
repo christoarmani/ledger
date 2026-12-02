@@ -37,7 +37,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Accounts
 - Types: Checking, Savings, Credit Card, Cash.
-- Left sidebar grouped Spending / Savings / Credit; drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable.
+- Left sidebar grouped Spending / Savings / Credit; drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Windows: Scheduled, Payees and Categories stay pinned at the bottom while the accounts scroll.
 
 ### Register (two-line)
 - Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance
