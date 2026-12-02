@@ -240,6 +240,7 @@ public sealed partial class AccountView : UserControl
             if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
             box.ItemsSource = _names?.Suggest(box.Text, AccountId);
         };
+        CategoryArrow.Add(row.CategoryBox, () => _names?.All(AccountId) ?? []);
         return row;
     }
 

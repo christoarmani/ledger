@@ -78,12 +78,13 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Every new payee memorized automatically; last amount updated on each use.
 - The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
 - Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
-- Search, Edit, Delete, Merge/Rename. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Search, Edit, Delete, Merge/Rename. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02; Windows, the Mac is still to do).
 - Auto-delete: Off (default) / 12 / 18 / 24 months unused.
 - No Renaming Rules.
 
 ### Categories
 - Nested parent:child up to 3 levels. Fields: Name, Type (Income / Expense; transfers shown as `[Account]`), Description, Hide.
+- A category box can be typed in, or its arrow lists everything that is not hidden or closed: in the register, the Reconcile details (no transfers there) and Edit payee (Chris, 2026-12-02; Windows, the Mac is still to do).
 - All-categories list with search and type filter. No Group or Tax Line Item. Double-click edits; right-click → Edit or Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Search

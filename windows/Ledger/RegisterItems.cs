@@ -123,11 +123,13 @@ internal sealed class Names
 {
     readonly Dictionary<long, string> _categories = [], _transfers = [];
     readonly Dictionary<string, long> _categoryIds = [], _transferIds = [];
+    readonly List<string> _shown = [];
 
     internal Names(LedgerFile file)
     {
         foreach (var c in file.Categories("", CategoryFilter.All))
         {
+            if (!c.Hidden) _shown.Add(c.FullName);
             if (c.Kind == "transfer") { _transfers[c.Id] = c.FullName; _transferIds[c.FullName.ToLowerInvariant()] = c.Id; }
             else { _categories[c.Id] = c.FullName; _categoryIds[c.FullName.ToLowerInvariant()] = c.Id; }
         }
@@ -156,6 +158,14 @@ internal sealed class Names
             problem = $"There's no category named {name}.";
         }
         return null;
+    }
+
+    /// Everything to pick from without typing: categories, then transfers. Hidden categories and closed accounts are left out;
+    /// they can still be typed. Without the given account's own transfer, or without any.
+    internal List<string> All(long? accountId = null, bool transfers = true)
+    {
+        var own = accountId is { } a ? _transfers.GetValueOrDefault(a) : null;
+        return [.. _shown.Where(n => n != own && (transfers || !n.StartsWith('['))).OrderBy(n => n.StartsWith('[')).ThenBy(n => n)];
     }
 
     /// Category box suggestions: categories and transfer names containing `q`, without the given account's own.

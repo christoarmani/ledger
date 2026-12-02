@@ -159,6 +159,8 @@ Chris asked for this while using the Windows app (2026-12-02). The Mac side is `
   `windows/Ledger/PayeesView.xaml.cs`). Another payee's name in other capitals merges too.
 - [ ] Possible Merges at the top lists payees that look alike (rules and tests: `windows/LedgerKit/PayeeMatch.cs`); picking a pair
   opens Merge/Rename filled in.
+- [ ] Category in the register, the Reconcile details and Edit payee: typed, or picked from a drop-down without hidden categories,
+  closed accounts or the register's own account. No transfers in Reconcile (`windows/Ledger/CategoryArrow.cs`).
 - When done, remove "the Mac is still to do" from the Categories and Memorized payees sections of `docs/SPEC.md`.
 
 ## Open questions for Chris (ask when the step is reached, not before)

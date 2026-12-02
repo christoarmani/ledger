@@ -121,6 +121,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         {
             if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = names.Suggest(box.Text);
         };
+        CategoryArrow.Add(category, () => names.All());
         var saved = await Dialogs.Form(XamlRoot, $"Edit {payee.Name}", "Save", () =>
         {
             long? cents = null;
