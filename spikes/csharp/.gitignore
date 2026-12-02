@@ -1,0 +1,5 @@
+bin/
+obj/
+gen/
+ledger_core.dll
+ledger_core.cs

@@ -1,0 +1,4 @@
+.build/
+gen/
+Sources/ledger_coreFFI/
+Sources/Spike/ledger_core.swift
