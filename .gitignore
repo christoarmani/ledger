@@ -19,3 +19,6 @@ xcuserdata/
 obj/
 .vs/
 *.user
+
+# Mac app: generated bindings and core lib (mac/build-core.sh)
+mac/Generated/

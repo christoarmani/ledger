@@ -1,0 +1,34 @@
+# Source for Ledger.xcodeproj. After editing: `xcodegen` in mac/ (the generated project is committed too).
+name: Ledger
+options:
+  deploymentTarget: { macOS: "14.0" }
+settings:
+  base:
+    DEVELOPMENT_TEAM: 4Z4N8C379F
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_VERSION: "6.0"
+targets:
+  Ledger:
+    type: application
+    platform: macOS
+    sources:
+      - Ledger
+      - path: Generated/ledger_core.swift
+        optional: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.christoarmani.ledger
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Ledger
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Generated
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Generated
+        OTHER_LDFLAGS: -lledger_core
+    preBuildScripts:
+      - name: Build Rust core
+        script: "\"$SRCROOT/build-core.sh\""
+        basedOnDependencyAnalysis: false
