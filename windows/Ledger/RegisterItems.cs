@@ -106,6 +106,8 @@ public sealed class EditItem(EditRow row, long id)
     public EditRow Row { get; } = row;
     public long Id { get; } = id;
     public bool IsNew => Id == NewRow;
+    /// A line sets the new row apart from the entries above it.
+    public Thickness TopLine => new(0, IsNew ? 1 : 0, 0, 0);
 }
 
 /// Category full names by id and transfer names ("[Savings]") by account id, and both back by lowercased name.

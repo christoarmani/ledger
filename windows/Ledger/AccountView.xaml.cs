@@ -45,6 +45,7 @@ public sealed partial class AccountView : UserControl
         _undo = undo;
         AccountId = account.Id;
         NameText.Text = account.Name;
+        ShowBalance(App.Current!.Prefs.ShowEndingBalance);
         _register = (UIElement)Content;
         Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
         Loaded += (_, _) =>
@@ -54,6 +55,16 @@ public sealed partial class AccountView : UserControl
             Reload(id);
             if (id is not null) List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
         };
+    }
+
+    /// View → Show Ending Balance. Keeps a half-typed entry, and keeps the new row in view when the bar comes back.
+    internal void ShowBalance(bool show)
+    {
+        var atEnd = _edit is { IsNew: true } && List.ItemsPanelRoot is ItemsStackPanel p && p.LastVisibleIndex == _items.Count - 1;
+        BalanceBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!atEnd) return;
+        List.UpdateLayout();
+        List.ScrollIntoView(_edit);
     }
 
     // ---- Loading ----

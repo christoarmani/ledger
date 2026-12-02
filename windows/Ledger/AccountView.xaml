@@ -7,7 +7,7 @@
         <DataTemplate x:Key="ReadTemplate" x:DataType="local:ReadItem">
             <!-- The outer grid carries the stripe, so fading a reconciled entry leaves the stripe alone. -->
             <Grid>
-                <Grid ColumnSpacing="8" Padding="16,4" Opacity="{x:Bind Opacity}">
+                <Grid ColumnSpacing="8" Padding="16,7" Opacity="{x:Bind Opacity}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
                         <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
@@ -41,17 +41,72 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="EditTemplate" x:DataType="local:EditItem">
-            <Grid Padding="16,0">
+            <Grid Padding="16,0" BorderThickness="{x:Bind TopLine}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <ContentPresenter Content="{x:Bind Row}" />
             </Grid>
         </DataTemplate>
         <local:RowTemplates x:Key="Templates" Read="{StaticResource ReadTemplate}" Edit="{StaticResource EditTemplate}" />
+        <!-- The stock template, cut down to what a register row uses. The stock hover and selection fill is 4 px in from the sides
+             and 2 px from the top and bottom, and that can't be set; here it is 5 px all round, like the edit row. -->
         <Style x:Key="ReadRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="CornerRadius" Value="{ThemeResource ListViewItemCornerRadius}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Grid>
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="Fill.Background" Value="{ThemeResource ListViewItemBackgroundPointerOver}" />
+                                            <Setter Target="Presenter.Foreground" Value="{ThemeResource ListViewItemForegroundPointerOver}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="Fill.Background" Value="{ThemeResource ListViewItemBackgroundPressed}" />
+                                            <Setter Target="Presenter.Foreground" Value="{ThemeResource ListViewItemForegroundPressed}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Selected">
+                                        <VisualState.Setters>
+                                            <Setter Target="Fill.Background" Value="{ThemeResource ListViewItemBackgroundSelected}" />
+                                            <Setter Target="Presenter.Foreground" Value="{ThemeResource ListViewItemForegroundSelected}" />
+                                            <Setter Target="Indicator.Background" Value="{ThemeResource ListViewItemSelectionIndicatorBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PointerOverSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="Fill.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPointerOver}" />
+                                            <Setter Target="Presenter.Foreground" Value="{ThemeResource ListViewItemForegroundSelectedPointerOver}" />
+                                            <Setter Target="Indicator.Background" Value="{ThemeResource ListViewItemSelectionIndicatorPointerOverBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PressedSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="Fill.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPressed}" />
+                                            <Setter Target="Presenter.Foreground" Value="{ThemeResource ListViewItemForegroundSelectedPressed}" />
+                                            <Setter Target="Indicator.Background" Value="{ThemeResource ListViewItemSelectionIndicatorPressedBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <!-- The focus ring is 3 px thick and goes just outside the fill. -->
+                            <Border x:Name="Fill" Margin="5" CornerRadius="{TemplateBinding CornerRadius}"
+                                    Control.IsTemplateFocusTarget="True" FocusVisualMargin="-3">
+                                <Border x:Name="Indicator" Width="3" Height="16" HorizontalAlignment="Left"
+                                        CornerRadius="{ThemeResource ListViewItemSelectionIndicatorCornerRadius}" />
+                            </Border>
+                            <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="Stretch" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <!-- The row being edited has no hover or selection highlight. -->
         <Style x:Key="EditRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource ReadRow}">
@@ -107,9 +162,12 @@
                 DoubleTapped="List_DoubleTapped"
                 RightTapped="List_RightTapped" />
         </Grid>
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="16,8">
-            <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="BalanceText" FontWeight="SemiBold" />
-        </StackPanel>
+        <!-- View → Show Ending Balance -->
+        <Border x:Name="BalanceBar" Grid.Row="3" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="BalanceText" FontWeight="SemiBold" />
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

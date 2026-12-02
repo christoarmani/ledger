@@ -98,6 +98,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Text size
 - View → Text Size: Small / Medium / Large. Applies to the register and lists. Remembered per computer.
+- View → Show Ending Balance: shows or hides the bar under the register. On by default; remembered per computer.
 
 ## Mac register (decided 2026-11-30)
 - Built on the stock SwiftUI List with a hand-built two-line row. Rows are plain text; only the row being edited swaps to fields.

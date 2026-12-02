@@ -35,6 +35,7 @@
                     <RadioMenuFlyoutItem x:Name="SizeLarge" Text="Large" GroupName="TextSize" Click="TextSize_Click" Tag="Large" />
                 </MenuFlyoutSubItem>
                 <ToggleMenuFlyoutItem x:Name="ShowClosedItem" Text="Show Closed Accounts" Click="ShowClosed_Click" />
+                <ToggleMenuFlyoutItem x:Name="ShowBalanceItem" Text="Show Ending Balance" Click="ShowBalance_Click" />
             </MenuBarItem>
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem Text="About Ledger" Click="About_Click" />

@@ -10,6 +10,7 @@ public sealed class Prefs
     public string? LastFile { get; set; }
     public TextSize TextSize { get; set; } = TextSize.Medium;
     public bool ShowClosedAccounts { get; set; }
+    public bool ShowEndingBalance { get; set; } = true;
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ledger", "settings.json");
