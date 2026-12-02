@@ -233,7 +233,8 @@ struct RegisterView: View {
     let model: AppModel
     @State var reg: RegisterState
     /// A change the core refused because the entry is reconciled; retried with allowReconciled on confirm.
-    @State private var guarded: ((Bool) throws -> Void)?
+    @State private var guarded: Guarded?
+    struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
     var body: some View {
         RegisterTable(reg: reg, version: reg.version,
@@ -250,7 +251,7 @@ struct RegisterView: View {
                 }
             }
             .confirmationDialog("This entry is reconciled.", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
-                Button("Change It Anyway") { if let g = guarded { guarded = nil; attempt(g, allow: true) } }
+                Button("Change It Anyway") { if let g = guarded { guarded = nil; attempt(g.change, allow: true, then: g.then) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Changing it will change your reconciled balance.")
@@ -259,17 +260,21 @@ struct RegisterView: View {
 
     private func reload() {
         guard let file = model.file else { return }
+        #if DEBUG
+        let t = Date()
+        defer { print(String(format: "register: %d rows loaded in %.0f ms", reg.rows.count, Date().timeIntervalSince(t) * 1000)) }
+        #endif
         do { try reg.load(file) } catch { model.alert = AppModel.message(error) }
     }
 
     /// Runs a change; a Reconciled refusal asks first, other errors show an alert.
-    private func attempt(_ change: @escaping (Bool) throws -> Void, allow: Bool = false, then: () -> Void = {}) {
+    private func attempt(_ change: @escaping (Bool) throws -> Void, allow: Bool = false, then: @escaping () -> Void = {}) {
         do {
             try change(allow)
             model.changed()
             then()
         } catch LedgerError.Reconciled {
-            guarded = change
+            guarded = Guarded(change: change, then: then)
         } catch {
             model.alert = AppModel.message(error)
         }

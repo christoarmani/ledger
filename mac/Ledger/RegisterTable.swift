@@ -54,6 +54,10 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         c.parent = self
         guard let table = c.table, c.shownVersion != version else { return }
         c.shownVersion = version
+        #if DEBUG
+        let t = Date()
+        defer { print(String(format: "table: %d rows shown in %.0f ms", table.numberOfRows, Date().timeIntervalSince(t) * 1000)) }
+        #endif
         table.reloadData()
         if let i = c.editingIndex {
             table.scrollRowToVisible(i)
