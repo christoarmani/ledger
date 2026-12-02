@@ -16,6 +16,8 @@ public sealed partial class EditRow : UserControl
     internal Action? Undo;
     /// Split… opens the split editor.
     internal Action? Split;
+    /// The arrow keys are on a payee suggestion, so Enter picks it instead of saving the row.
+    internal bool PayeeHighlighted;
     Cleared _cleared = Cleared.None;
     SplitInput[]? _kept;
 
@@ -62,6 +64,7 @@ public sealed partial class EditRow : UserControl
     // Enter saves, Esc cancels; in the date field + / − move a day and T is today.
     void Row_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.Enter && PayeeHighlighted && PayeeBox.IsSuggestionListOpen) return; // the payee list takes it
         if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;

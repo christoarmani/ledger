@@ -211,8 +211,8 @@ public sealed partial class MainWindow : Window
 
     NavigationViewItem AccountItem(Account a)
     {
-        // Indented under the group name.
-        var grid = new Grid { ColumnSpacing = 8, Margin = new Thickness(12, 0, 0, 0) };
+        // Indented under the group name. The -14 cancels the space NavigationViewItem reserves on the right.
+        var grid = new Grid { ColumnSpacing = 8, Margin = new Thickness(12, 0, -14, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
