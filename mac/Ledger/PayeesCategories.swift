@@ -6,6 +6,8 @@ struct PayeesView: View {
     let model: AppModel
     @State private var payees: [Payee] = []
     @State private var categoryNames: [Int64: String] = [:]
+    /// "[Savings]" by account id.
+    @State private var transferNames: [Int64: String] = [:]
     @State private var search = ""
     @State private var selection: Int64?
     @State private var editing: Payee?
@@ -23,7 +25,7 @@ struct PayeesView: View {
                     Text(p.amountCents.map(Format.money) ?? "").frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .width(110)
-                TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? "") }
+                TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
                 TableColumn("Last Used") { p in Text(p.lastUsedOn.map(Format.date) ?? "") }.width(90)
             }
             .monospacedDigit()
@@ -52,7 +54,7 @@ struct PayeesView: View {
             }
         }
         .task(id: "\(model.revision) \(search)") { reload() }
-        .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames) }
+        .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames) }
         .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0) }
         .confirmationDialog("Delete “\(selected?.name ?? "")”?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
@@ -78,6 +80,7 @@ struct PayeesView: View {
             payees = try file.payees(search: search)
             let maps = try RegisterState.categoryMaps(file)
             categoryNames = maps.0
+            transferNames = maps.1
             autoDelete = Int(try file.setting(key: "payees.auto_delete_months") ?? "") ?? 0
         } catch {
             model.alert = AppModel.message(error)
@@ -92,6 +95,7 @@ struct PayeeEditSheet: View {
     let model: AppModel
     let payee: Payee
     let categoryNames: [Int64: String]
+    let transferNames: [Int64: String]
     @Environment(\.dismiss) private var dismiss
     @State private var amount = ""
     @State private var category = ""
@@ -123,7 +127,7 @@ struct PayeeEditSheet: View {
         .frame(width: 480)
         .onAppear {
             amount = payee.amountCents.map(Format.money) ?? ""
-            category = payee.categoryId.flatMap { categoryNames[$0] } ?? ""
+            category = payee.categoryId.flatMap { categoryNames[$0] } ?? payee.transferAccountId.flatMap { transferNames[$0] } ?? ""
         }
     }
 
@@ -134,16 +138,23 @@ struct PayeeEditSheet: View {
             cents = c
         }
         var cat = payee.categoryId
+        var xfer = payee.transferAccountId
         if !payee.isSplit {
             let name = category.trimmingCharacters(in: .whitespaces).lowercased()
-            if name.isEmpty { cat = nil } else {
+            cat = nil; xfer = nil
+            if name.hasPrefix("[") {
+                guard let id = transferNames.first(where: { $0.value.lowercased() == name })?.key else {
+                    error = "There's no account named \(category)."; return
+                }
+                xfer = id
+            } else if !name.isEmpty {
                 guard let id = categoryNames.first(where: { $0.value.lowercased() == name })?.key else {
                     error = "There's no category named \(category)."; return
                 }
                 cat = id
             }
         }
-        model.run { try $0.editPayee(id: payee.id, amountCents: cents, categoryId: cat) }
+        model.run { try $0.editPayee(id: payee.id, amountCents: cents, categoryId: cat, transferAccountId: xfer) }
         dismiss()
     }
 }

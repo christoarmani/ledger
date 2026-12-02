@@ -295,8 +295,8 @@ impl LedgerFile {
     pub fn payee_defaults(&self, name: String) -> Result<Option<Payee>, Error> {
         self.l().payee_defaults(&name)
     }
-    pub fn edit_payee(&self, id: i64, amount_cents: Option<i64>, category_id: Option<i64>) -> Result<(), Error> {
-        self.l().edit_payee(id, amount_cents, category_id)
+    pub fn edit_payee(&self, id: i64, amount_cents: Option<i64>, category_id: Option<i64>, transfer_account_id: Option<i64>) -> Result<(), Error> {
+        self.l().edit_payee(id, amount_cents, category_id, transfer_account_id)
     }
     pub fn delete_payee(&self, id: i64) -> Result<(), Error> {
         self.l().delete_payee(id)

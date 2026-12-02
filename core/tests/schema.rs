@@ -12,15 +12,15 @@ fn create_open_roundtrip_and_migration_idempotent() {
     let (_d, p) = tmp();
     {
         let mut l = Ledger::create(&p).unwrap();
-        assert_eq!(l.schema_version().unwrap(), 1);
+        assert_eq!(l.schema_version().unwrap(), 2);
         l.set_setting("k", Some("v")).unwrap();
     }
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 1);
+    assert_eq!(l.schema_version().unwrap(), 2);
     assert_eq!(l.setting("k").unwrap().as_deref(), Some("v"));
     drop(l);
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 1);
+    assert_eq!(l.schema_version().unwrap(), 2);
     assert!(Ledger::create(&p).is_err(), "create must not overwrite");
 }
 

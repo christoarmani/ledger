@@ -396,6 +396,9 @@ struct RegisterView: View {
         }
         if !match.isSplit, let c = match.categoryId {
             reg.draft.category = reg.categoryNames[c] ?? reg.draft.category
+        } else if !match.isSplit, let a = match.transferAccountId, a != reg.accountId {
+            // A transfer payee fills its account ([Savings]); never this register's own account.
+            reg.draft.category = reg.transferNames[a] ?? reg.draft.category
         }
     }
 

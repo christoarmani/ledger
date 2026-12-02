@@ -44,7 +44,7 @@ per-computer preferences (text size, last file) outside the `.ldg` file.
   the user to edit the split).
 - `transfer_money(from, to, amount_cents, date, memo)` for the Transfer Money dialog (amount positive).
 - `next_check_number(account)`, `transaction(id)`, `register_position(txn)` → `{account_id, row}` for "jump to".
-- `payee_defaults(name)` for autofill: `amount_cents`, `category_id`, `is_split`.
+- `payee_defaults(name)` for autofill: `amount_cents`, `category_id` or `transfer_account_id` (a transfer payee remembers its account; schema 2), `is_split`.
 
 ## Reconcile
 `start_reconcile(account, statement_date, prior?, ending, service_charge?, interest?)` → `reconcile_items(account)`
@@ -59,7 +59,7 @@ difference, offer the adjustment first, then pass `true`. `update_balance(accoun
 `schedules_this_month(year, month)` (This Month tab with Payments/Deposits totals).
 
 ## Payees, categories, search, export
-`payees(search)`, `edit_payee`, `delete_payee`, `merge_payee(id, new_name)` (also Rename),
+`payees(search)`, `edit_payee(id, amount, category_id, transfer_account_id)` (one of the two, not both), `delete_payee`, `merge_payee(id, new_name)` (also Rename),
 `apply_payee_auto_delete(today)` (call at launch).
 `categories(search, filter)` (filter All/Income/Expense/Transfer), `create_category(parent?, name, income, description)`,
 `edit_category`, `delete_category(id, replacement?)` (in use → replacement required).

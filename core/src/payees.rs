@@ -11,14 +11,16 @@ pub struct Payee {
     pub name: String,
     pub amount_cents: Option<i64>,
     pub category_id: Option<i64>,
+    /// The account of a transfer ([Savings]); set instead of category_id.
+    pub transfer_account_id: Option<i64>,
     pub is_split: bool,
     pub last_used_on: Option<NaiveDate>,
 }
 
-const COLS: &str = "id, name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on";
+const COLS: &str = "id, name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on, memo_transfer_account_id";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Payee> {
-    Ok(Payee { id: r.get(0)?, name: r.get(1)?, amount_cents: r.get(2)?, category_id: r.get(3)?, is_split: r.get(4)?, last_used_on: r.get(5)? })
+    Ok(Payee { id: r.get(0)?, name: r.get(1)?, amount_cents: r.get(2)?, category_id: r.get(3)?, transfer_account_id: r.get(6)?, is_split: r.get(4)?, last_used_on: r.get(5)? })
 }
 
 /// Save hook: memorizes the transaction's payee and its latest amount and category (total only if split).
@@ -29,7 +31,7 @@ pub(crate) fn memorize(t: &mut Tx, txn_id: i64) -> Result<()> {
         return Ok(());
     }
     let split = x.splits.len() > 1;
-    let cat = if split { None } else { x.splits[0].category_id };
+    let (cat, xfer) = if split { (None, None) } else { (x.splits[0].category_id, x.splits[0].transfer_account_id) };
     let existing: Option<(i64, Option<NaiveDate>)> =
         t.conn().query_row("SELECT id, last_used_on FROM payees WHERE name = ?1", [name], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
     match existing {
@@ -38,14 +40,14 @@ pub(crate) fn memorize(t: &mut Tx, txn_id: i64) -> Result<()> {
         Some((id, _)) => t.change(
             "payees",
             id,
-            "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = ?4, last_used_on = ?5 WHERE id = ?1",
-            params![id, x.amount_cents, cat, split, x.date],
+            "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = ?4, last_used_on = ?5, memo_transfer_account_id = ?6 WHERE id = ?1",
+            params![id, x.amount_cents, cat, split, x.date, xfer],
         ),
         None => t
             .insert(
                 "payees",
-                "INSERT INTO payees (name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![name, x.amount_cents, cat, split, x.date],
+                "INSERT INTO payees (name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on, memo_transfer_account_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![name, x.amount_cents, cat, split, x.date, xfer],
             )
             .map(|_| ()),
     }
@@ -64,14 +66,17 @@ impl Ledger {
         Ok(v)
     }
 
-    /// Edit the remembered amount and category.
-    pub fn edit_payee(&mut self, id: i64, amount_cents: Option<i64>, category_id: Option<i64>) -> Result<()> {
+    /// Edit the remembered amount and category (a category or a transfer account, not both).
+    pub fn edit_payee(&mut self, id: i64, amount_cents: Option<i64>, category_id: Option<i64>, transfer_account_id: Option<i64>) -> Result<()> {
+        if category_id.is_some() && transfer_account_id.is_some() {
+            return invalid("a payee remembers a category or a transfer account, not both");
+        }
         self.mutate(|t| {
             t.change(
                 "payees",
                 id,
-                "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = 0 WHERE id = ?1",
-                params![id, amount_cents, category_id],
+                "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = 0, memo_transfer_account_id = ?4 WHERE id = ?1",
+                params![id, amount_cents, category_id, transfer_account_id],
             )
         })
     }
