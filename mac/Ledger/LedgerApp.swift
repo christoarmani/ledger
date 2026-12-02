@@ -9,8 +9,7 @@ struct LedgerApp: App {
         Window("Ledger", id: "main") {
             Group {
                 if model.file != nil {
-                    Text("\(model.fileName) is open")  // the main window arrives in M3.2
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    MainView(model: model)
                 } else {
                     FirstRunView(model: model)
                 }
@@ -24,6 +23,17 @@ struct LedgerApp: App {
                 Button("Close File") { model.close() }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(model.file == nil)
+            }
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") {
+                    // Typing in a field undoes there first; otherwise undo the last saved change in the file.
+                    if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
+                        um.undo()
+                    } else {
+                        model.run { try $0.undo() }
+                    }
+                }
+                .keyboardShortcut("z")
             }
         }
     }

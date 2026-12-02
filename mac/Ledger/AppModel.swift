@@ -5,8 +5,12 @@ import UniformTypeIdentifiers
 /// Owns the open `.ldg` file. The last file's path is per computer (UserDefaults), never in the file.
 @Observable @MainActor
 final class AppModel {
-    private(set) var file: LedgerFile?
+    private(set) var file: LedgerFile? { didSet { reload() } }
     var alert: String?
+    /// Sidebar data, reloaded after every change.
+    private(set) var accounts: [Account] = []
+    private(set) var balances: [Int64: Int64] = [:]
+    private(set) var canUndo = false
 
     private static let lastFileKey = "lastFile"
     static let ldgType = UTType(filenameExtension: "ldg") ?? .data
@@ -41,6 +45,37 @@ final class AppModel {
     func close() {
         file = nil  // dropping the last reference closes the SQLite file
         UserDefaults.standard.removeObject(forKey: Self.lastFileKey)
+    }
+
+    // MARK: Changes
+
+    /// Runs one core call, shows its error if any, and refreshes what the window shows.
+    func run(_ change: (LedgerFile) throws -> Void) {
+        guard let file else { return }
+        do { try change(file) } catch { alert = Self.message(error) }
+        reload()
+    }
+
+    func reload() {
+        guard let file else { accounts = []; balances = [:]; canUndo = false; return }
+        do {
+            accounts = try file.accounts()
+            balances = try Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, try file.endingBalance(accountId: $0.id)) })
+            canUndo = try file.canUndo()
+        } catch {
+            alert = Self.message(error)
+        }
+    }
+
+    /// Moves within one sidebar group; the core keeps one order across all accounts.
+    func move(in group: [Account], from: IndexSet, to: Int) {
+        var moved = group
+        moved.move(fromOffsets: from, toOffset: to)
+        // The group's accounts keep their slots in the full order, refilled in the new order.
+        let ids = Set(group.map(\.id))
+        var next = moved.makeIterator()
+        let order = accounts.map { ids.contains($0.id) ? next.next()!.id : $0.id }
+        run { try $0.reorderAccounts(ids: order) }
     }
 
     // MARK: Panels
