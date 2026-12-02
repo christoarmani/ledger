@@ -160,6 +160,10 @@ impl Ledger {
             let obj: serde_json::Map<String, serde_json::Value> =
                 serde_json::from_str(json).map_err(|e| Error::Invalid(e.to_string()))?;
             let cols: Vec<&String> = obj.keys().collect();
+            // Column names come from the file; a tampered file must not be able to inject SQL.
+            if cols.iter().any(|c| c.is_empty() || !c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')) {
+                return invalid("damaged undo history");
+            }
             let sql = format!(
                 "INSERT INTO {} (rowid, {}) VALUES (?1, {})",
                 table_name(tbl)?,

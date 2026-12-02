@@ -109,9 +109,9 @@ impl Ledger {
 }
 
 /// RFC 4180: quote when needed, double inner quotes. A leading = + - @ is prefixed with ' so
-/// Excel doesn't run it as a formula (amounts are written separately and never start with these but -).
+/// Excel doesn't run it as a formula. A leading - is escaped too, except in the Amount column.
 fn csv_field(s: &str) -> String {
-    let s = if s.starts_with(['=', '+', '@']) { format!("'{s}") } else { s.to_string() };
+    let s = if s.starts_with(['=', '+', '@', '-']) && Money::parse(s).is_none() { format!("'{s}") } else { s.to_string() };
     if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
