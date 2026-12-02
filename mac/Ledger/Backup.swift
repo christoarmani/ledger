@@ -132,3 +132,55 @@ struct ImportCheckView: View {
 }
 
 extension AccountReport: Identifiable {}
+
+/// Wireframe 16: File > Export CSV. One row per split line; the save dialog picks where.
+struct ExportSheet: View {
+    let model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var account: Int64?
+    @State private var from = "1/1/\(Calendar.current.component(.year, from: Date()))"
+    @State private var to = "12/31/\(Calendar.current.component(.year, from: Date()))"
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Export CSV").font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], 20)
+            Form {
+                Picker("Account", selection: $account) {
+                    Text("All accounts").tag(Int64?.none)
+                    ForEach(model.accounts, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
+                }
+                TextField("From", text: $from)
+                TextField("To", text: $to)
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Export…", action: export).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+            }
+            .padding(20)
+        }
+        .frame(width: 480)
+    }
+
+    private func export() {
+        guard let f = Format.iso(from), let t = Format.iso(to) else { error = "Enter the dates as M/D/YYYY."; return }
+        guard let file = model.file else { return }
+        let panel = NSSavePanel()
+        panel.title = "Export CSV"
+        panel.nameFieldStringValue = model.accounts.first { $0.id == account }?.name ?? model.fileName
+        panel.allowedContentTypes = [.commaSeparatedText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            _ = try file.exportCsv(path: url.path, accountId: account, from: f, to: t)
+            dismiss()
+        } catch {
+            self.error = AppModel.message(error)
+        }
+    }
+}

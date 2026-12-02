@@ -67,6 +67,7 @@ struct MainView: View {
             }
         }
         .onChange(of: model.jump) { _, j in if let j { selection = j.accountId } }
+        .sheet(isPresented: $model.exporting) { ExportSheet(model: model) }
         .sheet(isPresented: $newAccount) { NewAccountSheet(model: model) }
         .sheet(isPresented: $transfer) { TransferMoneySheet(model: model, fromAccount: selection) }
         .toolbar {

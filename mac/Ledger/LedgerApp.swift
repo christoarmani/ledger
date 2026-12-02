@@ -32,6 +32,7 @@ struct LedgerApp: App {
             CommandGroup(after: .newItem) {
                 Divider()
                 Button("Back Up Now…") { model.backUpNow() }.disabled(model.file == nil)
+                Button("Export CSV…") { model.exporting = true }.disabled(model.file == nil)
                 Button("Restore from Backup…") { restoreAsk = model.chooseBackupToRestore() }.disabled(model.file == nil)
             }
             CommandGroup(replacing: .undoRedo) {

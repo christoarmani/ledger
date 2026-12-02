@@ -101,6 +101,7 @@ Mac-specific rules for every step:
   warning after 3 days (faked date); restore and undo the restore via the before-restore copy.
 
 ### M3.10 Export CSV (16), Text Size, updates, release
+- Done 2026-12-02: Export CSV sheet (File > Export CSV…). Waiting on Chris: Text Size (needs OK), Sparkle key holder, `workflow` token scope and Developer ID secrets.
 - Export sheet: account or all, date range, save panel → `export_csv`.
 - Sparkle 2 via SPM, appcast on GitHub Releases, EdDSA key kept out of git (Keychain + GitHub secret).
 - GitHub Actions workflow for a `mac-v*` tag: build, sign, notarize, zip, appcast. Needs the `workflow` token scope
