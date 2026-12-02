@@ -12,7 +12,7 @@ namespace Ledger;
 
 /// One account (wireframe 2): toolbar, the two-line register with one editable row, and the ending balance.
 /// Behaves like the Mac register (mac/Ledger/Register.swift): a blank new row at the bottom, Enter saves and opens
-/// the next blank row, Esc cancels, leaving Payee fills the memorized amount and category.
+/// the next blank row, Esc cancels (asking first if something changed), leaving Payee fills the memorized amount and category.
 public sealed partial class AccountView : UserControl
 {
     readonly LedgerFile _file;
@@ -47,6 +47,13 @@ public sealed partial class AccountView : UserControl
         NameText.Text = account.Name;
         ShowBalance(App.Current!.Prefs.ShowEndingBalance);
         _register = (UIElement)Content;
+        // Esc with the cursor outside the edit row, as after a click on another entry. In a text box Esc is that box's own.
+        _register.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Escape || e.OriginalSource is TextBox || _edit is null or { IsNew: true, Row.IsBlank: true }) return;
+            e.Handled = true;
+            CancelEdit();
+        };
         Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
         Loaded += (_, _) =>
         {
@@ -139,17 +146,44 @@ public sealed partial class AccountView : UserControl
         if (focus) FocusWhenLoaded(row);
     }
 
-    /// Opens a saved entry for editing in place. A blank new row is dropped; a half-typed one keeps the edit.
-    void BeginEdit(long id)
+    /// Asks what to do with a changed edit row before it closes. True when it was saved, may be thrown away, or has no
+    /// changes; false to keep editing. A save reloads the register at `showId`.
+    async Task<bool> MayClose(long? showId = null)
     {
-        if (_edit is { IsNew: false } || _edit is { IsNew: true, Row.IsBlank: false }) return;
+        if (_edit is not { Row.Changed: true } edit) return true;
+        var ask = new Dialog
+        {
+            XamlRoot = XamlRoot,
+            Title = edit.IsNew ? "Save this new entry?" : "Save changes to this entry?",
+            PrimaryButtonText = "Save",
+            SecondaryButtonText = "Don't Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        return await ask.ShowAsync() switch
+        {
+            ContentDialogResult.Primary => await Save(showId),
+            ContentDialogResult.Secondary => true,
+            _ => false,
+        };
+    }
+
+    /// Opens a saved entry for editing in place. The row being edited closes first; a blank new row is dropped.
+    async void BeginEdit(long id)
+    {
+        if (_edit is { } open && !await MayClose(id))
+        {
+            if (_edit == open) open.Row.FocusDate();
+            return;
+        }
         var index = _items.IndexOf(_items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id)!);
         if (index < 0 || _rows.FirstOrDefault(r => r.Id == id) is not { } line) return;
         // Rows carry no split lines; the full entry is fetched for the one row being edited.
         Txn t;
         try { t = _file.Transaction(id); }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); return; }
-        if (_edit is not null) { _items.Remove(_edit); index = _items.IndexOf(_items.OfType<ReadItem>().First(i => i.Id == id)); }
+        if (_edit is { IsNew: false }) _items[_items.IndexOf(_edit)] = Read(_rows.First(r => r.Id == _edit.Id));
+        else if (_edit is not null) { _items.Remove(_edit); index = _items.IndexOf(_items.OfType<ReadItem>().First(i => i.Id == id)); }
         var row = MakeEditRow();
         row.DateBox.Text = Format.Date(t.Date);
         row.ChkBox.Text = t.ChkNo;
@@ -161,15 +195,17 @@ public sealed partial class AccountView : UserControl
         row.CategoryBox.Text = line.Category;
         row.MemoBox.Text = t.Memo;
         if (t.Splits.Length > 1) row.KeptSplits = t.Splits.Select(s => new SplitInput(s.CategoryId, s.TransferAccountId, s.AmountCents, s.Memo)).ToArray();
+        row.Filled();
         _edit = new EditItem(row, id);
         _items[index] = _edit;
+        List.ScrollIntoView(_edit); // after a save the list was loaded again
         FocusWhenLoaded(row);
     }
 
-    /// Esc: an entry goes back to plain text; the new row is emptied.
-    void CancelEdit()
+    /// Esc: an entry goes back to plain text; the new row is emptied. Asks first if that would lose something.
+    async void CancelEdit()
     {
-        if (_edit is null) return;
+        if (_edit is not { } open || !await MayClose() || _edit != open) return; // another row now: it was saved
         if (_edit.IsNew) { Show(); return; }
         var index = _items.IndexOf(_edit);
         _items[index] = Read(_rows.First(r => r.Id == _edit.Id));
@@ -180,7 +216,7 @@ public sealed partial class AccountView : UserControl
 
     EditRow MakeEditRow()
     {
-        var row = new EditRow { Save = Save, Cancel = CancelEdit, Undo = _undo };
+        var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (box, e) =>
         {
@@ -214,9 +250,11 @@ public sealed partial class AccountView : UserControl
     }
 
     /// Leaving Payee: complete to the first memorized payee starting with what was typed, then fill its amount
-    /// and category, but only on an entry with no amount yet so an old entry is never overwritten.
+    /// and category, but only on an entry with no amount yet so an old entry is never overwritten. A saved payee that
+    /// wasn't retyped stays as it is.
     void PayeeDone(EditRow row)
     {
+        if (row.PayeeUntouched) return;
         var typed = row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
         Payee? match;
@@ -243,24 +281,26 @@ public sealed partial class AccountView : UserControl
 
     // ---- Saving ----
 
-    async void Save()
+    /// True when the entry was saved. The register is then loaded again, at `showId` or the blank new row.
+    async Task<bool> Save(long? showId = null)
     {
-        if (_edit is not { } edit) return;
+        if (_edit is not { } edit) return false;
         var row = edit.Row;
         // Enter on an untouched new row saves nothing. A date or Clr alone isn't an entry; a split has "--Split--" as its category.
-        if (edit.IsNew && row.IsBlank) return;
+        if (edit.IsNew && row.IsBlank) return false;
         string? problem = null;
         var input = Input(row, edit.Id, ref problem);
-        if (input is null) { await Dialogs.Message(XamlRoot, "Can't save this entry", problem!); return; }
+        if (input is null) { await Dialogs.Message(XamlRoot, "Can't save this entry", problem!); return false; }
         var saved = await Attempt(allow =>
         {
             if (edit.IsNew) _file.AddTransaction(input);
             else _file.EditTransaction(edit.Id, input, allow);
         });
-        if (!saved) return;
+        if (!saved) return false;
         if (edit.IsNew) _lastNewDate = Format.Date(input.Date);
         _sidebarChanged();
-        Reload(); // and a new blank row, cursor in Date
+        Reload(showId); // and a new blank row, cursor in Date
+        return true;
     }
 
     /// The core input for the edit row, or null with `problem` saying what's wrong.

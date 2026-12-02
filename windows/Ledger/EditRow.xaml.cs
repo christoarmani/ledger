@@ -52,6 +52,21 @@ public sealed partial class EditRow : UserControl
     internal bool IsBlank =>
         new[] { ChkBox.Text, PayeeBox.Text, PaymentBox.Text, DepositBox.Text, CategoryBox.Text, MemoBox.Text }.All(string.IsNullOrWhiteSpace);
 
+    string[] Texts => [DateBox.Text, ChkBox.Text, PayeeBox.Text, PaymentBox.Text, DepositBox.Text, CategoryBox.Text, MemoBox.Text];
+    /// The saved entry as it was filled in; null on the new row.
+    (string[] Texts, Cleared Cleared, SplitInput[]? Splits)? _saved;
+
+    /// Call after filling the row from a saved entry.
+    internal void Filled() => _saved = (Texts, Cleared, KeptSplits);
+
+    /// Closing the row would lose something: a saved entry that differs, or a new row with anything typed.
+    internal bool Changed => _saved is not { } s
+        ? !IsBlank
+        : !s.Texts.SequenceEqual(Texts) || s.Cleared != Cleared || !(s.Splits ?? []).SequenceEqual(KeptSplits ?? []);
+
+    /// The payee of a saved entry, not retyped.
+    internal bool PayeeUntouched => _saved is { } s && s.Texts[2] == PayeeBox.Text;
+
     internal void FocusDate()
     {
         DateBox.Focus(FocusState.Keyboard);

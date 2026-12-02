@@ -142,6 +142,13 @@ Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/
 - [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
 - When done, remove "the Mac is still to do" from the Scheduled section of `docs/SPEC.md`.
 
+### M3.13 Closing a changed entry, from Windows — to do
+Chris asked for this while using the Windows app (2026-12-02). See `MayClose` in `windows/Ledger/AccountView.xaml.cs`.
+- [ ] Esc, or double-clicking another entry, closes the one being edited. If it was changed (or the new row is half-typed), ask
+  Save / Don't Save / Cancel first.
+- [ ] Check that tabbing through Payee on a saved entry never replaces a payee that wasn't retyped.
+- When done, remove "the Mac is still to do" from the keyboard line of `docs/SPEC.md`.
+
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.
