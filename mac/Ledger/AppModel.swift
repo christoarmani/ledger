@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// Owns the open `.ldg` file. The last file's path is per computer (UserDefaults), never in the file.
 @Observable @MainActor
 final class AppModel {
-    private(set) var file: LedgerFile? { didSet { runDueSchedules(); reload() } }
+    private(set) var file: LedgerFile? { didSet { runDueSchedules(); backupIfDue(); reload() } }
     var alert: String?
     /// Sidebar data, reloaded after every change.
     private(set) var accounts: [Account] = []
@@ -26,7 +26,7 @@ final class AppModel {
             open(path: last)
         }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.runDueSchedules(); self?.changed() }
+            MainActor.assumeIsolated { self?.runDueSchedules(); self?.backupIfDue(); self?.changed() }
         }
     }
 
@@ -45,6 +45,69 @@ final class AppModel {
         } catch {
             alert = Self.message(error)
         }
+    }
+
+    /// The daily automatic backup, when a folder is set. A failure is kept in the file and shown in Settings.
+    func backupIfDue() {
+        guard let file, let today = Format.iso(Format.today()) else { return }
+        _ = try? file.dailyBackupIfDue(today: today)
+    }
+
+    // MARK: Import
+
+    /// A finished import waiting for the balance check; the file is adopted only on Done.
+    struct PendingImport { let file: LedgerFile; let report: ImportReport; let path: String }
+    private(set) var pendingImport: PendingImport?
+
+    func importFromQuicken() {
+        let qif = NSOpenPanel()
+        qif.title = "Choose the Quicken Export (QIF)"
+        qif.allowedContentTypes = [UTType(filenameExtension: "qif") ?? .data]
+        guard qif.runModal() == .OK, let qifPath = qif.url?.path,
+              let out = choosePathForNewFile(), let today = Format.iso(Format.today()) else { return }
+        do {
+            let r = try importQif(qifPath: qifPath, outPath: out, detailsPath: nil, today: today)
+            pendingImport = PendingImport(file: r.file, report: r.report, path: out)
+        } catch {
+            alert = Self.message(error)
+        }
+    }
+
+    func finishImport() {
+        guard let p = pendingImport else { return }
+        pendingImport = nil
+        file = p.file
+        UserDefaults.standard.set(p.path, forKey: Self.lastFileKey)
+    }
+
+    /// Closes and deletes the file the import just created (never any other file).
+    func cancelImport() {
+        guard let path = pendingImport?.path else { return }
+        pendingImport = nil  // the last reference: closes the file before it is deleted
+        for suffix in ["", "-journal", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + suffix) }
+    }
+
+    // MARK: Backup
+
+    func backUpNow() {
+        guard let file else { return }
+        let panel = NSSavePanel()
+        panel.title = "Back Up Now"
+        panel.nameFieldStringValue = "\(fileName) \(Format.iso(Format.today()) ?? "")"
+        panel.allowedContentTypes = [Self.ldgType]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try file.backupTo(path: url.path) } catch { alert = Self.message(error) }
+    }
+
+    func chooseBackupToRestore() -> String? {
+        let panel = NSOpenPanel()
+        panel.title = "Restore from Backup"
+        panel.allowedContentTypes = [Self.ldgType]
+        return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+
+    func restore(from path: String) {
+        run { try $0.restore(from: path) }
     }
 
     func create(path: String) {

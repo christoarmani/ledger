@@ -3,12 +3,16 @@ import SwiftUI
 @main
 struct LedgerApp: App {
     @State private var model = AppModel()
+    /// A backup chosen for Restore, waiting for confirmation.
+    @State private var restoreAsk: String?
 
     var body: some Scene {
         // One window only, so the same file can't be opened twice from this app.
         Window("Ledger", id: "main") {
             Group {
-                if model.file != nil {
+                if let p = model.pendingImport {
+                    ImportCheckView(model: model, report: p.report)
+                } else if model.file != nil {
                     MainView(model: model)
                 } else {
                     FirstRunView(model: model)
@@ -16,6 +20,7 @@ struct LedgerApp: App {
             }
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
+            .restoreConfirmation(model: model, path: $restoreAsk)
             .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {}
         }
         .commands {
@@ -23,6 +28,11 @@ struct LedgerApp: App {
                 Button("Close File") { model.close() }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(model.file == nil)
+            }
+            CommandGroup(after: .newItem) {
+                Divider()
+                Button("Back Up Now…") { model.backUpNow() }.disabled(model.file == nil)
+                Button("Restore from Backup…") { restoreAsk = model.chooseBackupToRestore() }.disabled(model.file == nil)
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") {
@@ -37,6 +47,10 @@ struct LedgerApp: App {
                 }
                 .keyboardShortcut("z")
             }
+        }
+
+        Settings {
+            BackupSettings(model: model)
         }
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in

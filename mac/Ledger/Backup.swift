@@ -1,0 +1,134 @@
+import SwiftUI
+
+/// Wireframe 15: a pane in Settings.
+struct BackupSettings: View {
+    let model: AppModel
+    @State private var restoreAsk: String?
+    @State private var status: BackupStatus?
+    @State private var folder: String?
+
+    var body: some View {
+        Form {
+            if model.file == nil {
+                Text("Open a file to set up its backups.").foregroundStyle(.secondary)
+            } else {
+                Section {
+                    LabeledContent("Last backup", value: status?.lastSuccess.map(Format.date) ?? "Never")
+                    if let e = status?.lastError {
+                        Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    } else if status?.warning == true {
+                        Label("No backup for more than 3 days", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                }
+                Section("Daily Automatic Backup") {
+                    LabeledContent("Backup folder") {
+                        HStack {
+                            Text(folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "None").help(folder ?? "")
+                            Button("Choose…", action: chooseFolder)
+                        }
+                    }
+                    LabeledContent("Keep", value: "Last 30 backups")
+                }
+                Section {
+                    HStack {
+                        Button("Back Up Now…") { model.backUpNow(); reload() }
+                        Button("Restore…") { restoreAsk = model.chooseBackupToRestore() }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480)
+        .task(id: model.revision) { reload() }
+        .restoreConfirmation(model: model, path: $restoreAsk)
+    }
+
+    private func reload() {
+        guard let file = model.file, let today = Format.iso(Format.today()) else { return }
+        status = try? file.backupStatus(today: today)
+        folder = try? file.setting(key: "backup.folder")
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Backup Folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.run { try $0.setSetting(key: "backup.folder", value: url.path) }
+        model.backupIfDue()
+        reload()
+    }
+}
+
+extension View {
+    /// Asks before Restore: the current file is copied aside first, so the restore can be undone.
+    func restoreConfirmation(model: AppModel, path: Binding<String?>) -> some View {
+        confirmationDialog("Restore from “\(path.wrappedValue.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")”?",
+                           isPresented: Binding(get: { path.wrappedValue != nil }, set: { if !$0 { path.wrappedValue = nil } })) {
+            Button("Restore", role: .destructive) { if let p = path.wrappedValue { model.restore(from: p) } }
+        } message: {
+            Text("Your current file is copied beside it first (“\(model.fileName) before-restore …”), so you can go back to it.")
+        }
+    }
+}
+
+/// Wireframe 14: the last step of Import. Done only when every account matches Quicken to the cent.
+struct ImportCheckView: View {
+    let model: AppModel
+    let report: ImportReport
+    @State private var typed: [String: String] = [:]
+
+    private var accounts: [AccountReport] { report.accounts.filter { !$0.placeholder } }
+    private func off(_ a: AccountReport) -> Int64? {
+        guard let s = typed[a.name], !s.isEmpty, let c = parseMoney(text: s) else { return nil }
+        return a.endingBalanceCents - c
+    }
+    private var matched: Int { accounts.filter { off($0) == 0 }.count }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Check Your Balances").font(.headline)
+                Spacer()
+                Text("\(report.memorizedPayees) payees · \(report.categories) categories").foregroundStyle(.secondary)
+            }
+            .padding(20)
+            Table(accounts) {
+                TableColumn("Account") { a in Text(a.name) }
+                TableColumn("Imported") { a in Text(Format.money(a.endingBalanceCents)).frame(maxWidth: .infinity, alignment: .trailing) }
+                    .width(110)
+                TableColumn("Quicken Says") { a in
+                    TextField("Quicken says", text: Binding(get: { typed[a.name] ?? "" }, set: { typed[a.name] = $0 }), prompt: Text("Balance"))
+                        .labelsHidden().multilineTextAlignment(.trailing)
+                }
+                .width(120)
+                TableColumn("") { a in
+                    if let d = off(a) {
+                        Text(d == 0 ? "Match" : "Off \(Format.money(abs(d)))").foregroundStyle(d == 0 ? Color.green : Color.red)
+                    }
+                }
+                .width(110)
+            }
+            .monospacedDigit()
+            if !report.skippedAccounts.isEmpty {
+                Text("Not imported: " + report.skippedAccounts.map { "\($0.name) (\($0.qifType))" }.joined(separator: ", "))
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
+            }
+            Divider().padding(.top, 12)
+            HStack {
+                Text("\(matched) of \(accounts.count) match").foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel", role: .cancel) { model.cancelImport() }.keyboardShortcut(.cancelAction)
+                Button("Done") { model.finishImport() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(matched != accounts.count)
+            }
+            .padding(20)
+        }
+    }
+}
+
+extension AccountReport: Identifiable {}

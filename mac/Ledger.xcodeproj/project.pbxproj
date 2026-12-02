@@ -18,11 +18,13 @@
 		AF5A181D39F62AC9237B0646 /* PayeesCategories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05E10E80D7965AD6F03E83D1 /* PayeesCategories.swift */; };
 		B5FD1F103D69759D3F269A49 /* FirstRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */; };
 		C6556EADF34ADDAB0DF02C62 /* SplitEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20092E8219E6CF43C6B72837 /* SplitEditor.swift */; };
+		DE0BEDCD5B0759395454A687 /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0881F38AAC8AC805C2DEBC5D /* Backup.swift */; };
 		F1135C6D32B720E4F1238690 /* Scheduled.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35B3D1FC2B42E75D8606D529 /* Scheduled.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		05E10E80D7965AD6F03E83D1 /* PayeesCategories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayeesCategories.swift; sourceTree = "<group>"; };
+		0881F38AAC8AC805C2DEBC5D /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		20092E8219E6CF43C6B72837 /* SplitEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitEditor.swift; sourceTree = "<group>"; };
 		20EBB6A589E025D080A0A6EB /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		35B3D1FC2B42E75D8606D529 /* Scheduled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scheduled.swift; sourceTree = "<group>"; };
@@ -42,6 +44,7 @@
 			isa = PBXGroup;
 			children = (
 				20EBB6A589E025D080A0A6EB /* AppModel.swift */,
+				0881F38AAC8AC805C2DEBC5D /* Backup.swift */,
 				F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */,
 				E52CCD766E564773A2A9602B /* LedgerApp.swift */,
 				3D6BDC08DE8D5C26855B3D51 /* MainView.swift */,
@@ -164,6 +167,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A64BBF5A0EDF4018AC474BE2 /* AppModel.swift in Sources */,
+				DE0BEDCD5B0759395454A687 /* Backup.swift in Sources */,
 				B5FD1F103D69759D3F269A49 /* FirstRunView.swift in Sources */,
 				5C8BD5026E8359BFBBF9C626 /* LedgerApp.swift in Sources */,
 				9D1E1791F5759253E37D98AD /* MainView.swift in Sources */,

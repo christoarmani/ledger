@@ -12,9 +12,7 @@ struct FirstRunView: View {
             Text("Import your Quicken data, start a new file, or open one you already have.")
         } actions: {
             VStack(spacing: 8) {
-                Button("Import from Quicken…") {}
-                    .disabled(true)
-                    .help("Coming in a later build")
+                Button("Import from Quicken…") { model.importFromQuicken() }
                 Button("Create New File…") {
                     guard let path = model.choosePathForNewFile() else { return }
                     if AppModel.syncService(for: path) != nil { pendingSyncedPath = path } else { model.create(path: path) }

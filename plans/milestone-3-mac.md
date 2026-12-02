@@ -91,7 +91,9 @@ Mac-specific rules for every step:
 - Open: editing a payee whose memorized category is a transfer clears it (payee sheet only knows categories).
 - `search(query, nil)` results in a `Table`; double-click jumps via `register_position`.
 
-### M3.9 Import check (14), Backup settings (15), Restore
+### M3.9 Import check (14), Backup settings (15), Restore — done 2026-12-02
+- Built: Import from first run; balance check before the file is kept (Cancel deletes the new file); Settings pane; File > Back Up Now / Restore from Backup. Sidebar backup warning not built (needs Chris's OK).
+- Known: each balance field in the import table takes two clicks (row, then field); Tab doesn't move down.
 - Import: pick a QIF, show the per-account table with a box to type Quicken's balance; Done only when all match.
 - Backup: `Settings {}` scene page (folder picker, last backup, status); `daily_backup_if_due` at launch and on day
   change; Back Up Now save panel; Restore with a confirmation.
