@@ -218,10 +218,6 @@ public sealed partial class MainWindow : Window
             Nav.MenuItems.Add(new NavigationViewItemHeader { Content = title });
             foreach (var a in group) Nav.MenuItems.Add(AccountItem(a));
         }
-        Nav.MenuItems.Add(new NavigationViewItemSeparator());
-        Nav.MenuItems.Add(PageItem("Scheduled", "scheduled", Symbol.Calendar));
-        Nav.MenuItems.Add(PageItem("Payees", "payees", Symbol.People));
-        Nav.MenuItems.Add(PageItem("Categories", "categories", Symbol.List));
 
         var status = _file.BackupStatus(Format.Iso(_today));
         BackupText.Text = status switch
@@ -276,8 +272,6 @@ public sealed partial class MainWindow : Window
         item.ContextFlyout = menu;
         return item;
     }
-
-    static NavigationViewItem PageItem(string text, string tag, Symbol icon) => new() { Content = text, Tag = tag, Icon = new SymbolIcon(icon) };
 
     static MenuFlyoutItem MenuItem(string text, Action click)
     {
