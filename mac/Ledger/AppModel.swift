@@ -13,6 +13,9 @@ final class AppModel {
     private(set) var canUndo = false
     /// Bumped after every change so open views reload from the core.
     private(set) var revision = 0
+    /// Set by Search across accounts; the sidebar opens the account and its register scrolls to the entry.
+    var jump: Jump?
+    struct Jump: Equatable { let accountId: Int64; let txnId: Int64 }
 
     private static let lastFileKey = "lastFile"
     static let ldgType = UTType(filenameExtension: "ldg") ?? .data

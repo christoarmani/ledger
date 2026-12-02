@@ -86,7 +86,9 @@ Mac-specific rules for every step:
   delete with replacement.
 - Verify: merge two payees; delete an in-use category with a replacement.
 
-### M3.8 Search across accounts (12)
+### M3.8 Search across accounts (12) — done 2026-12-02
+- Built: the register's search field has This Account / All Accounts scopes (stock `.searchScopes`); All Accounts swaps the register for a results `Table`; double-click opens the account with the entry selected.
+- Open: editing a payee whose memorized category is a transfer clears it (payee sheet only knows categories).
 - `search(query, nil)` results in a `Table`; double-click jumps via `register_position`.
 
 ### M3.9 Import check (14), Backup settings (15), Restore

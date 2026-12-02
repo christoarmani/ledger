@@ -59,7 +59,12 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         defer { print(String(format: "table: %d rows shown in %.0f ms", table.numberOfRows, Date().timeIntervalSince(t) * 1000)) }
         #endif
         table.reloadData()
-        if let i = c.editingIndex {
+        if let id = reg.jumpTo, let i = reg.shown.firstIndex(where: { $0.id == id }) {
+            reg.jumpTo = nil
+            table.selectRowIndexes([i], byExtendingSelection: false)
+            table.scrollRowToVisible(i)
+            c.scrolledToBottom = true
+        } else if let i = c.editingIndex {
             table.scrollRowToVisible(i)
         } else if !c.scrolledToBottom, table.numberOfRows > 0 {
             // Open at the newest entry.

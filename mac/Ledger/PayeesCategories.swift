@@ -32,7 +32,7 @@ struct PayeesView: View {
             }
             Divider()
             HStack {
-                Picker("Delete payees not used for", selection: $autoDelete) {
+                Picker("Delete payees not used for", selection: Binding(get: { autoDelete }, set: setAutoDelete)) {
                     Text("Off").tag(0)
                     Text("12 months").tag(12)
                     Text("18 months").tag(18)
@@ -52,12 +52,6 @@ struct PayeesView: View {
             }
         }
         .task(id: "\(model.revision) \(search)") { reload() }
-        .onChange(of: autoDelete) { _, months in
-            model.run {
-                try $0.setSetting(key: "payees.auto_delete_months", value: months == 0 ? nil : String(months))
-                if months > 0, let today = Format.iso(Format.today()) { _ = try $0.applyPayeeAutoDelete(today: today) }
-            }
-        }
         .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames) }
         .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0) }
         .confirmationDialog("Delete “\(selected?.name ?? "")”?", isPresented: $confirmDelete) {
@@ -69,11 +63,21 @@ struct PayeesView: View {
         }
     }
 
+    /// Only a user's pick writes the setting (reload sets autoDelete without running this).
+    private func setAutoDelete(_ months: Int) {
+        autoDelete = months
+        model.run {
+            try $0.setSetting(key: "payees.auto_delete_months", value: months == 0 ? nil : String(months))
+            if months > 0, let today = Format.iso(Format.today()) { _ = try $0.applyPayeeAutoDelete(today: today) }
+        }
+    }
+
     private func reload() {
         guard let file = model.file else { return }
         do {
             payees = try file.payees(search: search)
-            categoryNames = try RegisterState.categoryMaps(file).0
+            let maps = try RegisterState.categoryMaps(file)
+            categoryNames = maps.0
             autoDelete = Int(try file.setting(key: "payees.auto_delete_months") ?? "") ?? 0
         } catch {
             model.alert = AppModel.message(error)

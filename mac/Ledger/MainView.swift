@@ -66,6 +66,7 @@ struct MainView: View {
                                        description: Text("Choose an account in the sidebar."))
             }
         }
+        .onChange(of: model.jump) { _, j in if let j { selection = j.accountId } }
         .sheet(isPresented: $newAccount) { NewAccountSheet(model: model) }
         .sheet(isPresented: $transfer) { TransferMoneySheet(model: model, fromAccount: selection) }
         .toolbar {

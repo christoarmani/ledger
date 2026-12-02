@@ -14,6 +14,10 @@ final class RegisterState {
     private(set) var categoryIds: [String: Int64] = [:]
     private(set) var transferIds: [String: Int64] = [:]
     var filter = ""
+    /// Search scope: false filters this register, true searches every account.
+    var allAccounts = false
+    /// An entry to select and scroll to on the next table update.
+    var jumpTo: Int64?
     var editing: Int64?
     var draft = Draft()
     /// Bumped whenever the table must reload.
@@ -42,7 +46,7 @@ final class RegisterState {
     }
 
     func applyFilter() {
-        let f = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        let f = allAccounts ? "" : filter.trimmingCharacters(in: .whitespaces).lowercased()
         shown = f.isEmpty ? rows : rows.filter { r in
             [r.payee, r.memo, r.chkNo, r.category, Format.money(abs(r.amountCents))]
                 .contains { $0.lowercased().contains(f) }
@@ -241,12 +245,24 @@ struct RegisterView: View {
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
     var body: some View {
-        RegisterTable(reg: reg, version: reg.version,
-                      edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: payeeDone, onSplit: { splitting = true }) },
-                      menu: menu)
-            .searchable(text: $reg.filter, placement: .toolbar, prompt: "Filter Register")
+        Group {
+            if reg.allAccounts {
+                SearchResults(model: model, query: reg.filter)
+            } else {
+                RegisterTable(reg: reg, version: reg.version,
+                              edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: payeeDone, onSplit: { splitting = true }) },
+                              menu: menu)
+            }
+        }
+            .searchable(text: $reg.filter, placement: .toolbar, prompt: reg.allAccounts ? "Search All Accounts" : "Filter Register")
+            .searchScopes($reg.allAccounts) {
+                Text("This Account").tag(false)
+                Text("All Accounts").tag(true)
+            }
             .onChange(of: reg.filter) { reg.applyFilter() }
+            .onChange(of: reg.allAccounts) { reg.applyFilter() }
             .task(id: model.revision) { reload() }
+            .task(id: model.jump) { takeJump() }
             .toolbar {
                 ToolbarItem {
                     Button("Reconcile…", systemImage: "checkmark.circle") {
@@ -277,6 +293,16 @@ struct RegisterView: View {
             } message: {
                 Text("Changing it will change your reconciled balance.")
             }
+    }
+
+    /// A search result in this account: clear the search and scroll the register to it.
+    private func takeJump() {
+        guard let j = model.jump, j.accountId == reg.accountId else { return }
+        model.jump = nil
+        reg.filter = ""
+        reg.allAccounts = false
+        reg.jumpTo = j.txnId
+        reg.applyFilter()
     }
 
     private func reload() {

@@ -1,0 +1,39 @@
+import SwiftUI
+
+/// Wireframe 12: Search across all accounts, shown in place of the register. Double-click jumps to the entry.
+struct SearchResults: View {
+    let model: AppModel
+    let query: String
+    @State private var hits: [SearchHit] = []
+
+    var body: some View {
+        Table(hits) {
+            TableColumn("Date") { h in Text(Format.date(h.txn.date)) }.width(90)
+            TableColumn("Account") { h in Text(h.accountName) }.width(min: 80, ideal: 120)
+            TableColumn("Chk #") { h in Text(h.txn.chkNo) }.width(56)
+            TableColumn("Payee") { h in Text(h.txn.payee) }
+            TableColumn("Memo") { h in Text(h.txn.memo) }
+            TableColumn("Amount") { h in Text(Format.money(h.txn.amountCents)).frame(maxWidth: .infinity, alignment: .trailing) }
+                .width(100)
+        }
+        .monospacedDigit()
+        .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { ids in
+            if let h = hits.first(where: { ids.contains($0.id) }) { model.jump = .init(accountId: h.txn.accountId, txnId: h.txn.id) }
+        }
+        .overlay {
+            if hits.isEmpty && !query.trimmingCharacters(in: .whitespaces).isEmpty { ContentUnavailableView.search(text: query) }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !hits.isEmpty {
+                Text(hits.count == 1 ? "1 found" : "\(hits.count) found").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(8).background(.bar)
+            }
+        }
+        .task(id: "\(model.revision) \(query)") {
+            guard let file = model.file else { return }
+            do { hits = try file.search(query: query, accountId: nil) } catch { model.alert = AppModel.message(error) }
+        }
+    }
+}
+
+extension SearchHit: Identifiable { public var id: Int64 { txn.id } }
