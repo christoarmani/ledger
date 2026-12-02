@@ -141,8 +141,25 @@ struct Draft {
 }
 
 // Fixed register columns (approved by Chris 2026-12-01: hand-built two-line row with fixed widths).
+/// View > Text Size: Small / Medium / Large, as system text styles. Register widths and heights follow the style's size.
+enum TextSize {
+    static let key = "textSize"
+    /// 0 Small, 1 Medium (default), 2 Large.
+    static var current: Int { min(max(UserDefaults.standard.object(forKey: key) as? Int ?? 1, 0), 2) }
+    static func body(_ s: Int = current) -> Font { [Font.callout, .body, .title3][min(max(s, 0), 2)] }
+    static func secondary(_ s: Int = current) -> Font { [Font.footnote, .callout, .body][s] }
+    static func controlSize(_ s: Int = current) -> ControlSize { [ControlSize.small, .regular, .large][s] }
+    /// Callout 12, body 13, title3 15 points on macOS.
+    static var scale: CGFloat { [12.0 / 13, 1, 15.0 / 13][current] }
+}
+
 enum Col {
-    static let date: CGFloat = 92, chk: CGFloat = 56, amount: CGFloat = 96, clr: CGFloat = 44, balance: CGFloat = 104, category: CGFloat = 220
+    static var date: CGFloat { 92 * TextSize.scale }
+    static var chk: CGFloat { 56 * TextSize.scale }
+    static var amount: CGFloat { 96 * TextSize.scale }
+    static var clr: CGFloat { 44 * TextSize.scale }
+    static var balance: CGFloat { 104 * TextSize.scale }
+    static var category: CGFloat { 220 * TextSize.scale }
 }
 
 extension Cleared {
@@ -170,8 +187,9 @@ struct ReadRow: View {
                 Text(t.category).foregroundStyle(.secondary).lineLimit(1).frame(width: Col.category, alignment: .leading)
                 Text(t.memo).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.callout)
+            .font(TextSize.secondary())
         }
+        .font(TextSize.body())
         .monospacedDigit()
         .padding(.vertical, 2)
     }
@@ -217,6 +235,8 @@ struct EditRow: View {
             }
         }
         .textFieldStyle(.roundedBorder)
+        .font(TextSize.body())
+        .controlSize(TextSize.controlSize())
         .monospacedDigit()
         .onSubmit(onSave)
         .onExitCommand(perform: onCancel)
@@ -242,6 +262,7 @@ struct RegisterView: View {
     @State private var splitting = false
     @State private var reconciling = false
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(TextSize.key) private var textSize = 1
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
     var body: some View {
@@ -252,6 +273,7 @@ struct RegisterView: View {
                 RegisterTable(reg: reg, version: reg.version,
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: payeeDone, onSplit: { splitting = true }) },
                               menu: menu)
+                    .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
             }
         }
             .searchable(text: $reg.filter, placement: .toolbar, prompt: reg.allAccounts ? "Search All Accounts" : "Filter Register")

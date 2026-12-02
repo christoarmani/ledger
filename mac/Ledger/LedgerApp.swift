@@ -5,6 +5,7 @@ struct LedgerApp: App {
     @State private var model = AppModel()
     /// A backup chosen for Restore, waiting for confirmation.
     @State private var restoreAsk: String?
+    @AppStorage(TextSize.key) private var textSize = 1
 
     var body: some Scene {
         // One window only, so the same file can't be opened twice from this app.
@@ -18,6 +19,8 @@ struct LedgerApp: App {
                     FirstRunView(model: model)
                 }
             }
+            .font(TextSize.body(textSize))
+            .controlSize(TextSize.controlSize(min(max(textSize, 0), 2)))
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
             .restoreConfirmation(model: model, path: $restoreAsk)
@@ -34,6 +37,13 @@ struct LedgerApp: App {
                 Button("Back Up Now…") { model.backUpNow() }.disabled(model.file == nil)
                 Button("Export CSV…") { model.exporting = true }.disabled(model.file == nil)
                 Button("Restore from Backup…") { restoreAsk = model.chooseBackupToRestore() }.disabled(model.file == nil)
+            }
+            CommandGroup(after: .toolbar) {
+                Picker("Text Size", selection: $textSize) {
+                    Text("Small").tag(0)
+                    Text("Medium").tag(1)
+                    Text("Large").tag(2)
+                }
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") {

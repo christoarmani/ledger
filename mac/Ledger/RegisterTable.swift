@@ -16,8 +16,8 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
     let version: Int          // changes whenever rows or editing change, so SwiftUI calls updateNSView
     let edit: () -> Edit
     let menu: (RegisterLine) -> [(String, () -> Void)]
-    static var rowHeight: CGFloat { 40 }
-    static var editHeight: CGFloat { 64 }
+    static var rowHeight: CGFloat { (40 * TextSize.scale).rounded() }
+    static var editHeight: CGFloat { (64 * TextSize.scale).rounded() }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 

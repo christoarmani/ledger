@@ -20,11 +20,11 @@ Mac-specific rules for every step:
 - Date field keys + / − / T (SPEC).
 
 ## Needs Chris's OK when reached (native option in brackets)
-- Text Size Small/Medium/Large: font sizes chosen by the app [`.controlSize` + `.font(.body/.title3)` steps].
+- ~~Text Size~~ — system text styles callout/body/title3 + `.controlSize`; register widths/heights scale with the style (Chris, 2026-12-02).
 - ~~Clr column~~ — stock `Picker` menu in the edit row (Chris, 2026-12-01).
 - ~~Payee suggestions~~ — inline completion in a stock `TextField`: leaving Payee completes to the first memorized match and fills amount + category (Chris, 2026-12-01).
 - ~~Reconcile tick columns~~ — two stock `Table`s side by side, ticking window opened from the register (Chris, 2026-12-01). One Mark All for both columns (the core marks all at once).
-- Backup warning at the bottom of the sidebar [`.safeAreaInset(edge: .bottom)` with a `Label` + `StatusDot`].
+- ~~Backup warning~~ — stock `Label` in the sidebar's bottom `.safeAreaInset`, only when there's a problem; no StatusDot (Chris, 2026-12-02).
 
 ## Steps
 
@@ -111,4 +111,4 @@ Mac-specific rules for every step:
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.
-- M3.10: who holds the Sparkle signing key.
+- ~~M3.10: Sparkle key~~ — Chris generates it on his Mac and adds the GitHub secret (2026-12-02).

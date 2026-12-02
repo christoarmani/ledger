@@ -7,6 +7,8 @@ struct MainView: View {
     @State private var selection: Int64?
     @State private var newAccount = false
     @State private var transfer = false
+    /// Shown at the bottom of the sidebar only when backups have a problem (Chris, 2026-12-02: stock Label).
+    @State private var backupProblem: String?
     /// Sidebar tag for the Scheduled row (account ids are positive).
     private static let scheduled: Int64 = -100
     private static let payees: Int64 = -101
@@ -35,6 +37,20 @@ struct MainView: View {
                 }
             }
             .listStyle(.sidebar)
+            .safeAreaInset(edge: .bottom) {
+                if let p = backupProblem {
+                    Label(p, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .help("See Settings > Backup")
+                }
+            }
+            .task(id: model.revision) {
+                guard let today = Format.iso(Format.today()), let s = try? model.file?.backupStatus(today: today) else { backupProblem = nil; return }
+                backupProblem = s.lastError ?? (s.warning ? (s.daysSince.map { "No backup for \($0) days" } ?? "No backup yet") : nil)
+            }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
             .contextMenu(forSelectionType: Int64.self) { ids in
                 if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
