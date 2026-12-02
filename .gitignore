@@ -1,0 +1,20 @@
+private/
+target/
+*.ldg
+*.qif
+*.QIF
+*.qdf
+*.QDF
+!core/tests/fixtures/*.qif
+.DS_Store
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.build/
+.swiftpm/
+# Visual Studio / .NET
+bin/
+obj/
+.vs/
+*.user

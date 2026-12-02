@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ledger wireframes</title>
+<style>
+:root{--bg:#fff;--page:#f4f4f2;--line:#d3d3ce;--strong:#9a9a95;--text:#1c1c1a;--mut:#6b6b66;--fill:#ecece8;--acc:#2f6fd0}
+@media(prefers-color-scheme:dark){:root{--bg:#1f1f1f;--page:#141414;--line:#3a3a3a;--strong:#6e6e6e;--text:#ececec;--mut:#a3a3a3;--fill:#2b2b2b;--acc:#7fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;padding:28px;background:var(--page);color:var(--text);font:13px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto}
+h1{font-size:22px;font-weight:600;margin:0 0 6px}
+h2{font-size:15px;font-weight:600;margin:0 0 8px}
+.intro{color:var(--mut);max-width:760px;margin:0 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:28px 24px;margin-bottom:28px;align-items:start}
+.wf{border:1px solid var(--strong);border-radius:10px;overflow:hidden;background:var(--bg)}
+.bar{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line);background:var(--fill);flex-wrap:wrap}
+.foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.body{padding:10px 12px}
+.side{width:190px;flex:none;border-right:1px solid var(--line);padding:8px;background:var(--fill);display:flex;flex-direction:column}
+.g,.t{display:grid;gap:0 8px;padding:2px 12px}
+.g{grid-template-columns:76px 44px minmax(0,1fr) 72px 22px 72px 80px}
+.row{border-bottom:1px solid var(--line);padding:3px 0}
+.t.row{padding:3px 12px}
+.hd{color:var(--mut);font-size:12px;border-bottom:1px solid var(--line);padding-top:6px;padding-bottom:5px}
+.n{text-align:right}
+.m{color:var(--mut)}
+.b,.pa{border:1px solid var(--strong);border-radius:6px;padding:2px 10px;white-space:nowrap;display:inline-block}
+.pa{border:1.5px solid var(--acc);color:var(--acc)}
+.h{font-size:12px;color:var(--mut);margin:8px 6px 2px}
+.a{display:flex;justify-content:space-between;padding:3px 6px;border-radius:5px}
+.sel{background:var(--line)}
+.f{border:1px solid var(--strong);border-radius:4px;padding:1px 6px;color:var(--mut);min-height:22px;display:inline-block}
+.form{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;align-items:center;padding:12px}
+.form .f{width:100%}
+.ck{width:12px;height:12px;border:1px solid var(--strong);border-radius:2px;display:inline-block;vertical-align:-2px;margin-right:6px;text-align:center;font-size:11px;line-height:11px}
+.sw{width:26px;height:14px;border:1px solid var(--strong);border-radius:7px;display:inline-block;vertical-align:-2px;position:relative}
+.sw::after{content:"";position:absolute;right:1px;top:1px;width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--strong);border-radius:6px;overflow:hidden}
+.seg span{padding:2px 12px}
+.seg .on{background:var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;border:1px solid var(--strong)}
+.edit{outline:1.5px dashed var(--acc);outline-offset:-2px;padding:6px 0}
+.cap{color:var(--mut);margin:8px 0 0}
+.tag{font-size:11px;border:1px dashed var(--acc);color:var(--acc);border-radius:4px;padding:0 5px;margin-left:6px;font-weight:400}
+.sp{flex:1}
+</style>
+</head>
+<body>
+<main>
+<h1>Ledger wireframes</h1>
+<p class="intro">Low fidelity on purpose. Structure, labels, field order and column order are the spec (docs/SPEC.md). Sizes, colours and spacing are not: use each platform's stock look. Window chrome is drawn only on the two main windows. Every other screen has the same layout on Mac and Windows; dialogs are a sheet on Mac and a ContentDialog on Windows. All names and amounts are made up. A dashed blue outline marks the row being edited; a blue outline marks the main action.</p>
+
+<h2>1. Main window, Mac</h2>
+<div class="wf" style="margin-bottom:8px">
+  <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b style="margin-left:8px">Checking</b><span class="sp"></span><span class="b">Transfer Money</span><span class="pa">Reconcile</span><span class="f" style="width:150px">Search</span></div>
+  <div style="display:flex">
+    <div class="side">
+      <div class="h" style="margin-top:0">Spending</div>
+      <div class="a sel"><span>Checking</span><span>4,210.55</span></div>
+      <div class="m" style="font-size:12px;padding:0 6px 2px">Reconciled 10/31/2026</div>
+      <div class="a"><span>Wallet</span><span>60.00</span></div>
+      <div class="h">Savings</div>
+      <div class="a"><span>Savings</span><span>12,400.00</span></div>
+      <div class="a"><span>Emergency Fund</span><span>8,000.00</span></div>
+      <div class="h">Credit</div>
+      <div class="a"><span>Visa</span><span>-842.17</span></div>
+      <div style="border-top:1px solid var(--line);margin:8px 0 4px"></div>
+      <div class="a"><span>Scheduled</span></div>
+      <div class="a"><span>Payees</span></div>
+      <div class="a"><span>Categories</span></div>
+      <div class="sp" style="min-height:10px"></div>
+      <div class="m" style="font-size:12px;padding:0 6px">Backed up 11/30/2026</div>
+    </div>
+    <div style="flex:1;min-width:0">
+      <div class="g hd"><span>Date</span><span>Chk #</span><span>Payee</span><span class="n">Payment</span><span>Clr</span><span class="n">Deposit</span><span class="n">Balance</span></div>
+      <div class="row"><div class="g"><span>11/24/2026</span><span>1042</span><span>City Water</span><span class="n">48.20</span><span>R</span><span></span><span class="n">2,983.95</span></div><div class="g m"><span></span><span></span><span style="grid-column:3/8">Utilities:Water</span></div></div>
+      <div class="row"><div class="g"><span>11/25/2026</span><span>DEP</span><span>Paycheck</span><span></span><span>c</span><span class="n">1,850.00</span><span class="n">4,833.95</span></div><div class="g m"><span></span><span></span><span style="grid-column:3/8">Income:Salary</span></div></div>
+      <div class="row"><div class="g"><span>11/27/2026</span><span>TXFR</span><span>Transfer to Savings</span><span class="n">500.00</span><span>c</span><span></span><span class="n">4,333.95</span></div><div class="g m"><span></span><span></span><span style="grid-column:3/8">[Savings] · Monthly</span></div></div>
+      <div class="row"><div class="g"><span>11/28/2026</span><span>1043</span><span>Corner Market</span><span class="n">123.40</span><span></span><span></span><span class="n">4,210.55</span></div><div class="g m"><span></span><span></span><span style="grid-column:3/8">--Split--</span></div></div>
+      <div class="row edit"><div class="g"><span class="f">11/30/2026</span><span class="f">1044</span><span class="f">Payee</span><span class="f n">Payment</span><span></span><span class="f n">Deposit</span><span class="pa" style="text-align:center;padding:1px 4px">Save</span></div><div class="g" style="margin-top:4px"><span></span><span></span><span class="f" style="grid-column:3/5">Category</span><span class="f" style="grid-column:5/8">Memo</span></div></div>
+      <div class="foot" style="border-top:none"><span class="m">Ending balance</span><b>4,210.55</b></div>
+    </div>
+  </div>
+</div>
+<p class="cap" style="margin-bottom:28px">Sidebar: accounts grouped Spending / Savings / Credit with ending balance; last reconcile date under each account (drawn once here); then Scheduled, Payees, Categories; last-backup date at the bottom (turns into a warning after 3 days). Register opens scrolled to the bottom with a blank new row. Rows are plain text; only the edited row shows fields. Built on the stock List with a hand-built two-line row (see SPEC "Mac register"). Menus live in the system menu bar.</p>
+
+<h2>2. Main window, Windows</h2>
+<div class="wf" style="margin-bottom:8px">
+  <div class="bar" style="border-bottom:none;padding-bottom:2px"><span>Ledger</span><span class="m">Dad.ldg</span><span class="sp"></span><span>&#8211;</span><span style="margin:0 10px">&#9633;</span><span>&#10005;</span></div>
+  <div class="bar" style="gap:16px;padding-top:2px"><span>File</span><span>Edit</span><span>View</span><span>Help</span></div>
+  <div style="display:flex">
+    <div class="side">
+      <div style="padding:0 6px 4px;font-size:16px;line-height:1">&#8801;</div>
+      <div class="h" style="margin-top:0">Spending</div>
+      <div class="a sel" style="box-shadow:inset 3px 0 0 var(--acc)"><span>Checking</span><span>4,210.55</span></div>
+      <div class="m" style="font-size:12px;padding:0 6px 2px">Reconciled 10/31/2026</div>
+      <div class="a"><span>Wallet</span><span>60.00</span></div>
+      <div class="h">Savings</div>
+      <div class="a"><span>Savings</span><span>12,400.00</span></div>
+      <div class="a"><span>Emergency Fund</span><span>8,000.00</span></div>
+      <div class="h">Credit</div>
+      <div class="a"><span>Visa</span><span>-842.17</span></div>
+      <div style="border-top:1px solid var(--line);margin:8px 0 4px"></div>
+      <div class="a"><span>Scheduled</span></div>
+      <div class="a"><span>Payees</span></div>
+      <div class="a"><span>Categories</span></div>
+      <div class="sp" style="min-height:10px"></div>
+      <div class="m" style="font-size:12px;padding:0 6px 4px">Backed up 11/30/2026</div>
+      <div class="a"><span>Settings</span></div>
+    </div>
+    <div style="flex:1;min-width:0">
+      <div class="bar" style="background:none"><b style="font-size:15px">Checking</b><span class="sp"></span><span class="b">Transfer Money</span><span class="pa">Reconcile</span><span class="f" style="width:150px">Search</span></div>
+      <div class="g hd"><span>Date</span><span>Chk #</span><span>Payee</span><span class="n">Payment</span><span>Clr</span><span class="n">Deposit</span><span class="n">Balance</span></div>
+      <div class="row"><div class="g"><span>11/27/2026</span><span>TXFR</span><span>Transfer to Savings</span><span class="n">500.00</span><span>c</span><span></span><span class="n">4,333.95</span></div><div class="g m"><span></span><span></span><span style="grid-column:3/8">[Savings] · Monthly</span></div></div>
+      <div class="row"><div class="g"><span>11/28/2026</span><span>1043</span><span>Corner Market</span><span class="n">123.40</span><span></span><span></span><span class="n">4,210.55</span></div><div class="g m"><span></span><span></span><span style="grid-column:3/8">--Split--</span></div></div>
+      <div class="row edit"><div class="g"><span class="f">11/30/2026</span><span class="f">1044</span><span class="f">Payee</span><span class="f n">Payment</span><span></span><span class="f n">Deposit</span><span class="pa" style="text-align:center;padding:1px 4px">Save</span></div><div class="g" style="margin-top:4px"><span></span><span></span><span class="f" style="grid-column:3/5">Category</span><span class="f" style="grid-column:5/8">Memo</span></div></div>
+      <div class="foot" style="border-top:none"><span class="m">Ending balance</span><b>4,210.55</b></div>
+    </div>
+  </div>
+</div>
+<p class="cap" style="margin-bottom:28px">Stock WinUI: title bar, MenuBar (File has Back Up Now, Restore, Export CSV; Edit has Undo; View has Text Size), NavigationView with Settings at the bottom. Register is a stock ListView with a two-line row template. Same content and order as the Mac.</p>
+
+<div class="grid">
+
+<section>
+<h2>3. Split editor</h2>
+<div class="wf">
+  <div class="bar"><b>Split: Corner Market</b><span class="sp"></span><span class="m">Total 123.40</span></div>
+  <div class="t hd" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px"><span>Category</span><span>Memo</span><span class="n">Amount</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px"><span>Food:Groceries</span><span></span><span class="n">98.40</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px"><span>[Wallet]</span><span>Cash back</span><span class="n">25.00</span></div>
+  <div class="t row edit" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px"><span class="f">Category</span><span class="f">Memo</span><span class="f n">Amount</span></div>
+  <div class="foot"><span class="m">Remaining</span><b>0.00</b><span class="sp"></span><span class="b">Cancel</span><span class="pa">Done</span></div>
+</div>
+<p class="cap">Opens when the Category field is set to split. One line per split; a line can be a transfer like [Wallet]. Done is allowed only when Remaining is 0.00.</p>
+</section>
+
+<section>
+<h2>4. Transfer Money</h2>
+<div class="wf">
+  <div class="bar"><b>Transfer Money</b></div>
+  <div class="form">
+    <span>From</span><span class="f">Checking &#9662;</span>
+    <span>To</span><span class="f">Savings &#9662;</span>
+    <span>Amount</span><span class="f">500.00</span>
+    <span>Date</span><span class="f">11/30/2026</span>
+    <span>Memo</span><span class="f"></span>
+  </div>
+  <div class="foot"><span class="b">Cancel</span><span class="pa">Transfer</span></div>
+</div>
+<p class="cap">From defaults to the account on screen. Creates the linked pair in both registers.</p>
+</section>
+
+<section>
+<h2>5. Reconcile, step 1: details</h2>
+<div class="wf">
+  <div class="bar"><b>Reconcile: Checking</b></div>
+  <div class="form">
+    <span>Ending statement date</span><span class="f">11/30/2026</span>
+    <span>Prior balance</span><span class="f">2,983.95</span>
+    <span>Ending balance</span><span class="f">4,333.95</span>
+    <span class="m" style="grid-column:1/3;margin-top:6px">Optional</span>
+    <span>Service charge</span><span style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px"><span class="f">Amount</span><span class="f">Date</span><span class="f">Category</span></span>
+    <span>Interest earned</span><span style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px"><span class="f">Amount</span><span class="f">Date</span><span class="f">Category</span></span>
+  </div>
+  <div class="foot"><span class="b">Update Balance…</span><span class="sp"></span><span class="b">Cancel</span><span class="pa">Continue</span></div>
+</div>
+<p class="cap">Prior balance is filled in from the last reconcile and can be edited. Update Balance is the quick adjustment with no ticking: it asks only for a date and the balance.</p>
+</section>
+
+<section>
+<h2>6. Reconcile, step 2: ticking</h2>
+<div class="wf">
+  <div class="bar"><b>Reconcile: Checking</b><span class="sp"></span><span class="m">Statement ending 11/30/2026</span></div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <div style="border-right:1px solid var(--line);padding:8px 12px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="m">Payments and Checks</span><span class="b">Mark All</span></div>
+      <div style="display:flex;justify-content:space-between"><span><span class="ck">&#10003;</span>11/27 TXFR Transfer to Savings</span><span>500.00</span></div>
+      <div style="display:flex;justify-content:space-between"><span><span class="ck"></span>11/28 1043 Corner Market</span><span>123.40</span></div>
+    </div>
+    <div style="padding:8px 12px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="m">Deposits</span><span class="b">Mark All</span></div>
+      <div style="display:flex;justify-content:space-between"><span><span class="ck">&#10003;</span>11/25 DEP Paycheck</span><span>1,850.00</span></div>
+    </div>
+  </div>
+  <div class="foot" style="justify-content:flex-start"><span class="m">Cleared Balance</span><span>4,333.95</span><span class="m">Statement Ending Balance</span><span>4,333.95</span><span class="m">Difference</span><b>0.00</b><span class="sp"></span><span class="b">Cancel</span><span class="b">Finish Later</span><span class="pa">Done</span></div>
+</div>
+<p class="cap">Lists every entry that is not yet reconciled. Done with a difference that is not 0.00 offers an adjustment entry. Finish Later keeps the ticks. Credit cards use the same screen.</p>
+</section>
+
+<section>
+<h2>7. Scheduled: This Month</h2>
+<div class="wf">
+  <div class="bar"><span class="seg"><span class="on">This Month</span><span>All</span></span><span class="sp"></span><span>&#9664;</span><b>November 2026</b><span>&#9654;</span></div>
+  <div class="t hd" style="grid-template-columns:76px minmax(0,1fr) 110px 80px 80px"><span>Date</span><span>Name</span><span>Account</span><span class="n">Payment</span><span class="n">Deposit</span></div>
+  <div class="t row" style="grid-template-columns:76px minmax(0,1fr) 110px 80px 80px"><span>11/1/2026</span><span>Rent</span><span>Checking</span><span class="n">1,200.00</span><span></span></div>
+  <div class="t row" style="grid-template-columns:76px minmax(0,1fr) 110px 80px 80px"><span>11/4/2026</span><span>Monthly transfers (13)</span><span>Checking</span><span class="n">650.00</span><span></span></div>
+  <div class="t row" style="grid-template-columns:76px minmax(0,1fr) 110px 80px 80px"><span>11/25/2026</span><span>Paycheck</span><span>Checking</span><span></span><span class="n">1,850.00</span></div>
+  <div class="foot"><span class="m">Payments</span><b>1,850.00</b><span class="m">Deposits</span><b>1,850.00</b></div>
+</div>
+<p class="cap">Shows what was entered automatically in that month, with totals. Replaces the register in the main area. Double-click jumps to the entry in its register.</p>
+</section>
+
+<section>
+<h2>8. Scheduled: All</h2>
+<div class="wf">
+  <div class="bar"><span class="seg"><span>This Month</span><span class="on">All</span></span><span class="sp"></span><span class="pa">New Schedule</span></div>
+  <div class="t hd" style="grid-template-columns:minmax(0,1fr) 60px 100px 80px 80px"><span>Name</span><span>Type</span><span>Frequency</span><span>Next due</span><span class="n">Amount</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 60px 100px 80px 80px"><span>Rent</span><span>Bill</span><span>Monthly</span><span>12/1/2026</span><span class="n">-1,200.00</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 60px 100px 80px 80px"><span>Monthly transfers</span><span>Group</span><span>Monthly</span><span>12/4/2026</span><span class="n">-650.00</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 60px 100px 80px 80px"><span>Paycheck</span><span>Income</span><span>Every 2 weeks</span><span>12/9/2026</span><span class="n">1,850.00</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 60px 100px 80px 80px"><span>Car insurance</span><span>Bill</span><span>Quarterly</span><span>1/15/2027</span><span class="n">-310.00</span></div>
+</div>
+<p class="cap">Every schedule with its next due date. Double-click opens the editor (9). Frequencies: Weekly, Every 2 weeks, Monthly, Quarterly, Yearly.</p>
+</section>
+
+<section>
+<h2>9. Schedule editor (Group shown)</h2>
+<div class="wf">
+  <div class="bar"><b>Edit Schedule</b></div>
+  <div class="form">
+    <span>Name</span><span class="f">Monthly transfers</span>
+    <span>Type</span><span class="seg"><span>Bill</span><span>Income</span><span class="on">Group</span></span>
+    <span>Frequency</span><span class="f">Monthly &#9662;</span>
+    <span>Next due</span><span class="f">12/4/2026</span>
+  </div>
+  <div class="t hd" style="grid-template-columns:90px minmax(0,1fr) minmax(0,1fr) 70px"><span>Account</span><span>Payee</span><span>Category</span><span class="n">Amount</span></div>
+  <div class="t row" style="grid-template-columns:90px minmax(0,1fr) minmax(0,1fr) 70px"><span>Checking</span><span>Transfer to Savings</span><span>[Savings]</span><span class="n">-500.00</span></div>
+  <div class="t row" style="grid-template-columns:90px minmax(0,1fr) minmax(0,1fr) 70px"><span>Checking</span><span>Transfer to Emergency</span><span>[Emergency Fund]</span><span class="n">-150.00</span></div>
+  <div class="t row edit" style="grid-template-columns:90px minmax(0,1fr) minmax(0,1fr) 70px"><span class="f">Account</span><span class="f">Payee</span><span class="f">Category</span><span class="f n">Amount</span></div>
+  <div class="foot"><span class="b">Delete Schedule</span><span class="sp"></span><span class="b">Cancel</span><span class="pa">Save</span></div>
+</div>
+<p class="cap">Bill and Income have exactly one line; Group has several, all entered together on the due date. Each line becomes one register entry. No Enter-early or Skip.</p>
+</section>
+
+<section>
+<h2>10. Payees</h2>
+<div class="wf">
+  <div class="bar"><span class="f" style="width:170px">Search payees</span><span class="sp"></span><span class="b">Edit</span><span class="b">Merge/Rename</span><span class="b">Delete</span></div>
+  <div class="t hd" style="grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr) 80px"><span>Name</span><span class="n">Last amount</span><span>Category</span><span>Last used</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr) 80px"><span>City Water</span><span class="n">-48.20</span><span>Utilities:Water</span><span>11/24/2026</span></div>
+  <div class="t row sel" style="grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr) 80px"><span>Corner Market</span><span class="n">-123.40</span><span class="m">--Split--</span><span>11/28/2026</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr) 80px"><span>Paycheck</span><span class="n">1,850.00</span><span>Income:Salary</span><span>11/25/2026</span></div>
+  <div class="foot" style="justify-content:flex-start"><span class="m">Delete payees not used for</span><span class="seg"><span class="on">Off</span><span>12</span><span>18</span><span>24</span></span><span class="m">months</span></div>
+</div>
+<p class="cap">The memorized list, used only for autofill. Deleting a payee here never changes existing register entries. Merge/Rename asks for the new name and renames it on every entry.</p>
+</section>
+
+<section>
+<h2>11. Categories</h2>
+<div class="wf">
+  <div class="bar"><span class="f" style="width:170px">Search categories</span><span class="seg"><span class="on">All</span><span>Income</span><span>Expense</span></span><span class="sp"></span><span class="pa">New Category</span></div>
+  <div class="t hd" style="grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr) 40px"><span>Name</span><span>Type</span><span>Description</span><span>Hide</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr) 40px"><span>Income</span><span>Income</span><span></span><span><span class="ck"></span></span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr) 40px"><span style="padding-left:16px">Salary</span><span>Income</span><span></span><span><span class="ck"></span></span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr) 40px"><span>Utilities</span><span>Expense</span><span>House bills</span><span><span class="ck"></span></span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr) 40px"><span style="padding-left:16px">Water</span><span>Expense</span><span></span><span><span class="ck"></span></span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr) 40px"><span style="padding-left:32px">Sewer</span><span>Expense</span><span></span><span><span class="ck">&#10003;</span></span></div>
+</div>
+<p class="cap">Nested up to 3 levels, shown by indent. Deleting a category that is in use asks for a replacement category first. Transfers appear in registers as [Account] and are not listed here.</p>
+</section>
+
+<section>
+<h2>12. Search across all accounts</h2>
+<div class="wf">
+  <div class="bar"><span class="f" style="width:170px;color:var(--text)">market</span><span class="seg"><span>This account</span><span class="on">All accounts</span></span><span class="sp"></span><span class="m">2 found</span></div>
+  <div class="t hd" style="grid-template-columns:76px 80px 44px minmax(0,1fr) minmax(0,1fr) 72px"><span>Date</span><span>Account</span><span>Chk #</span><span>Payee</span><span>Memo</span><span class="n">Amount</span></div>
+  <div class="t row" style="grid-template-columns:76px 80px 44px minmax(0,1fr) minmax(0,1fr) 72px"><span>11/28/2026</span><span>Checking</span><span>1043</span><span>Corner Market</span><span></span><span class="n">-123.40</span></div>
+  <div class="t row" style="grid-template-columns:76px 80px 44px minmax(0,1fr) minmax(0,1fr) 72px"><span>11/12/2026</span><span>Visa</span><span></span><span>Farmers Market</span><span>Saturday</span><span class="n">-31.75</span></div>
+</div>
+<p class="cap">Typing in the toolbar search filters the register on screen. Switching to All accounts shows this list in the main area. Matches payee, memo, amount and Chk #. Double-click jumps to the entry in its register.</p>
+</section>
+
+<section>
+<h2>13. First run</h2>
+<div class="wf">
+  <div class="body" style="text-align:center;padding:26px 12px">
+    <div style="font-size:17px;font-weight:600;margin-bottom:14px">Welcome to Ledger</div>
+    <div style="display:grid;gap:8px;max-width:260px;margin:0 auto">
+      <span class="pa">Import from Quicken</span>
+      <span class="b">Create new file</span>
+      <span class="b">Open existing file</span>
+    </div>
+  </div>
+</div>
+<p class="cap">Shown only when there is no last file to reopen. New files default to a Ledger folder in the home folder. Choosing a folder inside OneDrive, iCloud Drive or Dropbox shows a warning that syncing can damage the file.</p>
+</section>
+
+<section>
+<h2>14. Import check</h2>
+<div class="wf">
+  <div class="bar"><b>Check your balances</b><span class="sp"></span><span class="m">879 payees · 64 categories</span></div>
+  <div class="t hd" style="grid-template-columns:minmax(0,1fr) 90px 100px 60px"><span>Account</span><span class="n">Imported</span><span class="n">Quicken says</span><span></span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 90px 100px 60px"><span>Checking</span><span class="n">4,210.55</span><span class="f n" style="color:var(--text)">4,210.55</span><span>Match</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 90px 100px 60px"><span>Savings</span><span class="n">12,400.00</span><span class="f n" style="color:var(--text)">12,400.00</span><span>Match</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 90px 100px 60px"><span>Visa</span><span class="n">-842.17</span><span class="f n" style="color:var(--text)">-850.17</span><span style="color:var(--acc)">Off 8.00</span></div>
+  <div class="t row" style="grid-template-columns:minmax(0,1fr) 90px 100px 60px"><span>Wallet</span><span class="n">60.00</span><span class="f n"></span><span></span></div>
+  <div class="foot"><span class="m">2 of 4 match</span><span class="sp"></span><span class="b">Cancel</span><span class="b" style="opacity:.5">Done</span></div>
+</div>
+<p class="cap">Last step of Import from Quicken. The user types each ending balance from Quicken's Account List. Done only works when every account matches to the cent. Accounts that were not imported (asset, loan) are listed below the table.</p>
+</section>
+
+<section>
+<h2>15. Backup settings</h2>
+<div class="wf">
+  <div class="bar"><b>Backup</b><span class="sp"></span><span class="m">Last backup 11/30/2026</span></div>
+  <div class="form">
+    <span>Daily automatic backup</span><span><span class="sw"></span></span>
+    <span>Backup folder</span><span style="display:flex;gap:6px"><span class="f" style="flex:1">NAS / Ledger backups</span><span class="b">Choose…</span></span>
+    <span>Keep</span><span class="m">Last 30 backups</span>
+  </div>
+  <div class="foot" style="justify-content:flex-start"><span class="pa">Back Up Now</span><span class="b">Restore…</span></div>
+</div>
+<p class="cap">Mac: a pane in Settings. Windows: the Settings page. Restore asks for a backup file, then says the current file is copied aside first so the restore can be undone. If the folder can't be reached, the reason shows here and in the sidebar.</p>
+</section>
+
+<section>
+<h2>16. Export CSV</h2>
+<div class="wf">
+  <div class="bar"><b>Export CSV</b></div>
+  <div class="form">
+    <span>Account</span><span class="f">All accounts &#9662;</span>
+    <span>From</span><span class="f">1/1/2026</span>
+    <span>To</span><span class="f">12/31/2026</span>
+  </div>
+  <div class="foot"><span class="b">Cancel</span><span class="pa">Export…</span></div>
+</div>
+<p class="cap">File → Export → CSV. Export opens the system save dialog. One row per split line.</p>
+</section>
+
+</div>
+</main>
+</body>
+</html>

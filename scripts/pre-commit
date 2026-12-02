@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rejects real financial data: anything under private/, and *.qif/*.ldg/*.qdf outside core/tests/fixtures/.
+bad=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n' | grep -iE '(^|/)private/|\.(qif|ldg|qdf)$' | grep -vE '^core/tests/fixtures/[^/]+\.qif$' | grep -iE '(^|/)private/|\.(qif|ldg|qdf)$')
+if [ -n "$bad" ]; then
+  echo "pre-commit: refusing to commit possible financial data:" >&2
+  echo "$bad" >&2
+  exit 1
+fi

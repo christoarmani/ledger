@@ -1,0 +1,114 @@
+# Ledger — Product Spec
+
+A private Quicken replacement for Chris (macOS) and his dad (Windows, later Linux).
+Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-11-30 after a gap review.
+
+## Architecture
+
+- **One Rust core** (`core/`) holds every money rule, the file format, QIF import and backups.
+- **Three native apps** draw screens only and call the core:
+  - macOS: SwiftUI (`mac/`) — via UniFFI Swift bindings
+  - Windows: WinUI 3, C# (`windows/`) — via UniFFI C# bindings
+  - Linux: GTK4 + libadwaita, Rust (`linux/`) — calls the core directly
+- **Data file:** one SQLite file per person on their own machine (`Chris.ldg`, `Dad.ldg`). Same format on all platforms.
+  - Default location: a `Ledger` folder in the user's home folder (not Documents, which is often synced by OneDrive or iCloud). If the chosen folder is inside OneDrive, iCloud Drive or Dropbox, warn that syncing can damage the file.
+  - A file can be open only once. A second open (second window, second copy of the app) gets "This file is already open".
+  - First run shows three choices: **Import from Quicken**, **Create new file**, **Open existing file**. After that the app reopens the last file.
+- **Offline.** No bank connection, no accounts, no login. Only network use: update check on launch (GitHub Releases).
+- USD only, US date format (M/D/YYYY), no file password.
+- Money is stored as integer cents. Never floats.
+
+## Build order (milestones)
+
+1. Core + QIF import (verified against real Quicken exports — both Chris's and Dad's)
+2. Windows app (dad moves off Quicken)
+3. Mac app
+4. Linux app
+5. Later: reports (Account Balances; Year-end Itemized Categories; Itemized Payees filtered to Chk # = TXFR in checking) and a lightweight PDF-statement modal
+
+## MVP features
+
+### Conversion
+- Quicken → File → Export → QIF (all accounts, categories, memorized payees, all history) → Ledger import.
+- Reminders/scheduled items are not in QIF; re-entered by hand (~12).
+- Verification screen: each account's imported balance next to a box to type Quicken's balance; import is "done" only when all match to the cent. Shows payee and category counts too.
+- Account types Ledger doesn't support (Quicken asset and liability accounts) are not imported. A transfer to one keeps its `[Account Name]` label and points at a closed placeholder account, the same as a transfer to an account missing from the export. The import report lists them.
+- **Switching over:** the file made by the import is the real file from the first day of the side-by-side period. Dad enters everything in both apps; at the switch the balances are compared and Quicken is retired. There is no second import. If one is ever needed, schedules and settings are re-entered by hand.
+
+### Accounts
+- Types: Checking, Savings, Credit Card, Cash.
+- Left sidebar grouped Spending / Savings / Credit; drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable.
+
+### Register (two-line)
+- Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance
+- Line 2: Category (or "--Split--") · Memo
+- Clr cycles blank → c (cleared) → R (reconciled).
+- Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
+- Void keeps the entry at $0.00 marked VOID.
+- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. In date field: + / − one day, T = today.
+- Row edits save on Enter (or a Save button on the row). Everything else saves immediately. Edit → Undo reverses the last change.
+- **Reconciled entries are guarded.** Changing the amount, date or account of an R entry, or deleting or voiding it, asks first: "This entry is reconciled. Changing it will change your reconciled balance." Payee, category and memo edits don't ask.
+
+### Split editor
+- Opens when the Category field is set to split. One line per split: Category · Memo · Amount. A line can be a transfer (`[Account Name]`).
+- Shows the transaction total and a Remaining amount. Done is allowed only when Remaining is 0.00. Cancel leaves the transaction as it was.
+
+### Transfers
+- Category written as `[Account Name]`. Creates a linked entry in the other account; edits/deletes stay in sync.
+- Splits may contain transfer lines.
+- Transfer Money dialog: from, to, amount, date, memo.
+
+### Reconcile (prominent, top-level)
+1. Details: ending statement date, prior balance, ending balance; optional service charge (+date, category) and interest earned (+date, category).
+2. Two columns (Payments and Checks / Deposits) with tick boxes, Mark All, Finish Later, Cleared Balance, Statement Ending Balance, Difference.
+3. On Done with a non-zero difference, offer an adjustment entry.
+- Update Balance: quick adjustment entry, no ticking.
+- Credit cards reconcile the same way against the statement balance.
+
+### Scheduled transactions (no reminders)
+- Types: Bill, Income, Group (several lines entered together, e.g. 13 monthly transfers on the 4th).
+- Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes.
+- No Enter-early / Skip — edit or delete the created entry instead.
+- Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
+- Two tabs: **This Month** (what was entered, Payments/Deposits totals, month arrows) and **All** (every schedule, next due date).
+
+### Memorized payees
+- Every new payee memorized automatically; last amount updated on each use.
+- The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
+- Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
+- Search, Edit, Delete, Merge/Rename.
+- Auto-delete: Off (default) / 12 / 18 / 24 months unused.
+- No Renaming Rules.
+
+### Categories
+- Nested parent:child up to 3 levels. Fields: Name, Type (Income / Expense; transfers shown as `[Account]`), Description, Hide.
+- All-categories list with search and type filter. No Group or Tax Line Item.
+
+### Search
+- In-register filter, plus search across all accounts (payee, memo, amount, Chk #) with jump to transaction.
+
+### Backup
+- Back Up Now: save dialog.
+- Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Dad 2026-11-27.ldg`. If the app stays open overnight, the backup also runs when the date changes.
+- The date of the last successful backup is always visible (bottom of the sidebar). After 3 days without one it turns into a warning with the reason (e.g. "Backup folder not reachable").
+- Restore: pick a backup; current file is copied aside first so the restore can be undone.
+
+### Export
+- File → Export → CSV: all transactions, or one account, for a date range. One row per split line (date, account, Chk #, payee, category, memo, amount, Clr). Opens in Excel or Numbers. This covers tax time until reports exist, and means the data is never locked in.
+
+### Text size
+- View → Text Size: Small / Medium / Large. Applies to the register and lists. Remembered per computer.
+
+## Mac register (decided 2026-11-30)
+- Built on the stock SwiftUI List with a hand-built two-line row. Rows are plain text; only the row being edited swaps to fields.
+- Milestone 3 starts with a throwaway prototype of just the register, loaded with a made-up history the size of the real files (both go back to 2015 or earlier). It checks scrolling speed, opening at the bottom, and Tab/Enter/Esc focus behaviour.
+- If the prototype fails on speed or focus, the fallback is AppKit's table wrapped for SwiftUI. Chris is asked before switching.
+
+## Out of scope (MVP)
+Reports, PDF import, bank downloads, bill pay, investments, loans, multi-currency, reminders/Enter-early/Skip, renaming rules, category groups/tax lines, file passwords.
+
+## Repo, releases, data safety
+- One public GitHub repo (`christoarmani/ledger`), folders `core/ windows/ mac/ linux/ docs/ plans/`. Commit identity: `christoarmani <christoarmani@users.noreply.github.com>`.
+- **No real financial data in git, ever.** QIF exports, `.ldg` files and backups live in `private/` (gitignored). Tests use made-up fixtures.
+- Pushing a version tag → GitHub Actions builds installers → GitHub Release. Apps check for updates on launch: Velopack (Windows), Sparkle (Mac). Unsigned on Windows ("unknown publisher" accepted).
+- Windows development/testing on Chris's Windows PC with Claude Code installed there.
