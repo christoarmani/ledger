@@ -72,7 +72,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes.
 - No Enter-early / Skip — edit or delete the created entry instead.
 - Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
-- Two tabs: **This Month** (what was entered, Payments/Deposits totals, month arrows) and **All** (every schedule, next due date). The page opens on All. On both, double-click edits the schedule and right-click has Go to Transaction; on All that is the entry it made last (a Group lists its entries), and All also has Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Two tabs: **This Month** (what was entered, Payments/Deposits totals, month arrows) and **All** (every schedule: Status (Active or Paused), Name, Pay To/Receive From (a Group with several payees shows how many), Type, Method (Payment, Deposit, or Transaction for a Group), Frequency, Next Due and Amount). Dates are right-aligned. The page opens on All. On both, double-click edits the schedule and right-click has Go to Transaction; on All that is the entry it made last (a Group lists its entries), and All also has Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Memorized payees
 - Every new payee memorized automatically; last amount updated on each use.

@@ -8,14 +8,14 @@
         <DataTemplate x:Key="MonthTemplate" x:DataType="local:ScheduleItem">
             <Grid ColumnSpacing="8" Padding="16,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Date}" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{x:Bind Date}" TextAlignment="Right" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Name}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" Text="{x:Bind Detail}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="3" Text="{x:Bind Payment}" TextAlignment="Right" />
                 <TextBlock Grid.Column="4" Text="{x:Bind Amount}" TextAlignment="Right" />
@@ -24,17 +24,23 @@
         <DataTemplate x:Key="AllTemplate" x:DataType="local:ScheduleItem">
             <Grid ColumnSpacing="8" Padding="16,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                    <ColumnDefinition Width="5*" />
+                    <ColumnDefinition Width="6*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Detail}" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Frequency}" />
-                <TextBlock Grid.Column="3" Text="{x:Bind Date}" />
-                <TextBlock Grid.Column="4" Text="{x:Bind Amount}" TextAlignment="Right" />
+                <TextBlock Text="{x:Bind Status}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="{x:Bind Detail}" />
+                <TextBlock Grid.Column="4" Text="{x:Bind Method}" />
+                <TextBlock Grid.Column="5" Text="{x:Bind Frequency}" />
+                <TextBlock Grid.Column="6" Text="{x:Bind Date}" TextAlignment="Right" />
+                <TextBlock Grid.Column="7" Text="{x:Bind Amount}" TextAlignment="Right" />
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
@@ -61,14 +67,14 @@
             </StackPanel>
             <Grid Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Date" />
-                <TextBlock Grid.Column="1" Text="Name" />
+                <TextBlock Text="Date" TextAlignment="Right" />
+                <TextBlock Grid.Column="1" Text="Name" Margin="8,0,0,0" />
                 <TextBlock Grid.Column="2" Text="Account" />
                 <TextBlock Grid.Column="3" Text="Payment" TextAlignment="Right" />
                 <TextBlock Grid.Column="4" Text="Deposit" TextAlignment="Right" />
@@ -90,17 +96,23 @@
         <Grid x:Name="AllPage" Grid.Row="1" RowDefinitions="Auto,*">
             <Grid ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                    <ColumnDefinition Width="5*" />
+                    <ColumnDefinition Width="6*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Name" />
-                <TextBlock Grid.Column="1" Text="Type" />
-                <TextBlock Grid.Column="2" Text="Frequency" />
-                <TextBlock Grid.Column="3" Text="Next Due" />
-                <TextBlock Grid.Column="4" Text="Amount" TextAlignment="Right" />
+                <TextBlock Text="Status" />
+                <TextBlock Grid.Column="1" Text="Name" />
+                <TextBlock Grid.Column="2" Text="Pay To/Receive From" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="Type" />
+                <TextBlock Grid.Column="4" Text="Method" />
+                <TextBlock Grid.Column="5" Text="Frequency" />
+                <TextBlock Grid.Column="6" Text="Next Due" TextAlignment="Right" />
+                <TextBlock Grid.Column="7" Text="Amount" TextAlignment="Right" />
             </Grid>
             <Grid Grid.Row="1">
                 <ListView x:Name="AllList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource AllTemplate}" ItemContainerStyle="{StaticResource ListRow}"

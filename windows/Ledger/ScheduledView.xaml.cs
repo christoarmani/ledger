@@ -19,6 +19,10 @@ public sealed class ScheduleItem
     public string Name { get; init; } = "";
     /// Account on This Month, Type on All.
     public string Detail { get; init; } = "";
+    /// Status, Payee, Method and Frequency are for All only.
+    public string Status { get; init; } = "";
+    public string Payee { get; init; } = "";
+    public string Method { get; init; } = "";
     public string Frequency { get; init; } = "";
     public string Payment { get; init; } = "";
     /// Deposit on This Month, Amount on All.
@@ -74,11 +78,21 @@ public sealed partial class ScheduledView : UserControl, IFilePage
                 Name = s.Input.Name,
                 Detail = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(s.Input.Kind),
                 Frequency = ScheduleEditor.FrequencyName(s.Input.Frequency),
-                Date = s.Input.Active ? Format.Date(s.Input.NextDue) : "Paused",
+                Status = s.Input.Active ? "Active" : "Paused",
+                Payee = PayeeOf(s.Input),
+                Method = s.Input.Kind switch { "bill" => "Payment", "income" => "Deposit", _ => "Transaction" },
+                Date = Format.Date(s.Input.NextDue),
                 Amount = Format.Money(s.AmountCents),
             }).ToList();
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+    }
+
+    /// The payee, or how many when a Group has several.
+    static string PayeeOf(ScheduleInput s)
+    {
+        var payees = s.Lines.Select(l => l.Payee).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return payees.Count > 1 ? $"{payees.Count} payees" : payees.FirstOrDefault() ?? "";
     }
 
     void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
