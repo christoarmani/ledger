@@ -30,7 +30,9 @@ struct LedgerApp: App {
                     if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
                         um.undo()
                     } else {
-                        model.run { try $0.undo() }
+                        model.run { file in
+                            do { try file.undo() } catch LedgerError.NothingToUndo { NSSound.beep() }
+                        }
                     }
                 }
                 .keyboardShortcut("z")

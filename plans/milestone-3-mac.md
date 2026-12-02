@@ -21,8 +21,8 @@ Mac-specific rules for every step:
 
 ## Needs Chris's OK when reached (native option in brackets)
 - Text Size Small/Medium/Large: font sizes chosen by the app [`.controlSize` + `.font(.body/.title3)` steps].
-- Clr column click-to-cycle as a text glyph [a `Picker` menu].
-- Payee autocomplete pop-up in the edit row [`TextField` + `.searchSuggestions` style list, or `NSComboBox`].
+- ~~Clr column~~ — stock `Picker` menu in the edit row (Chris, 2026-12-01).
+- ~~Payee suggestions~~ — inline completion in a stock `TextField`: leaving Payee completes to the first memorized match and fills amount + category (Chris, 2026-12-01).
 - Reconcile tick columns: two side-by-side `Table`s with a check column [one `Table` with a section per sign].
 - Backup warning at the bottom of the sidebar [`.safeAreaInset(edge: .bottom)` with a `Label` + `StatusDot`].
 

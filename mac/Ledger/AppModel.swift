@@ -11,6 +11,8 @@ final class AppModel {
     private(set) var accounts: [Account] = []
     private(set) var balances: [Int64: Int64] = [:]
     private(set) var canUndo = false
+    /// Bumped after every change so open views reload from the core.
+    private(set) var revision = 0
 
     private static let lastFileKey = "lastFile"
     static let ldgType = UTType(filenameExtension: "ldg") ?? .data
@@ -53,7 +55,12 @@ final class AppModel {
     func run(_ change: (LedgerFile) throws -> Void) {
         guard let file else { return }
         do { try change(file) } catch { alert = Self.message(error) }
+        changed()
+    }
+
+    func changed() {
         reload()
+        revision += 1
     }
 
     func reload() {

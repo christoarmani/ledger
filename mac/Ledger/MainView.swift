@@ -41,7 +41,8 @@ struct MainView: View {
             }
         } detail: {
             if let a = model.accounts.first(where: { $0.id == selection }) {
-                Text(a.name).frame(maxWidth: .infinity, maxHeight: .infinity)
+                RegisterView(model: model, reg: RegisterState(accountId: a.id))
+                    .id(a.id)
                     .navigationTitle(a.name)
             } else {
                 ContentUnavailableView("No Account Selected", systemImage: "building.columns",
@@ -81,6 +82,9 @@ struct NewAccountSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Text("New Account").font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], 20)
             Form {
                 TextField("Name", text: $name)
                 Picker("Type", selection: $kind) {
@@ -120,5 +124,28 @@ enum Format {
     static func date(_ iso: String) -> String {
         let p = iso.split(separator: "-").compactMap { Int($0) }
         return p.count == 3 ? "\(p[1])/\(p[2])/\(p[0])" : iso
+    }
+
+    static let dateFormat: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "M/d/yyyy"; f.isLenient = false; return f
+    }()
+
+    static func today() -> String { dateFormat.string(from: Date()) }
+
+    /// "3/7/2026" → a date; "3/7" means this year.
+    static func parseDate(_ s: String) -> Date? {
+        let p = s.trimmingCharacters(in: .whitespaces).split(separator: "/").compactMap { Int($0) }
+        guard p.count == 2 || p.count == 3 else { return nil }
+        let year = p.count == 3 ? (p[2] < 100 ? 2000 + p[2] : p[2]) : Calendar.current.component(.year, from: Date())
+        var c = DateComponents(); c.year = year; c.month = p[0]; c.day = p[1]
+        guard let d = Calendar.current.date(from: c), Calendar.current.component(.day, from: d) == p[1] else { return nil }
+        return d
+    }
+
+    /// M/D/YYYY → the core's YYYY-MM-DD.
+    static func iso(_ s: String) -> String? {
+        guard let d = parseDate(s) else { return nil }
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 }

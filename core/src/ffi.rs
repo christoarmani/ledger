@@ -18,6 +18,12 @@ pub enum SpikeError {
     NotFound { id: i64 },
 }
 
+/// The core's money parser ("1,234.56", "(12.00)", "-5") for the apps' amount fields: cents, or None if not money.
+#[uniffi::export]
+pub fn parse_money(text: String) -> Option<i64> {
+    crate::Money::parse(&text).map(|m| m.0)
+}
+
 #[uniffi::export]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()

@@ -1,0 +1,119 @@
+import AppKit
+import SwiftUI
+
+// AppKit table wrapped for SwiftUI (approved by Chris 2026-12-01 after the List failed to open at the bottom).
+// Only the scrolling container is AppKit; each row is a SwiftUI view in an NSHostingView.
+
+final class RegisterNSTable: NSTableView {
+    var onReturn: (() -> Void)?
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 || event.keyCode == 76 { onReturn?() } else { super.keyDown(with: event) }
+    }
+}
+
+struct RegisterTable<Edit: View>: NSViewRepresentable {
+    let reg: RegisterState
+    let version: Int          // changes whenever rows or editing change, so SwiftUI calls updateNSView
+    let edit: () -> Edit
+    let menu: (RegisterRow) -> [(String, () -> Void)]
+    static var rowHeight: CGFloat { 40 }
+    static var editHeight: CGFloat { 64 }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let table = RegisterNSTable()
+        table.headerView = nil
+        table.usesAutomaticRowHeights = false
+        table.rowHeight = Self.rowHeight
+        table.style = .plain
+        table.intercellSpacing = .zero
+        let col = NSTableColumn(identifier: .init("row"))
+        col.resizingMask = .autoresizingMask
+        table.addTableColumn(col)
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.dataSource = context.coordinator
+        table.delegate = context.coordinator
+        table.target = context.coordinator
+        table.doubleAction = #selector(Coordinator.doubleClicked)
+        table.menu = NSMenu()
+        table.menu?.delegate = context.coordinator
+        table.onReturn = { [weak table, reg] in
+            guard let table, table.selectedRow >= 0, table.selectedRow < reg.shown.count, reg.canOpenAnother else { return }
+            reg.beginEdit(reg.shown[table.selectedRow].txn.id)
+        }
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        context.coordinator.table = table
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let c = context.coordinator
+        c.parent = self
+        guard let table = c.table, c.shownVersion != version else { return }
+        c.shownVersion = version
+        table.reloadData()
+        if let i = c.editingIndex {
+            table.scrollRowToVisible(i)
+        } else if !c.scrolledToBottom, table.numberOfRows > 0 {
+            // Open at the newest entry.
+            table.scrollRowToVisible(table.numberOfRows - 1)
+            c.scrolledToBottom = true
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+        var parent: RegisterTable
+        weak var table: RegisterNSTable?
+        var shownVersion = -1
+        var scrolledToBottom = false
+        init(_ p: RegisterTable) { parent = p }
+
+        var reg: RegisterState { parent.reg }
+        var isNew: Bool { reg.editing == RegisterState.newRow }
+        var editingIndex: Int? {
+            guard let id = reg.editing else { return nil }
+            return isNew ? reg.shown.count : reg.shown.firstIndex { $0.txn.id == id }
+        }
+
+        func numberOfRows(in tableView: NSTableView) -> Int { reg.shown.count + (isNew ? 1 : 0) }
+
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            row == editingIndex ? RegisterTable.editHeight : RegisterTable.rowHeight
+        }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            if row == editingIndex { return NSHostingView(rootView: parent.edit()) }
+            let r = reg.shown[row]
+            let id = NSUserInterfaceItemIdentifier("read")
+            let view = tableView.makeView(withIdentifier: id, owner: nil) as? NSHostingView<AnyView>
+                ?? { let v = NSHostingView(rootView: AnyView(EmptyView())); v.identifier = id; return v }()
+            view.rootView = AnyView(ReadRow(row: r, category: reg.categoryText(r.txn)).padding(.horizontal, 8))
+            return view
+        }
+
+        @objc func doubleClicked() {
+            guard let t = table, t.clickedRow >= 0, t.clickedRow < reg.shown.count, reg.canOpenAnother else { return }
+            reg.beginEdit(reg.shown[t.clickedRow].txn.id)
+        }
+
+        // Right-click menu, built for the clicked row.
+        private var actions: [() -> Void] = []
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            menu.removeAllItems()
+            actions = []
+            guard let t = table, t.clickedRow >= 0, t.clickedRow < reg.shown.count else { return }
+            for (title, action) in parent.menu(reg.shown[t.clickedRow]) {
+                let item = NSMenuItem(title: title, action: #selector(menuItem(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = actions.count
+                actions.append(action)
+                menu.addItem(item)
+            }
+        }
+        @objc func menuItem(_ item: NSMenuItem) { actions[item.tag]() }
+    }
+}

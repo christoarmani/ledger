@@ -1,0 +1,338 @@
+import SwiftUI
+
+/// One account's register: rows from the core, plus the row being edited.
+@Observable @MainActor
+final class RegisterState {
+    static let newRow: Int64 = -1
+
+    let accountId: Int64
+    private(set) var rows: [RegisterRow] = []
+    /// Category full names by id, and transfer names ("[Savings]") by account id.
+    private(set) var categoryNames: [Int64: String] = [:]
+    private(set) var transferNames: [Int64: String] = [:]
+    private(set) var categoryIds: [String: Int64] = [:]
+    private(set) var transferIds: [String: Int64] = [:]
+    var filter = ""
+    var editing: Int64?
+    var draft = Draft()
+    /// Bumped whenever the table must reload.
+    private(set) var version = 0
+    var shown: [RegisterRow] = []
+    var nextCheck: String?
+
+    init(accountId: Int64) { self.accountId = accountId }
+
+    func load(_ file: LedgerFile) throws {
+        rows = try file.register(accountId: accountId)
+        let cats = try file.categories(search: "", filter: .all)
+        categoryNames = [:]; transferNames = [:]; categoryIds = [:]; transferIds = [:]
+        for c in cats {
+            if c.kind == "transfer" { transferNames[c.id] = c.fullName; transferIds[c.fullName.lowercased()] = c.id }
+            else { categoryNames[c.id] = c.fullName; categoryIds[c.fullName.lowercased()] = c.id }
+        }
+        nextCheck = try file.nextCheckNumber(accountId: accountId)
+        applyFilter()
+    }
+
+    func applyFilter() {
+        let f = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        shown = f.isEmpty ? rows : rows.filter { r in
+            [r.txn.payee, r.txn.memo, r.txn.chkNo, categoryText(r.txn), Format.money(abs(r.txn.amountCents))]
+                .contains { $0.lowercased().contains(f) }
+        }
+        version += 1
+    }
+
+    /// Line 2's first column: the category, "[Account]" for a transfer, or "--Split--".
+    func categoryText(_ t: Txn) -> String {
+        if t.splits.count > 1 { return "--Split--" }
+        guard let s = t.splits.first else { return "" }
+        if let a = s.transferAccountId { return transferNames[a] ?? "[?]" }
+        return s.categoryId.flatMap { categoryNames[$0] } ?? ""
+    }
+
+    func beginEdit(_ id: Int64) {
+        guard let t = rows.first(where: { $0.txn.id == id })?.txn else { return }
+        draft = Draft(t, category: categoryText(t))
+        editing = id
+        version += 1
+    }
+
+    func beginNew() {
+        draft = Draft()
+        draft.date = rows.last.map { Format.date($0.txn.date) } ?? Format.today()
+        editing = Self.newRow
+        version += 1
+    }
+
+    func endEdit() { editing = nil; version += 1 }
+
+    /// True when no row is open, or only a blank new row nobody has typed in; then another row may be opened.
+    var canOpenAnother: Bool {
+        editing == nil || (editing == Self.newRow && draft.payee.isEmpty && draft.payment.isEmpty && draft.deposit.isEmpty
+                           && draft.category.isEmpty && draft.memo.isEmpty && draft.chk.isEmpty)
+    }
+
+    /// The core input for the draft, or a message saying what's wrong.
+    func input() -> Result<TxnInput, DraftError> {
+        guard let date = Format.iso(draft.date) else { return .failure("Enter the date as M/D/YYYY.") }
+        let pay = draft.payment.isEmpty ? 0 : parseMoney(text: draft.payment)
+        let dep = draft.deposit.isEmpty ? 0 : parseMoney(text: draft.deposit)
+        guard let pay, let dep else { return .failure("Enter the amount as a number, like 12.50.") }
+        let amount = dep - pay
+        var splits: [SplitInput]
+        if let kept = draft.keptSplits {
+            // A split entry's lines are changed in the split editor; here only the other fields change.
+            splits = kept
+        } else {
+            let name = draft.category.trimmingCharacters(in: .whitespaces)
+            var line = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: amount, memo: "")
+            if name.hasPrefix("[") {
+                guard let a = transferIds[name.lowercased()] else { return .failure(DraftError("There's no account named \(name).")) }
+                line.transferAccountId = a
+            } else if !name.isEmpty {
+                guard let c = categoryIds[name.lowercased()] else { return .failure(DraftError("There's no category named \(name).")) }
+                line.categoryId = c
+            }
+            splits = [line]
+        }
+        return .success(TxnInput(accountId: accountId, date: date, chkNo: draft.chk.trimmingCharacters(in: .whitespaces),
+                                 payee: draft.payee.trimmingCharacters(in: .whitespaces),
+                                 memo: draft.memo, cleared: draft.cleared, splits: splits))
+    }
+}
+
+struct DraftError: Error, ExpressibleByStringLiteral {
+    let message: String
+    init(stringLiteral value: String) { message = value }
+    init(_ m: String) { message = m }
+}
+
+struct Draft {
+    var date = ""
+    var chk = ""
+    var payee = ""
+    var payment = ""
+    var deposit = ""
+    var cleared = Cleared.none
+    var category = ""
+    var memo = ""
+    /// Set for a split entry, whose amount and lines only the split editor changes.
+    var keptSplits: [SplitInput]?
+
+    init() {}
+    init(_ t: Txn, category: String) {
+        date = Format.date(t.date)
+        chk = t.chkNo
+        payee = t.payee
+        payment = t.amountCents < 0 ? Format.money(-t.amountCents) : ""
+        deposit = t.amountCents > 0 ? Format.money(t.amountCents) : ""
+        cleared = t.cleared
+        self.category = category
+        memo = t.memo
+        if t.splits.count > 1 {
+            keptSplits = t.splits.map { SplitInput(categoryId: $0.categoryId, transferAccountId: $0.transferAccountId, amountCents: $0.amountCents, memo: $0.memo) }
+        }
+    }
+}
+
+// Fixed register columns (approved by Chris 2026-12-01: hand-built two-line row with fixed widths).
+enum Col {
+    static let date: CGFloat = 92, chk: CGFloat = 56, amount: CGFloat = 96, clr: CGFloat = 44, balance: CGFloat = 104, category: CGFloat = 220
+}
+
+extension Cleared {
+    var letter: String { switch self { case .none: ""; case .cleared: "c"; case .reconciled: "R" } }
+}
+
+struct ReadRow: View {
+    let row: RegisterRow
+    let category: String
+
+    var body: some View {
+        let t = row.txn
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(Format.date(t.date)).frame(width: Col.date, alignment: .leading)
+                Text(t.chkNo).frame(width: Col.chk, alignment: .leading)
+                Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
+                Text(t.cleared.letter).frame(width: Col.clr)
+                Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
+                Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
+                    .foregroundStyle(row.balanceCents < 0 ? .red : .primary)
+            }
+            HStack(spacing: 8) {
+                Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
+                Text(category).foregroundStyle(.secondary).lineLimit(1).frame(width: Col.category, alignment: .leading)
+                Text(t.memo).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.callout)
+        }
+        .monospacedDigit()
+        .padding(.vertical, 2)
+    }
+}
+
+enum Field: Hashable { case date, chk, payee, payment, deposit, category, memo }
+
+struct EditRow: View {
+    @Bindable var reg: RegisterState
+    @FocusState.Binding var focus: Field?
+    let onSave: () -> Void
+    let onCancel: () -> Void
+    let onPayeeDone: () -> Void
+
+    var body: some View {
+        let split = reg.draft.keptSplits != nil
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                TextField("Date", text: $reg.draft.date).frame(width: Col.date).focused($focus, equals: .date)
+                    .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in shiftDate(k.characters); return .handled }
+                TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
+                TextField("Payee", text: $reg.draft.payee).focused($focus, equals: .payee)
+                TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                    .focused($focus, equals: .payment).disabled(split)
+                Picker("Clr", selection: $reg.draft.cleared) {
+                    Text("–").tag(Cleared.none)
+                    Text("c").tag(Cleared.cleared)
+                    Text("R").tag(Cleared.reconciled)
+                }
+                .labelsHidden().frame(width: Col.clr)
+                TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                    .focused($focus, equals: .deposit).disabled(split)
+                Color.clear.frame(width: Col.balance, height: 1)
+            }
+            HStack(spacing: 8) {
+                Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
+                TextField("Category", text: $reg.draft.category).frame(width: Col.category)
+                    .focused($focus, equals: .category).disabled(split)
+                TextField("Memo", text: $reg.draft.memo).focused($focus, equals: .memo)
+                Button("Save", action: onSave).controlSize(.small)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .monospacedDigit()
+        .onSubmit(onSave)
+        .onExitCommand(perform: onCancel)
+        .onChange(of: focus) { old, _ in if old == .payee { onPayeeDone() } }
+    }
+
+    func shiftDate(_ k: String) {
+        let base = Format.parseDate(reg.draft.date) ?? Date()
+        let new: Date = switch k {
+        case "+", "=": Calendar.current.date(byAdding: .day, value: 1, to: base)!
+        case "-": Calendar.current.date(byAdding: .day, value: -1, to: base)!
+        default: Date()
+        }
+        reg.draft.date = Format.dateFormat.string(from: new)
+    }
+}
+
+struct RegisterView: View {
+    let model: AppModel
+    @State var reg: RegisterState
+    /// A change the core refused because the entry is reconciled; retried with allowReconciled on confirm.
+    @State private var guarded: ((Bool) throws -> Void)?
+
+    var body: some View {
+        RegisterTable(reg: reg, version: reg.version,
+                      edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: payeeDone) },
+                      menu: menu)
+            .searchable(text: $reg.filter, placement: .toolbar, prompt: "Filter Register")
+            .onChange(of: reg.filter) { reg.applyFilter() }
+            .task(id: model.revision) { reload() }
+            .toolbar {
+                ToolbarItem {
+                    Button("New Entry", systemImage: "square.and.pencil") { if reg.editing == nil { reg.beginNew() } }
+                        .keyboardShortcut("n")
+                        .help("New Entry")
+                }
+            }
+            .confirmationDialog("This entry is reconciled.", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
+                Button("Change It Anyway") { if let g = guarded { guarded = nil; attempt(g, allow: true) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Changing it will change your reconciled balance.")
+            }
+    }
+
+    private func reload() {
+        guard let file = model.file else { return }
+        do { try reg.load(file) } catch { model.alert = AppModel.message(error) }
+    }
+
+    /// Runs a change; a Reconciled refusal asks first, other errors show an alert.
+    private func attempt(_ change: @escaping (Bool) throws -> Void, allow: Bool = false, then: () -> Void = {}) {
+        do {
+            try change(allow)
+            model.changed()
+            then()
+        } catch LedgerError.Reconciled {
+            guarded = change
+        } catch {
+            model.alert = AppModel.message(error)
+        }
+    }
+
+    private func save() {
+        guard let file = model.file, let id = reg.editing else { return }
+        switch reg.input() {
+        case .failure(let e): model.alert = e.message
+        case .success(let input):
+            let wasNew = id == RegisterState.newRow
+            attempt({ allow in
+                if wasNew { _ = try file.addTransaction(input: input) } else { try file.editTransaction(id: id, input: input, allowReconciled: allow) }
+            }, then: {
+                reload()
+                // Enter saves the row and opens a new blank one.
+                reg.beginNew()
+            })
+        }
+    }
+
+    private func cancel() { reg.endEdit() }
+
+    /// Leaving Payee: complete to the first memorized payee that starts with what was typed, then fill its amount and category.
+    private func payeeDone() {
+        guard let file = model.file else { return }
+        let typed = reg.draft.payee.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty,
+              let match = (try? file.payees(search: typed))?.first(where: { $0.name.lowercased().hasPrefix(typed.lowercased()) })
+        else { return }
+        reg.draft.payee = match.name
+        // Fill only an entry with no amount yet, so editing an old entry never overwrites it.
+        guard reg.draft.payment.isEmpty, reg.draft.deposit.isEmpty, reg.draft.keptSplits == nil else { return }
+        if let a = match.amountCents {
+            if a < 0 { reg.draft.payment = Format.money(-a) } else { reg.draft.deposit = Format.money(a) }
+        }
+        if !match.isSplit, let c = match.categoryId {
+            reg.draft.category = reg.categoryNames[c] ?? reg.draft.category
+        }
+    }
+
+    private func menu(_ row: RegisterRow) -> [(String, () -> Void)] {
+        guard let file = model.file else { return [] }
+        let t = row.txn
+        return [
+            ("Edit", { reg.beginEdit(t.id) }),
+            (t.isVoid ? "Unvoid" : "Void", { attempt({ try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) }) }),
+            ("Delete", { attempt({ try file.deleteTransaction(id: t.id, allowReconciled: $0) }) }),
+        ]
+    }
+}
+
+/// The edit row in its own hosting view, with its own focus scope.
+struct EditHost: View {
+    let reg: RegisterState
+    let onSave: () -> Void
+    let onCancel: () -> Void
+    let onPayeeDone: () -> Void
+    @FocusState private var focus: Field?
+
+    var body: some View {
+        EditRow(reg: reg, focus: $focus, onSave: onSave, onCancel: onCancel, onPayeeDone: onPayeeDone)
+            .padding(.horizontal, 8)
+            .onAppear { DispatchQueue.main.async { focus = .date } }
+    }
+}
