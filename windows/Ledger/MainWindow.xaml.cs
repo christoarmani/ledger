@@ -67,6 +67,8 @@ public sealed partial class MainWindow : Window
             Refresh();
         };
         _dateTimer.Start();
+        // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
+        AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
         Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); };
     }
 
@@ -294,10 +296,18 @@ public sealed partial class MainWindow : Window
     bool _reselecting;
     object? _shown;
 
-    void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    async void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (!_reselecting && (args.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag);
+        if (_reselecting || (args.SelectedItem as NavigationViewItem)?.Tag is not { } tag || Equals(tag, _shown)) return;
+        if (await MayLeave()) { ShowPage(tag); return; }
+        _reselecting = true;
+        Nav.SelectedItem = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, _shown));
+        _reselecting = false;
+        (Main.Content as AccountView)?.FocusEdit();
     }
+
+    /// Asks about a half-typed entry before the register is replaced. False to stay.
+    async Task<bool> MayLeave() => Main.Content is not AccountView view || await view.MayClose();
 
     void ShowPage(object tag, bool force = false)
     {
@@ -306,7 +316,7 @@ public sealed partial class MainWindow : Window
         var file = _file;
         Main.Content = tag switch
         {
-            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs())),
+            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
             "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
             "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
             "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
@@ -363,10 +373,11 @@ public sealed partial class MainWindow : Window
         if (await Dialogs.Ask(Root, "Rename Account", name, "Rename")) Mutate(f => f.RenameAccount(a.Id, name.Text.Trim()));
     }
 
-    /// Runs one change against the file, shows a core error if it fails, then refreshes.
-    async void Mutate(Action<LedgerFile> change)
+    /// Runs one change against the file, shows a core error if it fails, then refreshes, which rebuilds the register.
+    /// Undo doesn't ask about a half-typed entry: saving it would make it the change that is undone.
+    async void Mutate(Action<LedgerFile> change, bool ask = true)
     {
-        if (_file is null) return;
+        if (_file is null || ask && !await MayLeave()) return;
         try { change(_file); }
         catch (LedgerException e) { await Dialogs.Error(Root, e); }
         Refresh();
@@ -382,10 +393,29 @@ public sealed partial class MainWindow : Window
 
     void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (_file?.CanUndo() == true) Mutate(f => f.Undo());
+        if (_file?.CanUndo() == true) Mutate(f => f.Undo(), ask: false);
     }
 
-    void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    void Exit_Click(object sender, RoutedEventArgs e)
+    {
+        if (MayCloseNow()) Close();
+    }
+
+    /// False when a half-typed entry has to be asked about first; the window then closes itself unless the answer is Cancel.
+    bool MayCloseNow()
+    {
+        var leave = MayLeave();
+        if (leave.IsCompletedSuccessfully && leave.Result) return true;
+        AskThenClose(leave);
+        return false;
+    }
+
+    async void AskThenClose(Task<bool> leave)
+    {
+        BringToFront(); // a minimized window can be closed from the taskbar
+        if (await leave) Close();
+        else if (!Dialog.IsOpen) (Main.Content as AccountView)?.FocusEdit(); // open: a second X while being asked
+    }
 
     void ShowClosed_Click(object sender, RoutedEventArgs e)
     {
@@ -421,7 +451,7 @@ public sealed partial class MainWindow : Window
         var style = Enum.Parse<DateStyle>((string)((FrameworkElement)sender).Tag);
         if (style == Prefs.DateStyle) return;
         // The rebuild would drop a half-typed entry.
-        if (Main.Content is AccountView view && !await view.MayClose()) { CheckDateFormat(); return; }
+        if (!await MayLeave()) { CheckDateFormat(); return; }
         Prefs.DateStyle = Format.DateStyle = style;
         Prefs.Save();
         if (_file is null) return;

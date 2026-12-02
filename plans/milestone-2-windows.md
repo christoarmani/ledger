@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -170,6 +170,12 @@ Matches core schema 2 (`e2f8b10`): a payee can remember an `[Account]`, and regi
 
 ### 7. Search (screen 12)
 - Toolbar Search with This account / All accounts; All shows the results list in the main area; double-click jumps.
+
+Built 2026-12-02: follows the Mac (M3.8). This Account / All Accounts shows beside the register's search box while it has
+text. All Accounts swaps the register for the results (newest first, at most 1,000); double-click or Enter opens the entry
+in its register. The two match differently, as on the Mac: This Account also looks at categories and at parts of amounts
+and check numbers; All Accounts (the core's `search`) needs the whole amount or Chk #, and also looks at split memos.
+About 50 ms on the demo file.
 
 ### 8. Backup settings (screen 15) and the backup indicator
 - Settings page: daily switch, folder picker, Back Up Now (save dialog), Restore… (explains the before-restore copy).

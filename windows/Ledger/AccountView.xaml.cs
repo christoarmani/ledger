@@ -28,11 +28,14 @@ public sealed partial class AccountView : UserControl
     ObservableCollection<object> _items = [];
     EditItem? _edit;
     string? _nextCheck;
+    /// The search text the register on screen was filtered by.
+    string _filter = "";
     /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
     /// Kept in memory only: after a restart new entries start at today.
     static string? _lastNewDate;
 
-    internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo)
+    /// `goTo` (account, entry) jumps to an entry in its register.
+    internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo, Action<long, long> goTo)
     {
         InitializeComponent();
         Rows.Setup(List);
@@ -42,11 +45,12 @@ public sealed partial class AccountView : UserControl
         AccountId = account.Id;
         NameText.Text = account.Name;
         ShowBalance(App.Current!.Prefs.ShowEndingBalance);
+        Found.GoTo = async (accountId, id) => { if (await MayClose()) goTo(accountId, id); };
         _register = (UIElement)Content;
         // Esc with the cursor outside the edit row, as after a click on another entry. In a text box Esc is that box's own.
         _register.KeyDown += (_, e) =>
         {
-            if (e.Key != VirtualKey.Escape || e.OriginalSource is TextBox || _edit is null or { IsNew: true, Row.IsBlank: true }) return;
+            if (e.Key != VirtualKey.Escape || e.OriginalSource is TextBox || Found.Visibility == Visibility.Visible || _edit is null or { IsNew: true, Row.IsBlank: true }) return;
             e.Handled = true;
             CancelEdit();
         };
@@ -88,6 +92,7 @@ public sealed partial class AccountView : UserControl
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); return; }
         Show(showId);
+        ShowFound();
         Log($"register: {_rows.Length} rows shown in {sw.ElapsedMilliseconds} ms");
     }
 
@@ -95,7 +100,7 @@ public sealed partial class AccountView : UserControl
     /// cursor unless an entry is being shown or the user is typing in the filter.
     void Show(long? showId = null, bool focusNewRow = true)
     {
-        var f = FilterBox.Text.Trim();
+        var f = _filter = FilterBox.Text.Trim();
         var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r, f));
         _items = new ObservableCollection<object>(shown.Select(Read));
         _edit = null;
@@ -128,7 +133,50 @@ public sealed partial class AccountView : UserControl
 
     static string ClrLetter(Cleared c) => c switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
 
-    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Show(focusNewRow: false);
+    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Search();
+
+    void Scope_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (IsLoaded) Search();
+    }
+
+    /// This Account filters the register; All Accounts shows the results in its place and leaves the register as it was.
+    /// Filtering closes the edit row, so it asks first if something was typed there; Cancel puts the old search text back.
+    async void Search()
+    {
+        if (ShowFound()) return;
+        if (_edit is { Row.Changed: true } open)
+        {
+            if (FilterBox.Text.Trim() == _filter) return; // nothing to filter again
+            if (!await MayClose())
+            {
+                FilterBox.Text = _filter;
+                if (_edit == open) open.Row.FocusDate();
+                return;
+            }
+            Show(focusNewRow: false);
+            // Back to typing, after what's there.
+            FilterBox.Focus(FocusState.Programmatic);
+            Typeahead.InnerBox(FilterBox)?.Select(FilterBox.Text.Length, 0);
+            return;
+        }
+        Show(focusNewRow: false);
+    }
+
+    /// Shows the results or the register, whichever the search box and the scope ask for. True for the results.
+    bool ShowFound()
+    {
+        var query = FilterBox.Text.Trim();
+        var all = query.Length > 0 && Scope.SelectedItem == AllTab;
+        Scope.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Found.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
+        RegisterPage.Visibility = all ? Visibility.Collapsed : Visibility.Visible;
+        if (!all) return false;
+        var sw = Stopwatch.StartNew();
+        Found.Search(_file, query);
+        Log($"search: {sw.ElapsedMilliseconds} ms");
+        return true;
+    }
 
     // ---- The edit row ----
 
@@ -163,6 +211,8 @@ public sealed partial class AccountView : UserControl
             _ => false,
         };
     }
+
+    internal void FocusEdit() => _edit?.Row.FocusDate();
 
     /// Opens a saved entry for editing in place. The row being edited closes first; a blank new row is dropped.
     async void BeginEdit(long id)

@@ -168,6 +168,31 @@ public class CoreTests
 
     /// Step 4: the reconcile calls the ticking page makes.
     [Fact]
+    public void SearchAllAccounts()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var chk = f.CreateAccount("Checking", AccountKind.Checking);
+            var visa = f.CreateAccount("Visa", AccountKind.Credit);
+            void Add(long account, string date, string chkNo, string payee, string memo, long cents) =>
+                f.AddTransaction(new(account, date, chkNo, payee, memo, Cleared.None, [new SplitInput(null, null, cents, "")]));
+            Add(chk, "2026-11-28", "1043", "Corner Market", "", -12340);
+            Add(visa, "2026-11-12", "", "Farmers Market", "Saturday", -3175);
+            Add(chk, "2026-11-01", "", "Gas Go", "", -2000);
+
+            string[] Found(string q) => [.. f.Search(q, null).Select(h => $"{h.AccountName}: {h.Txn.Payee}")];
+            Assert.Equal(["Checking: Corner Market", "Visa: Farmers Market"], Found("market")); // newest first
+            Assert.Equal(["Visa: Farmers Market"], Found("saturday"));
+            Assert.Equal(["Visa: Farmers Market"], Found("31.75"));
+            Assert.Equal(["Checking: Corner Market"], Found("1043"));
+            Assert.Empty(Found("nowhere"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Reconcile()
     {
         var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
