@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) built 2026-12-01, not yet committed.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) built 2026-12-02, not yet committed.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -94,6 +94,19 @@ register returns to the bottom after a save, as on the Mac), Esc cancels. Amount
 - Transfer Money dialog: From (defaults to the account on screen), To, Amount, Date, Memo → `transfer_money`.
 **Verify:** split with a transfer line creates the other side; editing the other side of a split transfer shows the
 core's `Invalid` message.
+
+**Done (2026-12-02).** Follows `mac/Ledger/SplitEditor.swift`: a Split… button on the edit row's second line opens the
+editor; lines are typed in the entry's direction, a blank line is always added at the end, Done is enabled only at
+Remaining 0.00, Cancel leaves the row unchanged. Several lines make the row `--Split--` with its amount and category
+locked; one line makes it a normal entry again. Transfer Money is the register toolbar button (enabled with two or more
+open accounts); From defaults to the account on screen, Date to today.
+- The register now loads the core's `register_lines` (flat rows, as on the Mac) and fetches the full entry only for the
+  row being edited.
+- The core lets the other side of a split transfer change its own amount, date, payee and memo (the split line follows).
+  It refuses (`Invalid`, "This is part of a split transfer…") only a change to another category or account, or a split.
+  Checked in the app and in `CoreTests.SplitsAndTransfers`.
+- Fixed in passing: positive balances were invisible (a null `Foreground`); step 2's demo account was all negative.
+- "Go to other side" (step 2's context menu) is not built; the Mac doesn't have it either.
 
 ### 4. Reconcile (screens 5, 6)
 - Details dialog → `start_reconcile`; prior balance prefilled; optional service charge / interest with date and

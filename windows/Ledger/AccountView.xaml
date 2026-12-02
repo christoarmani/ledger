@@ -47,7 +47,7 @@
         <Grid ColumnDefinitions="*,Auto" Padding="16,8" ColumnSpacing="8">
             <TextBlock x:Name="NameText" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Content="Transfer Money" IsEnabled="False" />
+                <Button x:Name="TransferButton" Content="Transfer Money…" Click="Transfer_Click" />
                 <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" />
                 <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Search" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged" />
             </StackPanel>

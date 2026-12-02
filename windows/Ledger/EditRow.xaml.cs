@@ -14,7 +14,25 @@ public sealed partial class EditRow : UserControl
     internal Action? Cancel;
     /// Edit → Undo for the file, used by Ctrl+Z while nothing has been typed in the row.
     internal Action? Undo;
+    /// Split… opens the split editor.
+    internal Action? Split;
     Cleared _cleared = Cleared.None;
+    SplitInput[]? _kept;
+
+    /// Set for a split entry, whose amount and lines only the split editor changes; the row then shows
+    /// "--Split--" and its amount and category fields are locked.
+    internal SplitInput[]? KeptSplits
+    {
+        get => _kept;
+        set
+        {
+            _kept = value;
+            PaymentBox.IsEnabled = DepositBox.IsEnabled = CategoryBox.IsEnabled = value is null;
+            if (value is not null) CategoryBox.Text = "--Split--";
+        }
+    }
+
+    void SplitButton_Click(object sender, RoutedEventArgs e) => Split?.Invoke();
 
     public EditRow()
     {

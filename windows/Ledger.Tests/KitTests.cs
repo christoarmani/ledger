@@ -103,4 +103,41 @@ public class CoreTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    /// Step 3: a split with a transfer line, its other side, and Transfer Money.
+    [Fact]
+    public void SplitsAndTransfers()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var chk = f.CreateAccount("Checking", AccountKind.Checking);
+            var sav = f.CreateAccount("Savings", AccountKind.Savings);
+            var food = f.CreateCategory(null, "Food", false, "");
+
+            // 100.00 out of Checking: 60.00 to a category, 40.00 to Savings.
+            var id = f.AddTransaction(new TxnInput(chk, "2026-12-01", "", "Paycheck split", "", Cleared.None,
+                [new SplitInput(food, null, -6000, ""), new SplitInput(null, sav, -4000, "to savings")]));
+            var lines = f.RegisterLines(chk);
+            Assert.Equal(("--Split--", -10000L), (lines.Single().Category, lines.Single().AmountCents));
+            var other = f.RegisterLines(sav).Single();
+            Assert.Equal(("[Checking]", 4000L), (other.Category, other.AmountCents));
+
+            // The other side may change its own amount; the split line follows.
+            var input = new TxnInput(sav, "2026-12-01", "", "Paycheck split", "", Cleared.None, [new SplitInput(null, chk, 5000, "")]);
+            f.EditTransaction(other.Id, input, false);
+            Assert.Equal(-11000L, f.RegisterLines(chk).Single().AmountCents);
+            // It can't stop being a transfer to Checking: that's changed from the split.
+            var away = input with { Splits = [new SplitInput(food, null, 5000, "")] };
+            var e = Assert.Throws<LedgerException.Invalid>(() => f.EditTransaction(other.Id, away, false));
+            Assert.Contains("split transfer", e.Message);
+            Assert.Equal(2, f.Transaction(id).Splits.Length);
+
+            f.TransferMoney(chk, sav, 2500, "2026-12-02", "");
+            Assert.Equal(-13500L, f.EndingBalance(chk));
+            Assert.Equal(7500L, f.EndingBalance(sav));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

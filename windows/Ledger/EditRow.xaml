@@ -37,11 +37,14 @@
         <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="{x:Bind local:Cols.Category}" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="CategoryBox" x:FieldModifier="internal" PlaceholderText="Category" TabIndex="6"
                             UpdateTextOnSelect="True" />
-            <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Memo" TabIndex="7" />
+            <Button x:Name="SplitButton" Grid.Column="1" Content="Split…" IsTabStop="False" Click="SplitButton_Click"
+                    ToolTipService.ToolTip="Split this entry across categories or accounts" />
+            <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Memo" TabIndex="7" />
         </Grid>
     </Grid>
 </UserControl>

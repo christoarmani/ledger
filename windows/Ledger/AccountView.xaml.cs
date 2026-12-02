@@ -20,13 +20,14 @@ public sealed partial class AccountView : UserControl
     readonly Action _undo;
     public long AccountId { get; }
 
-    RegisterRow[] _rows = [];
-    readonly Dictionary<long, string> _categoryNames = [], _transferNames = [];
-    readonly Dictionary<string, long> _categoryIds = [], _transferIds = [];
+    RegisterLine[] _rows = [];
+    Names? _names;
     ObservableCollection<object> _items = [];
     EditItem? _edit;
     string? _nextCheck;
     static readonly Brush Negative = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+    // A null Foreground blanks the text, so positive balances get the normal text brush.
+    static readonly Brush Positive = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
 
     internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo)
     {
@@ -48,13 +49,9 @@ public sealed partial class AccountView : UserControl
         var sw = Stopwatch.StartNew();
         try
         {
-            _rows = _file.Register(AccountId);
-            _categoryNames.Clear(); _transferNames.Clear(); _categoryIds.Clear(); _transferIds.Clear();
-            foreach (var c in _file.Categories("", CategoryFilter.All))
-            {
-                if (c.Kind == "transfer") { _transferNames[c.Id] = c.FullName; _transferIds[c.FullName.ToLowerInvariant()] = c.Id; }
-                else { _categoryNames[c.Id] = c.FullName; _categoryIds[c.FullName.ToLowerInvariant()] = c.Id; }
-            }
+            _rows = _file.RegisterLines(AccountId);
+            _names = new Names(_file);
+            TransferButton.IsEnabled = _file.Accounts().Count(a => !a.Closed) >= 2;
             _nextCheck = _file.NextCheckNumber(AccountId);
             BalanceText.Text = Format.Money(_file.EndingBalance(AccountId));
         }
@@ -68,7 +65,7 @@ public sealed partial class AccountView : UserControl
     void Show(long? showId = null, bool focusNewRow = true)
     {
         var f = FilterBox.Text.Trim();
-        var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r.Txn, f));
+        var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r, f));
         _items = new ObservableCollection<object>(shown.Select(Read));
         _edit = null;
         List.ItemsSource = _items;
@@ -77,14 +74,12 @@ public sealed partial class AccountView : UserControl
         List.ScrollIntoView(target, showId is null ? ScrollIntoViewAlignment.Default : ScrollIntoViewAlignment.Leading);
     }
 
-    bool Matches(Txn t, string f) =>
-        new[] { t.Payee, t.Memo, t.ChkNo, CategoryText(t), Format.Money(Math.Abs(t.AmountCents)) }
+    static bool Matches(RegisterLine t, string f) =>
+        new[] { t.Payee, t.Memo, t.ChkNo, t.Category, Format.Money(Math.Abs(t.AmountCents)) }
             .Any(s => s.Contains(f, StringComparison.OrdinalIgnoreCase));
 
-    ReadItem Read(RegisterRow r)
-    {
-        var t = r.Txn;
-        return new ReadItem
+    static ReadItem Read(RegisterLine t) =>
+        new()
         {
             Id = t.Id,
             Date = Format.Date(t.Date),
@@ -93,23 +88,13 @@ public sealed partial class AccountView : UserControl
             Payment = t.AmountCents < 0 ? Format.Money(-t.AmountCents) : "",
             Clr = ClrLetter(t.Cleared),
             Deposit = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "",
-            Balance = Format.Money(r.BalanceCents),
-            BalanceBrush = r.BalanceCents < 0 ? Negative : null,
-            Category = CategoryText(t),
+            Balance = Format.Money(t.BalanceCents),
+            BalanceBrush = t.BalanceCents < 0 ? Negative : Positive,
+            Category = t.Category, // the category, "[Account]" for a transfer, or "--Split--"
             Memo = t.Memo,
         };
-    }
 
     static string ClrLetter(Cleared c) => c switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
-
-    /// Line 2's first column: the category, "[Account]" for a transfer, or "--Split--".
-    string CategoryText(Txn t)
-    {
-        if (t.Splits.Length > 1) return "--Split--";
-        if (t.Splits.FirstOrDefault() is not { } s) return "";
-        if (s.TransferAccountId is { } a) return _transferNames.GetValueOrDefault(a, "[?]");
-        return s.CategoryId is { } c ? _categoryNames.GetValueOrDefault(c, "") : "";
-    }
 
     void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Show(focusNewRow: false);
 
@@ -118,7 +103,7 @@ public sealed partial class AccountView : UserControl
     void AddNewRow(bool focus)
     {
         var row = MakeEditRow();
-        row.DateBox.Text = _rows.Length > 0 ? Format.Date(_rows[^1].Txn.Date) : Format.Date(DateOnly.FromDateTime(DateTime.Today));
+        row.DateBox.Text = _rows.Length > 0 ? Format.Date(_rows[^1].Date) : Format.Date(DateOnly.FromDateTime(DateTime.Today));
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -130,9 +115,12 @@ public sealed partial class AccountView : UserControl
     {
         if (_edit is { IsNew: false } || _edit is { IsNew: true, Row.IsBlank: false }) return;
         var index = _items.IndexOf(_items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id)!);
-        if (index < 0 || _rows.FirstOrDefault(r => r.Txn.Id == id) is not { } r) return;
-        if (_edit is not null) _items.Remove(_edit);
-        var t = r.Txn;
+        if (index < 0 || _rows.FirstOrDefault(r => r.Id == id) is not { } line) return;
+        // Rows carry no split lines; the full entry is fetched for the one row being edited.
+        Txn t;
+        try { t = _file.Transaction(id); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); return; }
+        if (_edit is not null) { _items.Remove(_edit); index = _items.IndexOf(_items.OfType<ReadItem>().First(i => i.Id == id)); }
         var row = MakeEditRow();
         row.DateBox.Text = Format.Date(t.Date);
         row.ChkBox.Text = t.ChkNo;
@@ -140,10 +128,9 @@ public sealed partial class AccountView : UserControl
         row.PaymentBox.Text = t.AmountCents < 0 ? Format.Money(-t.AmountCents) : "";
         row.DepositBox.Text = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "";
         row.Cleared = t.Cleared;
-        row.CategoryBox.Text = CategoryText(t);
+        row.CategoryBox.Text = line.Category;
         row.MemoBox.Text = t.Memo;
-        // A split entry's amount and lines change in the split editor (step 3), not here.
-        row.PaymentBox.IsEnabled = row.DepositBox.IsEnabled = row.CategoryBox.IsEnabled = t.Splits.Length <= 1;
+        if (t.Splits.Length > 1) row.KeptSplits = t.Splits.Select(s => new SplitInput(s.CategoryId, s.TransferAccountId, s.AmountCents, s.Memo)).ToArray();
         _edit = new EditItem(row, id);
         _items[index] = _edit;
         FocusWhenLoaded(row);
@@ -155,7 +142,7 @@ public sealed partial class AccountView : UserControl
         if (_edit is null) return;
         if (_edit.IsNew) { Show(); return; }
         var index = _items.IndexOf(_edit);
-        _items[index] = Read(_rows.First(r => r.Txn.Id == _edit.Id));
+        _items[index] = Read(_rows.First(r => r.Id == _edit.Id));
         _edit = null;
         AddNewRow(focus: false);
         List.SelectedIndex = index;
@@ -164,6 +151,7 @@ public sealed partial class AccountView : UserControl
     EditRow MakeEditRow()
     {
         var row = new EditRow { Save = Save, Cancel = CancelEdit, Undo = _undo };
+        row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (box, e) =>
         {
             if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
@@ -174,9 +162,7 @@ public sealed partial class AccountView : UserControl
         row.CategoryBox.TextChanged += (box, e) =>
         {
             if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-            var q = box.Text.Trim();
-            box.ItemsSource = q.Length == 0 ? null : _categoryNames.Values.Concat(_transferNames.Where(t => t.Key != AccountId).Select(t => t.Value))
-                .Where(n => n.Contains(q, StringComparison.OrdinalIgnoreCase)).Order().Take(12).ToList();
+            box.ItemsSource = _names?.Suggest(box.Text, AccountId);
         };
         return row;
     }
@@ -205,7 +191,7 @@ public sealed partial class AccountView : UserControl
             else row.DepositBox.Text = Format.Money(a);
         }
         if (!match.IsSplit && match.CategoryId is { } c && row.CategoryBox.Text.Length == 0)
-            row.CategoryBox.Text = _categoryNames.GetValueOrDefault(c, "");
+            row.CategoryBox.Text = _names?.Category(c) ?? "";
     }
 
     // ---- Saving ----
@@ -239,24 +225,10 @@ public sealed partial class AccountView : UserControl
             return null;
         }
         SplitInput[] splits;
-        if (id != EditItem.NewRow && _rows.First(r => r.Txn.Id == id).Txn is { Splits.Length: > 1 } split)
-            splits = split.Splits.Select(s => new SplitInput(s.CategoryId, s.TransferAccountId, s.AmountCents, s.Memo)).ToArray();
-        else
-        {
-            var name = row.CategoryBox.Text.Trim();
-            long? cat = null, transfer = null;
-            if (name.StartsWith('['))
-            {
-                if (!_transferIds.TryGetValue(name.ToLowerInvariant(), out var a)) { problem = $"There's no account named {name}."; return null; }
-                transfer = a;
-            }
-            else if (name.Length > 0)
-            {
-                if (!_categoryIds.TryGetValue(name.ToLowerInvariant(), out var c)) { problem = $"There's no category named {name}."; return null; }
-                cat = c;
-            }
-            splits = [new SplitInput(cat, transfer, dep - pay, "")];
-        }
+        // A split entry's lines are changed in the split editor; here only the other fields change.
+        if (row.KeptSplits is { } kept) splits = kept;
+        else if (_names!.Parse(row.CategoryBox.Text, out problem) is { } ids) splits = [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")];
+        else return null;
         return new TxnInput(AccountId, Format.Iso(date), row.ChkBox.Text.Trim(), row.PayeeBox.Text.Trim(), row.MemoBox.Text, row.Cleared, splits);
     }
 
@@ -271,6 +243,39 @@ public sealed partial class AccountView : UserControl
             catch (LedgerException e) { await Dialogs.Error(XamlRoot, e); return false; }
         }
         catch (LedgerException e) { await Dialogs.Error(XamlRoot, e); return false; }
+    }
+
+    // ---- Split… and Transfer Money ----
+
+    /// One line back from the split editor makes a normal entry again; several make a split entry.
+    async void OpenSplit(EditRow row)
+    {
+        if (_names is null) return;
+        var editor = new SplitEditor(XamlRoot, _names, AccountId, row);
+        if (await editor.ShowAsync() != ContentDialogResult.Primary || editor.Lines is not { } lines) return;
+        var total = lines.Sum(l => l.AmountCents);
+        row.PaymentBox.Text = total < 0 ? Format.Money(-total) : "";
+        row.DepositBox.Text = total > 0 ? Format.Money(total) : "";
+        if (lines.Length == 1)
+        {
+            row.KeptSplits = null;
+            row.CategoryBox.Text = _names.Of(lines[0].CategoryId, lines[0].TransferAccountId);
+        }
+        else row.KeptSplits = lines;
+        row.MemoBox.Focus(FocusState.Keyboard);
+    }
+
+    async void Transfer_Click(object sender, RoutedEventArgs e)
+    {
+        TransferMoneyDialog dialog;
+        try
+        {
+            dialog = new TransferMoneyDialog(XamlRoot, _file, AccountId);
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.Made is null) return;
+        }
+        catch (Exception ex) { Log($"transfer: {ex}"); await Dialogs.Error(XamlRoot, ex); return; }
+        _sidebarChanged();
+        Reload();
     }
 
     // ListViewItem sets its own font size, so View → Text Size is applied to each row container.
@@ -293,8 +298,7 @@ public sealed partial class AccountView : UserControl
 
     void List_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        if (e.OriginalSource is not FrameworkElement { DataContext: ReadItem r } el || _rows.FirstOrDefault(x => x.Txn.Id == r.Id) is not { } row) return;
-        var t = row.Txn;
+        if (e.OriginalSource is not FrameworkElement { DataContext: ReadItem r } el || _rows.FirstOrDefault(x => x.Id == r.Id) is not { } t) return;
         var menu = new MenuFlyout();
         void Add(string text, Action click) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => click(); menu.Items.Add(i); }
         Add("Edit", () => BeginEdit(t.Id));
@@ -323,15 +327,15 @@ public sealed partial class AccountView : UserControl
     async void Clr_Tapped(object sender, TappedRoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not ReadItem item) return;
-        var i = Array.FindIndex(_rows, r => r.Txn.Id == item.Id);
+        var i = Array.FindIndex(_rows, r => r.Id == item.Id);
         if (i < 0) return;
-        var t = _rows[i].Txn;
+        var t = _rows[i];
         var next = t.Cleared switch { Cleared.None => Cleared.Cleared, Cleared.Cleared => Cleared.Reconciled, _ => Cleared.None };
         if (t.Cleared == Cleared.Reconciled &&
             !await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return;
         try { _file.SetCleared(t.Id, next); }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
-        _rows[i] = _rows[i] with { Txn = t with { Cleared = next } };
+        _rows[i] = t with { Cleared = next };
         var at = _items.IndexOf(item);
         if (at >= 0) _items[at] = Read(_rows[i]);
         _sidebarChanged(); // Undo becomes available
