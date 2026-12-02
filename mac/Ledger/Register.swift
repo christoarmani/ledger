@@ -62,9 +62,13 @@ final class RegisterState {
         version += 1
     }
 
+    /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
+    /// Kept in memory only: after a restart new entries start at today.
+    static var lastNewDate: String?
+
     func beginNew() {
         draft = Draft()
-        draft.date = rows.last.map { Format.date($0.date) } ?? Format.today()
+        draft.date = Self.lastNewDate ?? Format.today()
         editing = Self.newRow
         version += 1
     }
@@ -358,6 +362,7 @@ struct RegisterView: View {
             attempt({ allow in
                 if wasNew { _ = try file.addTransaction(input: input) } else { try file.editTransaction(id: id, input: input, allowReconciled: allow) }
             }, then: {
+                if wasNew { RegisterState.lastNewDate = Format.date(input.date) }
                 reload()
                 // Enter saves the row and opens a new blank one.
                 reg.beginNew()

@@ -45,7 +45,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Clr cycles blank → c (cleared) → R (reconciled).
 - Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
 - Void keeps the entry at $0.00 marked VOID.
-- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. In date field: + / − one day, T = today.
+- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
 - Row edits save on Enter (or a Save button on the row). Everything else saves immediately. Edit → Undo reverses the last change.
 - **Reconciled entries are guarded.** Changing the amount, date or account of an R entry, or deleting or voiding it, asks first: "This entry is reconciled. Changing it will change your reconciled balance." Payee, category and memo edits don't ask.
 
