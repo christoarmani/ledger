@@ -15,14 +15,15 @@ sealed partial class ScheduleEditor : Dialog
     static readonly Frequency[] Frequencies = [Frequency.Weekly, Frequency.Biweekly, Frequency.Monthly, Frequency.Quarterly, Frequency.Yearly];
 
     /// The column headings, and each field's name for a screen reader.
-    static readonly string[] LineFields = ["Account", "Payee", "Category", "Amount"];
+    static readonly string[] LineFields = ["Account", "Pay To/Receive From", "Category", "Payment", "Deposit"];
 
     /// `Was` is the saved line, whose check number and memos (not shown here) are kept.
-    sealed record Line(Grid Row, ComboBox Account, TextBox Payee, AutoSuggestBox Category, TextBox Amount, ScheduleLine? Was)
+    sealed record Line(Grid Row, ComboBox Account, TextBox Payee, AutoSuggestBox Category, TextBox Payment, TextBox Deposit, ScheduleLine? Was)
     {
         /// A saved line with more than one split; its splits stay as they are and the editor shows the total.
         internal SplitInput[]? KeptSplits => Was is { Splits.Length: not 1 } ? Was.Splits : null;
-        internal bool IsBlank => Payee.Text.Trim().Length == 0 && Category.Text.Trim().Length == 0 && Amount.Text.Trim().Length == 0;
+        internal bool HasAmount => Payment.Text.Trim().Length > 0 || Deposit.Text.Trim().Length > 0;
+        internal bool IsBlank => Payee.Text.Trim().Length == 0 && Category.Text.Trim().Length == 0 && !HasAmount;
     }
 
     readonly LedgerFile _file;
@@ -34,6 +35,8 @@ sealed partial class ScheduleEditor : Dialog
     readonly List<Line> _lines = [];
     readonly TextBox _name = new() { Header = "Name" };
     readonly RadioButtons _type = new() { Header = "Type", MaxColumns = 3, ItemsSource = new[] { "Bill", "Income", "Group" } };
+    /// Follows Type, as in the list.
+    readonly TextBlock _method = new();
     readonly ComboBox _frequency = new() { Header = "Frequency", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = Frequencies.Select(FrequencyName).ToList() };
     readonly TextBox _due = new() { Header = "Next due" };
     readonly CheckBox _active = new() { Content = "Active", IsChecked = true };
@@ -58,7 +61,7 @@ sealed partial class ScheduleEditor : Dialog
         PrimaryButtonText = "Save";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
-        Resources["ContentDialogMaxWidth"] = 820d;
+        Resources["ContentDialogMaxWidth"] = 860d;
         PrimaryButtonClick += Save;
 
         _name.Text = schedule?.Input.Name ?? "";
@@ -70,17 +73,19 @@ sealed partial class ScheduleEditor : Dialog
         if (_lines.Count == 0) AddLine(null, null);
         FitLines();
         _type.SelectionChanged += (_, _) => KindChanged();
+        _method.Text = ScheduledView.MethodOf(_kind);
 
-        var when = new Grid { ColumnSpacing = 8 };
-        for (var i = 0; i < 2; i++) when.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(_due, 1);
-        foreach (var e in new UIElement[] { _frequency, _due }) when.Children.Add(e);
+        var method = new StackPanel { Spacing = 16 };
+        method.Children.Add(new TextBlock { Text = "Method" });
+        method.Children.Add(_method);
+        var what = Halves(_type, method);
+        var when = Halves(_frequency, _due);
 
         var header = Columns();
         foreach (var (text, i) in LineFields.Select((t, i) => (t, i)))
         {
             var t = new TextBlock { Text = text };
-            if (i == 3) t.TextAlignment = TextAlignment.Right;
+            if (i >= 3) t.TextAlignment = TextAlignment.Right;
             Grid.SetColumn(t, i);
             header.Children.Add(t);
         }
@@ -93,10 +98,20 @@ sealed partial class ScheduleEditor : Dialog
         foot.Children.Add(_active);
         if (schedule is not null) foot.Children.Add(DeleteButton(schedule));
 
-        var panel = new StackPanel { Spacing = 16, Width = 700 };
-        foreach (var e in new UIElement[] { _name, _type, when, lines, foot, _error }) panel.Children.Add(e);
+        var panel = new StackPanel { Spacing = 16, Width = 800 };
+        foreach (var e in new UIElement[] { _name, what, when, lines, foot, _error }) panel.Children.Add(e);
         Content = panel;
         Opened += (_, _) => _name.Focus(FocusState.Keyboard);
+    }
+
+    static Grid Halves(FrameworkElement left, FrameworkElement right)
+    {
+        var g = new Grid { ColumnSpacing = 8 };
+        for (var i = 0; i < 2; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(right, 1);
+        g.Children.Add(left);
+        g.Children.Add(right);
+        return g;
     }
 
     void ShowProblem(string text)
@@ -125,11 +140,11 @@ sealed partial class ScheduleEditor : Dialog
         return new Button { Content = "Delete Schedule…", Flyout = flyout, HorizontalAlignment = HorizontalAlignment.Right };
     }
 
-    /// Account and Payee fill the left half of the 700 panel (150 + 8 + 188 = 346), so Category starts level with Next due.
+    /// Account and Pay To/Receive From fill the left half of the 800 panel (150 + 8 + 238 = 396), so Category starts level with Next due.
     static Grid Columns()
     {
         var g = new Grid { ColumnSpacing = 8 };
-        foreach (var w in new[] { new GridLength(150), new GridLength(188), new GridLength(1, GridUnitType.Star), new GridLength(110) })
+        foreach (var w in new[] { new GridLength(150), new GridLength(238), new GridLength(1, GridUnitType.Star), new GridLength(96), new GridLength(96) })
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         return g;
     }
@@ -140,28 +155,32 @@ sealed partial class ScheduleEditor : Dialog
         account.SelectedIndex = _accounts.Length == 0 ? -1 : Math.Max(0, Array.FindIndex(_accounts, a => a.Id == accountId));
         var payee = new TextBox { Text = was?.Payee ?? "" };
         var category = new AutoSuggestBox { UpdateTextOnSelect = true };
-        var amount = new TextBox { PlaceholderText = "0.00", TextAlignment = TextAlignment.Right };
+        CategoryArrow.Add(category, () => _names.All(account.SelectedIndex < 0 ? null : _accounts[account.SelectedIndex].Id));
+        var payment = new TextBox { TextAlignment = TextAlignment.Right };
+        var deposit = new TextBox { TextAlignment = TextAlignment.Right };
         var row = Columns();
-        var line = new Line(row, account, payee, category, amount, was);
+        var line = new Line(row, account, payee, category, payment, deposit, was);
         if (was is not null)
         {
             var total = was.Splits.Sum(s => s.AmountCents);
-            amount.Text = Format.Money(_kind == "group" ? total : Math.Abs(total));
+            (total > 0 ? deposit : payment).Text = Format.Money(Math.Abs(total));
             if (line.KeptSplits is not null)
             {
                 category.PlaceholderText = "--Split--";
-                category.IsEnabled = amount.IsEnabled = false;
+                category.IsEnabled = false;
             }
             else category.Text = _names.Of(was.Splits[0].CategoryId, was.Splits[0].TransferAccountId);
         }
+        FitAmounts(line);
         category.TextChanged += (box, e) =>
         {
             if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
                 box.ItemsSource = _names.Suggest(box.Text, account.SelectedIndex < 0 ? 0 : _accounts[account.SelectedIndex].Id);
         };
         payee.TextChanged += (_, _) => FitLines();
-        amount.TextChanged += (_, _) => FitLines();
-        FrameworkElement[] cells = [account, payee, category, amount];
+        payment.TextChanged += (_, _) => FitLines();
+        deposit.TextChanged += (_, _) => FitLines();
+        FrameworkElement[] cells = [account, payee, category, payment, deposit];
         for (var i = 0; i < cells.Length; i++)
         {
             AutomationProperties.SetName(cells[i], LineFields[i]);
@@ -184,25 +203,37 @@ sealed partial class ScheduleEditor : Dialog
                 _lines.RemoveAt(_lines.Count - 1);
             }
         }
-        else if (_lines[^1].Payee.Text.Length > 0 || _lines[^1].Amount.Text.Length > 0)
+        else if (_lines[^1].Payee.Text.Length > 0 || _lines[^1].HasAmount)
         {
             var i = _lines[^1].Account.SelectedIndex;
             AddLine(i < 0 ? null : _accounts[i].Id, null);
         }
     }
 
-    /// Group amounts carry their sign; Bill and Income amounts are typed without one.
+    /// A Bill has a payment, Income a deposit, and a Group line either. An amount in the box that doesn't apply moves to the other.
+    void FitAmounts(Line l)
+    {
+        var split = l.KeptSplits is not null;
+        l.Payment.IsEnabled = !split && _kind != "income";
+        l.Deposit.IsEnabled = !split && _kind != "bill";
+        foreach (var b in new[] { l.Payment, l.Deposit }) b.PlaceholderText = b.IsEnabled ? "0.00" : "";
+        if (split || _kind == "group") return;
+        var (use, other) = _kind == "bill" ? (l.Payment, l.Deposit) : (l.Deposit, l.Payment);
+        if (use.Text.Trim().Length == 0) use.Text = other.Text;
+        other.Text = "";
+    }
+
     void KindChanged()
     {
         if (_type.SelectedIndex < 0 || Kinds[_type.SelectedIndex] is var kind && kind == _kind) return;
-        var old = _kind;
         _kind = Kinds[_type.SelectedIndex];
-        if (old == "group" || _kind == "group")
-            foreach (var l in _lines.ToList())
-                if (l.KeptSplits is null && LedgerCoreMethods.ParseMoney(l.Amount.Text) is { } c)
-                    l.Amount.Text = Format.Money(old == "bill" ? -Math.Abs(c) : Math.Abs(c));
+        _method.Text = ScheduledView.MethodOf(_kind);
+        foreach (var l in _lines.ToList()) FitAmounts(l);
         FitLines();
     }
+
+    /// An empty box is 0; null is something that isn't an amount.
+    static long? Amount(TextBox box) => box.Text.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(box.Text);
 
     void Save(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
@@ -233,12 +264,12 @@ sealed partial class ScheduleEditor : Dialog
             if (l.KeptSplits is { } kept) splits = kept;
             else
             {
-                if (LedgerCoreMethods.ParseMoney(l.Amount.Text) is not { } cents || cents == 0)
+                if (Amount(l.Deposit) - Amount(l.Payment) is not { } cents || cents == 0)
                 {
-                    problem = $"Enter an amount for {(payee.Length == 0 ? "each line" : payee)}.";
+                    problem = $"Enter a payment or deposit for {(payee.Length == 0 ? "each line" : payee)}.";
                     return null;
                 }
-                // Bill amounts are payments and Income amounts deposits, whatever sign was typed; Group lines keep their sign.
+                // Bill amounts are payments and Income amounts deposits, whatever sign was typed.
                 cents = _kind switch { "bill" => -Math.Abs(cents), "income" => Math.Abs(cents), _ => cents };
                 if (_names.Parse(l.Category.Text, out problem) is not { } ids) return null;
                 splits = [new SplitInput(ids.Category, ids.Transfer, cents, l.Was?.Splits[0].Memo ?? "")];
