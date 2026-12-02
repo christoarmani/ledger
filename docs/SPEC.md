@@ -72,7 +72,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes.
 - No Enter-early / Skip — edit or delete the created entry instead.
 - Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
-- The schedule dialog has the same fields as the list: Name, Type, Method (follows Type), Frequency, Next due, Active, and for each line Account, Pay To/Receive From, Category (with the drop-down arrow), Payment and Deposit. A Bill takes only a payment and Income only a deposit; a Group line takes either. (Windows, the Mac is still to do.)
+- The schedule dialog: Name, Type, Frequency, Next due, Active, and for each line Account, Pay To/Receive From, Category (with the drop-down arrow) and Amount. Type says whether the amount is a payment or a deposit, so it is typed without a sign; a Group line uses a minus for a payment. (Windows, the Mac is still to do.)
 - Two tabs: **This Month** (what was entered: Status (Paid or Received), Pay To/Receive From, Account, Type, Method, Date, Payment and Deposit; Payments/Deposits totals, month arrows; the month between them opens a picker with a year's twelve months) and **All** (every schedule: Status (Active or Paused), Name, Pay To/Receive From (a Group with several payees shows how many), Type, Method (Payment, Deposit, or Transaction for a Group), Frequency, Next Due, Payment and Deposit; a Group's total goes in one of the two). Dates are right-aligned. The page opens on All. On both, double-click edits the schedule and right-click has Go to Transaction; on All that is the entry it made last (a Group lists its entries), and All also has Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Memorized payees
@@ -85,7 +85,8 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Categories
 - Nested parent:child up to 3 levels. Fields: Name, Type (Income / Expense; transfers shown as `[Account]`), Description, Hide.
-- A category box can be typed in, or its arrow lists everything that is not hidden or closed: in the register, the Reconcile details (no transfers there) and Edit payee (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Every box that suggests from a list while typing (categories; payees in the register, the schedule dialog and Merge/Rename) works the same. The list has a whole match first, then names starting with what was typed, then names containing it. Tab takes the first, or the one the arrow keys chose. Esc closes the list, and then Tab keeps what was typed; so does leaving with Shift+Tab or the mouse (Chris, 2026-12-02; Windows, the Mac is still to do).
+- A category box can be typed in, or its arrow lists everything that is not hidden or closed: in the register, the Reconcile details (no transfers there), Edit payee and the schedule dialog. (Chris, 2026-12-02; Windows, the Mac is still to do).
 - All-categories list with search and type filter. No Group or Tax Line Item. Double-click edits; right-click → Edit or Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Search

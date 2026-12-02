@@ -117,10 +117,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
             category.Text = "--Split--";
             category.IsEnabled = false;
         }
-        category.TextChanged += (box, e) =>
-        {
-            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = names.Suggest(box.Text);
-        };
+        Typeahead.Add(category, q => names.Suggest(q));
         CategoryArrow.Add(category, () => names.All());
         var saved = await Dialogs.Form(XamlRoot, $"Edit {payee.Name}", "Save", () =>
         {
@@ -149,6 +146,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
 
         var name = new AutoSuggestBox { Header = "Rename to, or merge into", Text = suggested ?? payee.Name, QueryIcon = new SymbolIcon(Symbol.Find) };
         name.Loaded += (_, _) => InnerBox(name)?.SelectAll();
+        Typeahead.Add(name, q => Suggestions.For(others.Select(p => p.Name), q));
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
         Payee? into = null;
         Dialog dialog = null!;
@@ -173,13 +171,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
             _file.MergePayee(payee.Id, into?.Name ?? name.Text);
             return null;
         }, name, note);
-        name.TextChanged += (_, e) =>
-        {
-            var q = name.Text.Trim();
-            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-                name.ItemsSource = q.Length == 0 ? null : others.Select(p => p.Name).Where(n => n.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(12).ToList();
-            Show();
-        };
+        name.TextChanged += (_, _) => Show();
         Show();
         if (await dialog.ShowAsync() == ContentDialogResult.Primary) Changed();
     }

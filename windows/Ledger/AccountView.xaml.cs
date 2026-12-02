@@ -218,12 +218,8 @@ public sealed partial class AccountView : UserControl
     {
         var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
         row.Split = () => OpenSplit(row);
-        row.PayeeBox.TextChanged += (box, e) =>
-        {
-            if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-            row.PayeeHighlighted = false;
-            box.ItemsSource = box.Text.Trim().Length == 0 ? null : _file.Payees(box.Text.Trim()).Select(p => p.Name).Take(12).ToList();
-        };
+        row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
+        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Suggestions.For(_file.Payees(q).Select(p => p.Name), q), name => row.PayeePick = name);
         // Raised for every arrow key press in the list, so it isn't a pick yet. Enter or a click is, through QuerySubmitted.
         row.PayeeBox.SuggestionChosen += (_, _) => row.PayeeHighlighted = true;
         row.PayeeBox.QuerySubmitted += (box, e) =>
@@ -234,12 +230,8 @@ public sealed partial class AccountView : UserControl
             PayeeDone(row);
             row.PaymentBox.Focus(FocusState.Keyboard);
         };
-        row.PayeeBox.LostFocus += (_, _) => PayeeDone(row);
-        row.CategoryBox.TextChanged += (box, e) =>
-        {
-            if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-            box.ItemsSource = _names?.Suggest(box.Text, AccountId);
-        };
+        row.PayeeBox.LostFocus += (_, _) => { PayeeDone(row); row.PayeePick = null; };
+        Typeahead.Add(row.CategoryBox, q => _names?.Suggest(q, AccountId));
         CategoryArrow.Add(row.CategoryBox, () => _names?.All(AccountId) ?? []);
         return row;
     }
@@ -250,21 +242,19 @@ public sealed partial class AccountView : UserControl
         else row.Loaded += (_, _) => row.FocusDate();
     }
 
-    /// Leaving Payee: complete to the first memorized payee starting with what was typed, then fill its amount
+    /// Leaving Payee: take what Tab picked, or the memorized payee whose whole name was typed. Then fill its amount
     /// and category, but only on an entry with no amount yet so an old entry is never overwritten. A saved payee that
     /// wasn't retyped stays as it is.
     void PayeeDone(EditRow row)
     {
-        if (row.PayeeUntouched) return;
-        var typed = row.PayeeBox.Text.Trim();
+        if (row.PayeePick is null && row.PayeeUntouched) return;
+        var typed = row.PayeePick ?? row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
         Payee? match;
         try
         {
             var found = _file.Payees(typed);
-            // A full name wins over a longer one that starts with it.
-            match = found.FirstOrDefault(p => p.Name.Equals(typed, StringComparison.OrdinalIgnoreCase))
-                ?? found.FirstOrDefault(p => p.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
+            match = found.FirstOrDefault(p => p.Name == typed) ?? found.FirstOrDefault(p => p.Name.Equals(typed, StringComparison.OrdinalIgnoreCase));
         }
         catch (LedgerException) { return; }
         if (match is null) return;

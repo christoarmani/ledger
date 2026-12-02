@@ -143,8 +143,9 @@ Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/
 - [ ] All has Status (Active or Paused; Next Due always shows the date), Pay To/Receive From (`PayeeOf`) and Method, and Payment and Deposit in place of the signed Amount (a Group by its total). Dates on both tabs are right-aligned.
 - [ ] This Month has Status (Received for a deposit, else Paid), Pay To/Receive From (was Name), Type and Method, in the Windows column order.
 - [ ] The month between the arrows opens a picker: year arrows and twelve months; picking one goes there.
-- [ ] Editor: one label per field, with 0.00 as the only prompt (Payment and Deposit).
-- [ ] Editor: Pay To/Receive From (was Payee), Method (follows Type), Payment and Deposit in place of Amount (`FitAmounts`), and the category arrow.
+- [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
+- [ ] Editor: Pay To/Receive From (was Payee) and the category arrow.
+- [ ] Every category and payee box with suggestions, the schedule dialog's payee included: the list order of `LedgerKit/Suggestions.cs`, and Tab takes the first (`Typeahead.cs`). The register's Payee no longer completes when left any other way.
 - When done, remove "the Mac is still to do" from the Scheduled section of `docs/SPEC.md`.
 
 ### M3.13 Closing a changed entry, from Windows — to do

@@ -100,7 +100,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
     }
 
     static string TypeOf(string kind) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(kind);
-    internal static string MethodOf(string kind) => kind switch { "bill" => "Payment", "income" => "Deposit", "group" => "Transaction", _ => "" };
+    static string MethodOf(string kind) => kind switch { "bill" => "Payment", "income" => "Deposit", "group" => "Transaction", _ => "" };
 
     /// The payee, or how many when a Group has several.
     static string PayeeOf(ScheduleInput s)

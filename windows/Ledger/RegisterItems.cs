@@ -170,12 +170,8 @@ internal sealed class Names
     }
 
     /// Category box suggestions: categories and transfer names containing `q`, without the given account's own.
-    internal List<string>? Suggest(string q, long? accountId = null)
-    {
-        q = q.Trim();
-        return q.Length == 0 ? null : _categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value))
-            .Where(n => n.Contains(q, StringComparison.OrdinalIgnoreCase)).Order().Take(12).ToList();
-    }
+    internal List<string>? Suggest(string q, long? accountId = null) =>
+        Suggestions.For(_categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value)), q);
 }
 
 public sealed partial class RowStyles : StyleSelector

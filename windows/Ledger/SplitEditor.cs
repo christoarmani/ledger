@@ -88,13 +88,10 @@ sealed partial class SplitEditor : Dialog
     void AddLine(string category = "", string memo = "", string amount = "")
     {
         var c = new AutoSuggestBox { Text = category, PlaceholderText = "Category", UpdateTextOnSelect = true };
+        Typeahead.Add(c, q => _names.Suggest(q, _accountId));
         var m = new TextBox { Text = memo, PlaceholderText = "Memo" };
         var a = new TextBox { Text = amount, PlaceholderText = "Amount", TextAlignment = TextAlignment.Right, InputScope = Number() };
-        c.TextChanged += (box, e) =>
-        {
-            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = _names.Suggest(box.Text, _accountId);
-            AddBlankLineIfNeeded();
-        };
+        c.TextChanged += (_, _) => AddBlankLineIfNeeded();
         a.TextChanged += (_, _) => { Update(); AddBlankLineIfNeeded(); };
         var g = Columns();
         Grid.SetColumn(m, 1);

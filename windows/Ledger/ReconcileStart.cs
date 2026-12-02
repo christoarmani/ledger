@@ -59,7 +59,7 @@ sealed partial class ReconcileStartDialog : Dialog
         }
         foreach (var b in new[] { _scCategory, _intCategory })
         {
-            b.TextChanged += (box, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = _names.Suggest(box.Text, _accountId); };
+            Typeahead.Add(b, q => _names.Suggest(q, _accountId));
             CategoryArrow.Add(b, () => _names.All(transfers: false)); // these lines can't be transfers
         }
 
