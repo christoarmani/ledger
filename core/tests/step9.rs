@@ -46,6 +46,9 @@ fn schedule_catch_up_and_second_run_does_nothing() {
     assert_eq!(l.run_due_schedules(ymd(2026, 11, 15)).unwrap(), 0);
     assert_eq!(l.schedule(id).unwrap().input.next_due, ymd(2026, 12, 1));
     assert_eq!(l.ending_balance(chk).unwrap(), -360_000);
+    let last = l.schedule_last_entries(id).unwrap();
+    assert_eq!(last.iter().map(|t| t.date).collect::<Vec<_>>(), [ymd(2026, 11, 1)]);
+    assert_eq!(l.schedule_of(last[0].id).unwrap(), Some(id));
     let m = l.schedules_this_month(2026, 10).unwrap();
     assert_eq!((m.transactions.len(), m.payments_cents, m.deposits_cents), (1, -120_000, 0));
     // The whole run is one undo op.
@@ -83,9 +86,11 @@ fn group_schedule_makes_13_transfers_with_mirrors() {
             splits: vec![SplitInput { transfer_account_id: Some(*t), amount_cents: -1_000, ..Default::default() }],
         })
         .collect();
-    l.create_schedule(&ScheduleInput { name: "Envelopes".into(), kind: "group".into(), frequency: Frequency::Monthly, anchor_day: 4, next_due: ymd(2026, 11, 4), active: true, lines })
+    let id = l.create_schedule(&ScheduleInput { name: "Envelopes".into(), kind: "group".into(), frequency: Frequency::Monthly, anchor_day: 4, next_due: ymd(2026, 11, 4), active: true, lines })
         .unwrap();
+    assert!(l.schedule_last_entries(id).unwrap().is_empty());
     assert_eq!(l.run_due_schedules(ymd(2026, 11, 4)).unwrap(), 13);
+    assert_eq!(l.schedule_last_entries(id).unwrap().len(), 13);
     for t in &targets {
         assert_eq!(l.ending_balance(*t).unwrap(), 1_000);
     }

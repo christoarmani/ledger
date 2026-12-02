@@ -60,6 +60,7 @@ difference, offer the adjustment first, then pass `true`. `update_balance(accoun
 ## Scheduled
 `schedules()` (All tab), `create_schedule(ScheduleInput)`, `edit_schedule`, `delete_schedule`,
 `run_due_schedules(today)` (call at launch and when the date changes; catches up missed ones),
+`schedule_of(txn)` (the schedule that made an entry), `schedule_last_entries(id)` (what it made the last time it ran, for Go to Transaction),
 `schedules_this_month(year, month)` (This Month tab with Payments/Deposits totals).
 
 ## Payees, categories, search, export

@@ -133,6 +133,15 @@ shared core, so the Mac needs only its side in `mac/Ledger/Reconcile.swift`. `wi
   entry moves), finish, then start again: next month's date and the same category are filled in.
 - When done, remove "the Mac is still to do" from the Reconcile section of `docs/SPEC.md`.
 
+### M3.12 Scheduled changes from Windows — to do
+Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/ScheduledView.xaml.cs` and
+`ScheduleEditor.cs` show the finished behavior; the Mac side is `mac/Ledger/Scheduled.swift`.
+- [ ] Open on All. Double-click on This Month edits the schedule that made the entry (`scheduleOf(txn:)`); it jumped to the register before.
+- [ ] Right-click on both tabs: Edit and Go to Transaction. On All it uses `scheduleLastEntries(id:)` (a Group lists its entries; off when
+  there are none).
+- [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
+- When done, remove "the Mac is still to do" from the Scheduled section of `docs/SPEC.md`.
+
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.

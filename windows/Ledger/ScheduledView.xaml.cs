@@ -11,10 +11,10 @@ namespace Ledger;
 /// A row of This Month (an entry) or All (a schedule).
 public sealed class ScheduleItem
 {
-    /// The entry's id on This Month, the schedule's id on All.
-    public long Id { get; init; }
-    /// This Month only: the entry's account.
-    public long AccountId { get; init; }
+    /// All only: the schedule.
+    internal long Id { get; init; }
+    /// This Month only: the entry.
+    internal Txn? Entry { get; init; }
     public string Date { get; init; } = "";
     public string Name { get; init; } = "";
     /// Account on This Month, Type on All.
@@ -25,7 +25,7 @@ public sealed class ScheduleItem
     public string Amount { get; init; } = "";
 }
 
-/// Wireframes 7 and 8, like ScheduledView in mac/Ledger/Scheduled.swift.
+/// Wireframes 7 and 8, like ScheduledView in mac/Ledger/Scheduled.swift, but opening on All (Chris, 2026-12-02).
 public sealed partial class ScheduledView : UserControl, IFilePage
 {
     readonly Action _changed;
@@ -57,8 +57,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
             MonthText.Text = _month.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
             MonthList.ItemsSource = m.Transactions.Select(t => new ScheduleItem
             {
-                Id = t.Id,
-                AccountId = t.AccountId,
+                Entry = t,
                 Date = Format.Date(t.Date),
                 Name = t.Payee,
                 Detail = names.GetValueOrDefault(t.AccountId, ""),
@@ -93,21 +92,62 @@ public sealed partial class ScheduledView : UserControl, IFilePage
     void Previous_Click(object sender, RoutedEventArgs e) { _month = _month.AddMonths(-1); Reload(); }
     void Next_Click(object sender, RoutedEventArgs e) { _month = _month.AddMonths(1); Reload(); }
 
+    /// The row an event came from: the row itself when it came from the keyboard, something inside it from the mouse.
+    static ScheduleItem? RowOf(object source) =>
+        source is ListViewItem { Content: ScheduleItem i } ? i : (source as FrameworkElement)?.DataContext as ScheduleItem;
+
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is ScheduleItem i) Open(i);
+        if (RowOf(e.OriginalSource) is { } i) Open(i);
     }
 
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: ScheduleItem i }) { e.Handled = true; Open(i); }
+        if (e.Key == VirtualKey.Enter && RowOf(e.OriginalSource) is { } i) { e.Handled = true; Open(i); }
     }
 
-    /// This Month jumps to the entry in its register; All opens the editor.
+    /// Opens the editor; on This Month, for the schedule that made the entry.
     void Open(ScheduleItem item)
     {
-        if (Tabs.SelectedItem == AllTab) Edit(_schedules.FirstOrDefault(s => s.Id == item.Id));
-        else _goTo(item.AccountId, item.Id);
+        try
+        {
+            var id = item.Entry is { } t ? File.ScheduleOf(t.Id) : item.Id;
+            if (_schedules.FirstOrDefault(s => s.Id == id) is { } s) Edit(s);
+        }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+    }
+
+    /// Right-click, Shift+F10 or the menu key. On All, Go to Transaction means what the schedule made last; a Group made several.
+    void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (RowOf(e.OriginalSource) is not { } item) return;
+        e.Handled = true;
+        var list = (ListView)sender;
+        list.SelectedItem = item;
+        Txn[] made;
+        try { made = item.Entry is { } entry ? [entry] : File.ScheduleLastEntries(item.Id); }
+        catch (LedgerException x) { _ = Dialogs.Error(XamlRoot, x); return; }
+
+        var edit = new MenuFlyoutItem { Text = "Edit" };
+        edit.Click += (_, _) => Open(item);
+        MenuFlyoutItemBase go;
+        if (made.Length > 1)
+        {
+            var sub = new MenuFlyoutSubItem { Text = "Go to Transaction" };
+            foreach (var t in made) sub.Items.Add(GoItem($"{t.Payee}  {Format.Money(t.AmountCents)}".Trim(), t));
+            go = sub;
+        }
+        else go = made.Length == 1 ? GoItem("Go to Transaction", made[0]) : new MenuFlyoutItem { Text = "Go to Transaction", IsEnabled = false };
+        var menu = new MenuFlyout { Items = { edit, go } };
+        if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+    }
+
+    MenuFlyoutItem GoItem(string text, Txn t)
+    {
+        var i = new MenuFlyoutItem { Text = text };
+        i.Click += (_, _) => _goTo(t.AccountId, t.Id);
+        return i;
     }
 
     void New_Click(object sender, RoutedEventArgs e) => Edit(null);

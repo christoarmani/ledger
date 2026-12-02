@@ -48,13 +48,13 @@
         <Grid ColumnDefinitions="Auto,*,Auto" Padding="16,8" ColumnSpacing="16">
             <TextBlock Text="Scheduled" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
             <SelectorBar x:Name="Tabs" Grid.Column="1" SelectionChanged="Tabs_SelectionChanged">
-                <SelectorBarItem x:Name="MonthTab" Text="This Month" IsSelected="True" />
-                <SelectorBarItem x:Name="AllTab" Text="All" />
+                <SelectorBarItem x:Name="MonthTab" Text="This Month" />
+                <SelectorBarItem x:Name="AllTab" Text="All" IsSelected="True" />
             </SelectorBar>
             <Button Grid.Column="2" Content="New Schedule…" Click="New_Click" />
         </Grid>
 
-        <Grid x:Name="MonthPage" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto">
+        <Grid x:Name="MonthPage" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto" Visibility="Collapsed">
             <StackPanel Orientation="Horizontal" Spacing="8" Padding="16,0,16,8">
                 <Button Click="Previous_Click" AutomationProperties.Name="Previous Month" ToolTipService.ToolTip="Previous Month">
                     <FontIcon Glyph="&#xE76B;" FontSize="12" />
@@ -80,7 +80,7 @@
             </Grid>
             <Grid Grid.Row="2">
                 <ListView x:Name="MonthList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource MonthTemplate}" ItemContainerStyle="{StaticResource Row}"
-                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" ContextRequested="List_ContextRequested" />
             </Grid>
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="16,8">
                 <TextBlock Text="Payments" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -90,7 +90,7 @@
             </StackPanel>
         </Grid>
 
-        <Grid x:Name="AllPage" Grid.Row="1" RowDefinitions="Auto,*" Visibility="Collapsed">
+        <Grid x:Name="AllPage" Grid.Row="1" RowDefinitions="Auto,*">
             <Grid ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -107,7 +107,7 @@
             </Grid>
             <Grid Grid.Row="1">
                 <ListView x:Name="AllList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource AllTemplate}" ItemContainerStyle="{StaticResource Row}"
-                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" ContextRequested="List_ContextRequested" />
             </Grid>
         </Grid>
     </Grid>
