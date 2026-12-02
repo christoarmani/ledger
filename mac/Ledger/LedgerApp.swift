@@ -38,5 +38,9 @@ struct LedgerApp: App {
                 .keyboardShortcut("z")
             }
         }
+
+        WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
+            if let accountId { ReconcileWindow(model: model, accountId: accountId) }
+        }
     }
 }

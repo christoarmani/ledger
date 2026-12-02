@@ -231,6 +231,8 @@ struct RegisterView: View {
     /// A change the core refused because the entry is reconciled; retried with allowReconciled on confirm.
     @State private var guarded: Guarded?
     @State private var splitting = false
+    @State private var reconciling = false
+    @Environment(\.openWindow) private var openWindow
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
     var body: some View {
@@ -242,12 +244,28 @@ struct RegisterView: View {
             .task(id: model.revision) { reload() }
             .toolbar {
                 ToolbarItem {
+                    Button("Reconcile…", systemImage: "checkmark.circle") {
+                        // An unfinished reconcile (Finish Later) resumes at the ticking step.
+                        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
+                            openWindow(id: "reconcile", value: reg.accountId)
+                        } else {
+                            reconciling = true
+                        }
+                    }
+                    .help("Reconcile")
+                }
+                ToolbarItem {
                     Button("New Entry", systemImage: "square.and.pencil") { if reg.editing == nil { reg.beginNew() } }
                         .keyboardShortcut("n")
                         .help("New Entry")
                 }
             }
             .sheet(isPresented: $splitting) { SplitEditor(reg: reg, onDone: applySplit) }
+            .sheet(isPresented: $reconciling) {
+                ReconcileStartSheet(model: model, reg: reg, accountName: model.accounts.first { $0.id == reg.accountId }?.name ?? "") {
+                    openWindow(id: "reconcile", value: reg.accountId)
+                }
+            }
             .confirmationDialog("This entry is reconciled.", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
                 Button("Change It Anyway") { if let g = guarded { guarded = nil; attempt(g.change, allow: true, then: g.then) } }
                 Button("Cancel", role: .cancel) {}
