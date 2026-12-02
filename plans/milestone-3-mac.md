@@ -91,7 +91,7 @@ Mac-specific rules for every step:
 - `search(query, nil)` results in a `Table`; double-click jumps via `register_position`.
 
 ### M3.9 Import check (14), Backup settings (15), Restore — done 2026-12-02
-- Built: Import from first run; balance check before the file is kept (Cancel deletes the new file); Settings pane; File > Back Up Now / Restore from Backup. Sidebar backup warning not built (needs Chris's OK).
+- Built: Import from first run; balance check before the file is kept (Cancel deletes the new file); Settings pane; File > Back Up Now / Restore from Backup. Sidebar backup warning built in M3.10.
 - Import balances are a Grid of fields, not a Table: one click, Tab moves down (2026-12-02).
 - Import: pick a QIF, show the per-account table with a box to type Quicken's balance; Done only when all match.
 - Backup: `Settings {}` scene page (folder picker, last backup, status); `daily_backup_if_due` at launch and on day
@@ -100,11 +100,14 @@ Mac-specific rules for every step:
   warning after 3 days (faked date); restore and undo the restore via the before-restore copy.
 
 ### M3.10 Export CSV (16), Text Size, updates, release
-- Done 2026-12-02: Export CSV sheet (File > Export CSV…). Waiting on Chris: Text Size (needs OK), Sparkle key holder, `workflow` token scope and Developer ID secrets.
+- Done 2026-12-02: Export CSV, Text Size, sidebar backup warning, Sparkle 2.10.1 ("Check for Updates…", check on every launch), release workflow `.github/workflows/mac-release.yml`.
+- Releases are **un-notarized** (ad-hoc signed, hardened runtime off in CI) until there's a paid Apple account, which is on hold (Chris, 2026-12-02). First download needs Open Anyway. Sparkle's EdDSA key verifies updates.
+- The appcast is an asset of the fixed release `mac-appcast`, so Windows releases can't displace it.
+- Verified with a throwaway key and local feed: an ad-hoc 0.1.0 found, installed and relaunched into 0.1.1. Open: the first real `mac-v*` tag (ask Chris first), and notarization.
 - Export sheet: account or all, date range, save panel → `export_csv`.
 - Sparkle 2 via SPM, appcast on GitHub Releases, EdDSA key kept out of git (Keychain + GitHub secret).
-- GitHub Actions workflow for a `mac-v*` tag: build, sign, notarize, zip, appcast. Needs the `workflow` token scope
-  (still missing) and Chris's Developer ID secrets — both his to add.
+- GitHub Actions workflow for a `mac-v*` tag: build, sign, notarize, zip, appcast. The `workflow` token
+  scope is in place; Developer ID secrets are on hold (no paid account yet).
 - Verify: a notarized build installs, launches, and finds a test update.
 
 ## Open questions for Chris (ask when the step is reached, not before)

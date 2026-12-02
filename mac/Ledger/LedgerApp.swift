@@ -1,11 +1,18 @@
+import Sparkle
 import SwiftUI
 
 @main
 struct LedgerApp: App {
     @State private var model = AppModel()
+    private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     /// A backup chosen for Restore, waiting for confirmation.
     @State private var restoreAsk: String?
     @AppStorage(TextSize.key) private var textSize = 1
+
+    init() {
+        // SPEC: check on every launch, not only when Sparkle's daily interval has passed. Silent unless there's an update.
+        updater.updater.checkForUpdatesInBackground()
+    }
 
     var body: some Scene {
         // One window only, so the same file can't be opened twice from this app.
@@ -27,6 +34,9 @@ struct LedgerApp: App {
             .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {}
         }
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { updater.checkForUpdates(nil) }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Close File") { model.close() }
                     .keyboardShortcut("w", modifiers: [.command, .shift])

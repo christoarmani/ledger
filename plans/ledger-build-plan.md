@@ -7,7 +7,7 @@ no floats in `core/src`. Repo: https://github.com/christoarmani/ledger
 
 | Step | State |
 |---|---|
-| 0 Scaffold | Done. Hook tested. **CI file not pushed:** `.github/workflows/ci.yml` exists locally but GitHub refused it because the `gh` login lacks the `workflow` permission. Chris runs `gh auth refresh -h github.com -s workflow` once, then it can be committed and pushed. |
+| 0 Scaffold | Done. Hook tested. CI pushed 2026-12-02 (`5c30bb0`), green on macOS, Windows and Linux. |
 | 1 Bindings spike | Done. Swift (50,000 rows in ~45 ms) and C# on Windows 2026-12-01 (50,000 rows in 14–21 ms) — see `docs/BINDINGS.md`. |
 | 2 Schema, Money, open/create, undo | Done. |
 | 3 Register ops, transfers, undo | Done. |

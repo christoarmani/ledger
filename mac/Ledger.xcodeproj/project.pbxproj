@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0BB112900526D998CA053F7D /* RegisterTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90DEBE651BFF1C93B3006288 /* RegisterTable.swift */; };
+		1176CC00449538BB2CD3BE6C /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B6CC5C64A9D321F63E06C172 /* Sparkle */; };
 		58BDA43AFA4B45016D196CCC /* ledger_core.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEB11BB62FFAAD32EF874021 /* ledger_core.swift */; };
 		5C8BD5026E8359BFBBF9C626 /* LedgerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CCD766E564773A2A9602B /* LedgerApp.swift */; };
 		6C192D43A4AE1253257A9B7F /* Reconcile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E59185B47D73E349B29B2A /* Reconcile.swift */; };
@@ -38,6 +39,17 @@
 		F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunView.swift; sourceTree = "<group>"; };
 		FEB11BB62FFAAD32EF874021 /* ledger_core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ledger_core.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		BEDB20D07F84761F660CA805 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1176CC00449538BB2CD3BE6C /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		386FEA08CC77E210641F703D /* Ledger */ = {
@@ -93,6 +105,7 @@
 			buildPhases = (
 				8A087EE3D082FB0A34C6D05C /* Build Rust core */,
 				F1F080D0181C4541717A419D /* Sources */,
+				BEDB20D07F84761F660CA805 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -100,6 +113,7 @@
 			);
 			name = Ledger;
 			packageProductDependencies = (
+				B6CC5C64A9D321F63E06C172 /* Sparkle */,
 			);
 			productName = Ledger;
 			productReference = B58A729CF0C51D66DEEDC26A /* Ledger.app */;
@@ -129,6 +143,9 @@
 			);
 			mainGroup = 6080F44FB8EB1CAFF257F25F;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A54A644C15CF27A87467F956 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 672E309D080729BF93B82C50 /* Products */;
 			projectDirPath = "";
@@ -192,6 +209,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Ledger;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -341,6 +359,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Ledger;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -378,6 +397,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A54A644C15CF27A87467F956 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B6CC5C64A9D321F63E06C172 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A54A644C15CF27A87467F956 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = B0A8B9A62D78718FE29D671C /* Project object */;
 }

@@ -1,0 +1,52 @@
+name: Mac release
+# A mac-vX.Y.Z tag builds and publishes. A manual run is a dry run: it builds and signs but publishes nothing.
+# Ad-hoc signed and not notarized until there's a paid Apple account (Chris, 2026-12-02); updates are verified by Sparkle's EdDSA key.
+on:
+  push:
+    tags: ['mac-v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'mac-v0.0.0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build
+        run: |
+          [[ "$TAG" =~ ^mac-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like mac-v1.2.3"; exit 1; }
+          VERSION="${TAG#mac-v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          # The Swift bindings are gitignored, and xcodebuild wants them to exist before its own script phase runs.
+          mac/build-core.sh
+          # Hardened runtime is off because it refuses to load Sparkle.framework when there's no team signature.
+          xcodebuild -project mac/Ledger.xcodeproj -scheme Ledger -configuration Release -derivedDataPath mac/build \
+            -destination 'generic/platform=macOS' -quiet \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build
+          APP=mac/build/Build/Products/Release/Ledger.app
+          codesign --verify --deep --strict "$APP"
+          lipo "$APP/Contents/MacOS/Ledger" -verify_arch arm64 x86_64
+          mkdir dist
+          ditto -c -k --keepParent "$APP" "dist/Ledger-$VERSION.zip"
+      - name: Sign the update and write the appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          echo "$SPARKLE_PRIVATE_KEY" | mac/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" dist
+          # Missing when the key doesn't match SUPublicEDKey.
+          grep -q 'sparkle:edSignature=' dist/appcast.xml
+      - name: Publish
+        if: github.ref_type == 'tag' && github.event_name == 'push'
+        run: |
+          gh release create "$TAG" "dist/Ledger-$VERSION.zip" --title "Ledger for Mac $VERSION" --generate-notes
+          # The app reads the appcast from this fixed release, so Windows releases can't hide it.
+          gh release view mac-appcast >/dev/null 2>&1 || gh release create mac-appcast --target "$GITHUB_SHA" --latest=false --title "Mac update feed" --notes "Read by Ledger for Mac to find updates."
+          gh release upload mac-appcast dist/appcast.xml --clobber

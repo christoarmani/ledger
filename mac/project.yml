@@ -9,6 +9,10 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     SWIFT_VERSION: "6.0"
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   Ledger:
     type: application
@@ -17,10 +21,13 @@ targets:
       - Ledger
       - path: Generated/ledger_core.swift
         optional: true
+    dependencies:
+      - package: Sparkle
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.christoarmani.ledger
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist # only the Sparkle keys; the rest is generated
         INFOPLIST_KEY_CFBundleDisplayName: Ledger
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
         MARKETING_VERSION: "0.1.0"
