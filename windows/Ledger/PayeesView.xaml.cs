@@ -74,9 +74,6 @@ public sealed partial class PayeesView : UserControl, IFilePage
 
     void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Reload();
 
-    void List_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        EditButton.IsEnabled = MergeButton.IsEnabled = DeleteButton.IsEnabled = List.SelectedItem is not null;
-
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         if ((e.OriginalSource as FrameworkElement)?.DataContext is PayeeItem i) Edit(_payees.FirstOrDefault(p => p.Id == i.Id));
@@ -89,7 +86,23 @@ public sealed partial class PayeesView : UserControl, IFilePage
         Edit(_payees.FirstOrDefault(p => p.Id == i.Id));
     }
 
-    void Edit_Click(object sender, RoutedEventArgs e) => Edit(Selected);
+    /// Right-click, or the menu key on the selected row.
+    void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var item = e.OriginalSource is ListViewItem { Content: PayeeItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as PayeeItem;
+        if (item is null) return;
+        e.Handled = true;
+        List.SelectedItem = item;
+        var edit = new MenuFlyoutItem { Text = "Edit" };
+        edit.Click += (_, _) => Edit(Selected);
+        var merge = new MenuFlyoutItem { Text = "Merge/Rename" };
+        merge.Click += Merge_Click;
+        var delete = new MenuFlyoutItem { Text = "Delete" };
+        delete.Click += Delete_Click;
+        var menu = new MenuFlyout { Items = { edit, merge, delete } };
+        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+    }
 
     /// What autofill fills in for a payee.
     async void Edit(Payee? payee)

@@ -149,11 +149,12 @@ Chris asked for this while using the Windows app (2026-12-02). See `MayClose` in
 - [ ] Check that tabbing through Payee on a saved entry never replaces a payee that wasn't retyped.
 - When done, remove "the Mac is still to do" from the keyboard line of `docs/SPEC.md`.
 
-### M3.14 Categories right-click, from Windows — to do
-Chris asked for this while using the Windows app (2026-12-02). The Mac side is `CategoriesView` in `mac/Ledger/PayeesCategories.swift`.
+### M3.14 Categories and Payees right-click, from Windows — to do
+Chris asked for this while using the Windows app (2026-12-02). The Mac side is `CategoriesView` and `PayeesView` in `mac/Ledger/PayeesCategories.swift`.
 - [ ] Right-click a category: Edit and Delete (the same dialogs as the buttons).
 - [ ] Then no Edit or Delete button at the top, only search and New Category (the main button).
-- When done, remove "the Mac is still to do" from the Categories section of `docs/SPEC.md`.
+- [ ] Right-click a payee: Edit, Merge/Rename and Delete. Then only search at the top.
+- When done, remove "the Mac is still to do" from the Categories and Memorized payees sections of `docs/SPEC.md`.
 
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).

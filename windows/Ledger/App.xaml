@@ -19,7 +19,7 @@
                     <SolidColorBrush x:Key="RowStripeBrush" Color="Transparent" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
-            <!-- The stock template, cut down to what a register or category row uses. The stock hover and selection fill is 4 px in from the sides
+            <!-- The stock template, cut down to what the register, Categories and Payees use. The stock hover and selection fill is 4 px in from the sides
                  and 2 px from the top and bottom, and that can't be set; here it is 5 px all round, like the edit row. -->
             <Style x:Key="ListRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
