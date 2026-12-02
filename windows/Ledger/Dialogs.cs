@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -81,7 +80,7 @@ static class Dialogs
         var d = Make(root, title, null, "Cancel");
         d.PrimaryButtonText = ok;
         d.DefaultButton = ContentDialogButton.Primary;
-        var problem = new TextBlock { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
+        var problem = new TextBlock { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
         var panel = new StackPanel { Spacing = 12, Width = 400 };
         foreach (var f in fields.Append(problem)) panel.Children.Add(f);
         d.Content = panel;

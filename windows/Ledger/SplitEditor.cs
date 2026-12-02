@@ -2,7 +2,6 @@ using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -21,7 +20,7 @@ sealed partial class SplitEditor : Dialog
     readonly StackPanel _rows = new() { Spacing = 6 };
     readonly TextBlock _totalText = new() { HorizontalAlignment = HorizontalAlignment.Right };
     readonly TextBlock _remainingText = new();
-    readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
 
     /// The new lines (amounts signed from the account's point of view), set when Done is clicked.
     internal SplitInput[]? Lines { get; private set; }
@@ -67,7 +66,7 @@ sealed partial class SplitEditor : Dialog
         var g = Columns();
         foreach (var (text, col) in new[] { (a, 0), (b, 1), (c, 2) })
         {
-            var t = new TextBlock { Text = text, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+            var t = new TextBlock { Text = text, Style = TextStyles.Secondary };
             if (col == 2) t.TextAlignment = TextAlignment.Right;
             Grid.SetColumn(t, col);
             g.Children.Add(t);
@@ -135,7 +134,7 @@ sealed partial class SplitEditor : Dialog
         long? remaining = sum is { } s ? (_total ?? s) - s : null;
         _totalText.Text = $"Total {Format.Money(_total ?? sum ?? 0)}";
         _remainingText.Text = $"Remaining {(remaining is { } r ? Format.Money(r) : "—")}";
-        _remainingText.Foreground = (Brush)Application.Current.Resources[remaining == 0 ? "TextFillColorSecondaryBrush" : "SystemFillColorCriticalBrush"];
+        _remainingText.Style = remaining == 0 ? TextStyles.Secondary : TextStyles.Negative;
         IsPrimaryButtonEnabled = remaining == 0;
     }
 
@@ -163,7 +162,7 @@ sealed partial class TransferMoneyDialog : Dialog
     readonly TextBox _amount = new() { Header = "Amount", PlaceholderText = "0.00" };
     readonly TextBox _date = new() { Header = "Date" };
     readonly TextBox _memo = new() { Header = "Memo" };
-    readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
 
     /// The new entry's id in the From account, set after a transfer.
     internal long? Made { get; private set; }

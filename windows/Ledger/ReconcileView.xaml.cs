@@ -1,7 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -27,8 +26,6 @@ public sealed partial class ReconcileView : UserControl
     readonly Action _changed;
     readonly Action _close;
     ReconcileStatus? _status;
-    static readonly Brush Critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
-    static readonly Brush Normal = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
 
     /// `changed` runs after each change (sidebar and Undo); `close` puts the register back.
     internal ReconcileView(LedgerFile file, long accountId, string accountName, Action changed, Action close)
@@ -74,7 +71,7 @@ public sealed partial class ReconcileView : UserControl
         ClearedText.Text = Format.Money(_status.ClearedBalanceCents);
         EndingText.Text = Format.Money(_status.EndingBalanceCents);
         DifferenceText.Text = Format.Money(_status.DifferenceCents);
-        DifferenceText.Foreground = _status.DifferenceCents == 0 ? Normal : Critical;
+        DifferenceText.Style = _status.DifferenceCents == 0 ? null : TextStyles.Negative;
     }
 
     // A tick only changes the totals, so the lists stay where they are.

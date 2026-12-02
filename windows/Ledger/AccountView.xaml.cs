@@ -4,7 +4,6 @@ using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 using Windows.System;
 
@@ -32,9 +31,6 @@ public sealed partial class AccountView : UserControl
     /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
     /// Kept in memory only: after a restart new entries start at today.
     static string? _lastNewDate;
-    internal static readonly Brush Negative = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
-    // A null Foreground blanks the text, so positive balances get the normal text brush.
-    static readonly Brush Positive = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
 
     internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo)
     {
@@ -88,7 +84,7 @@ public sealed partial class AccountView : UserControl
             _nextCheck = _file.NextCheckNumber(AccountId);
             var balance = _file.EndingBalance(AccountId);
             BalanceText.Text = Format.Money(balance);
-            BalanceText.Foreground = balance < 0 ? Negative : Positive;
+            BalanceText.Style = balance < 0 ? TextStyles.Negative : null;
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); return; }
         Show(showId);
@@ -124,7 +120,7 @@ public sealed partial class AccountView : UserControl
             Clr = ClrLetter(t.Cleared),
             Deposit = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "",
             Balance = Format.Money(t.BalanceCents),
-            BalanceBrush = t.BalanceCents < 0 ? Negative : Positive,
+            BalanceStyle = t.BalanceCents < 0 ? TextStyles.Negative : null,
             Category = t.Category, // the category, "[Account]" for a transfer, or "--Split--"
             Memo = t.Memo,
             Opacity = t.Cleared == Cleared.Reconciled ? 0.6 : 1,

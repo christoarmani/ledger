@@ -101,7 +101,7 @@ public sealed class ReadItem
     public string Clr { get; init; } = "";
     public string Deposit { get; init; } = "";
     public string Balance { get; init; } = "";
-    public Brush? BalanceBrush { get; init; }
+    public Style? BalanceStyle { get; init; }
     public string Category { get; init; } = "";
     public string Memo { get; init; } = "";
     /// Reconciled entries are faded.

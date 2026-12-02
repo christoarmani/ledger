@@ -2,7 +2,6 @@ using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -39,7 +38,7 @@ sealed partial class ScheduleEditor : Dialog
     readonly TextBox _due = new() { Header = "Next due" };
     readonly CheckBox _active = new() { Content = "Active", IsChecked = true };
     readonly StackPanel _rows = new() { Spacing = 6 };
-    readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
     /// True after a save or a delete.
     internal bool Changed { get; private set; }

@@ -229,8 +229,7 @@ public sealed partial class MainWindow : Window
             _ => "Backup not set up",
         };
         BackupIcon.Glyph = status.Warning ? "" : ""; // Warning : Sync
-        if (status.Warning) BackupIcon.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
-        else BackupIcon.ClearValue(IconElement.ForegroundProperty);
+        BackupIcon.Style = status.Warning ? TextStyles.WarningIcon : null;
 
         var keep = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, selected));
         _reselecting = true;
@@ -251,12 +250,12 @@ public sealed partial class MainWindow : Window
         grid.Children.Add(new TextBlock { Text = a.Closed ? $"{a.Name} (closed)" : a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
         var cents = _file!.EndingBalance(a.Id);
         var balance = new TextBlock { Text = Format.Money(cents) };
-        if (cents < 0) balance.Foreground = AccountView.Negative;
+        if (cents < 0) balance.Style = TextStyles.Negative;
         Grid.SetColumn(balance, 1);
         grid.Children.Add(balance);
         if (a.LastReconciledOn is { } r)
         {
-            var rec = new TextBlock { Text = $"Reconciled {Format.Date(r)}", Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+            var rec = new TextBlock { Text = $"Reconciled {Format.Date(r)}", Style = TextStyles.SecondaryCaption };
             Grid.SetRow(rec, 1);
             Grid.SetColumnSpan(rec, 2);
             grid.Children.Add(rec);

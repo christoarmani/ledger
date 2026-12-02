@@ -1,7 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -25,7 +24,7 @@ sealed partial class ReconcileStartDialog : Dialog
     readonly TextBox _scAmount = Small("Amount"), _scDate = Small("Date"), _intAmount = Small("Amount"), _intDate = Small("Date");
     readonly AutoSuggestBox _scCategory = Category(), _intCategory = Category();
     readonly StackPanel _optional = new() { Spacing = 12 };
-    readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
 
     internal bool Started { get; private set; }
 

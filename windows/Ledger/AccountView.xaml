@@ -28,7 +28,7 @@
                     <!-- Clicking Clr cycles blank → c → R. -->
                     <TextBlock Grid.Column="4" Text="{x:Bind Clr}" TextAlignment="Center" Tapped="Clr_Tapped" />
                     <TextBlock Grid.Column="5" Text="{x:Bind Deposit}" TextAlignment="Right" />
-                    <TextBlock Grid.Column="6" Text="{x:Bind Balance}" TextAlignment="Right" Foreground="{x:Bind BalanceBrush}" />
+                    <TextBlock Grid.Column="6" Text="{x:Bind Balance}" TextAlignment="Right" Style="{x:Bind BalanceStyle}" />
                     <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="{x:Bind local:Cols.Category}" />
