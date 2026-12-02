@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Ledger.Tests/Ledger.Tests.csproj" />
+  <Project Path="Ledger/Ledger.csproj" />
+  <Project Path="LedgerKit/LedgerKit.csproj" />
+</Solution>

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The core's generated C# bindings plus app logic that needs no UI (formatting, preferences, folder checks). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The generated file has its own style; don't warn on it. -->
+    <NoWarn>$(NoWarn);CS1591;CS8618;CS8625;CS8603;CS8600;CS8601;CS8602;CS8604;CS0219;CS0414</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ledger" />
+    <InternalsVisibleTo Include="Ledger.Tests" />
+    <None Include="native\ledger_core.dll" Link="ledger_core.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <Target Name="GenerateBindings" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\gen-bindings.ps1&quot;" />
+    <ItemGroup>
+      <Compile Remove="Generated\**" />
+      <Compile Include="Generated\*.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

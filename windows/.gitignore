@@ -1,0 +1,5 @@
+bin/
+obj/
+# Regenerated from the core on every build (gen-bindings.ps1)
+LedgerKit/Generated/
+LedgerKit/native/

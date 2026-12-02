@@ -1,0 +1,324 @@
+using System.Runtime.InteropServices;
+using LedgerKit;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.Windows.Storage.Pickers;
+using uniffi.ledger_core;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace Ledger;
+
+/// The shell (wireframe 2): menu bar, sidebar, main area. Owns the open file.
+public sealed partial class MainWindow : Window
+{
+    LedgerFile? _file;
+    DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
+    readonly DispatcherQueueTimer _dateTimer;
+    long? _dragId;
+    Prefs Prefs => App.Current!.Prefs;
+    XamlRoot Root => Content.XamlRoot;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
+        ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
+        (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
+
+        // Schedules and the daily backup also run when the date changes while the app is open.
+        _dateTimer = DispatcherQueue.CreateTimer();
+        _dateTimer.Interval = TimeSpan.FromMinutes(1);
+        _dateTimer.Tick += async (_, _) =>
+        {
+            var now = DateOnly.FromDateTime(DateTime.Today);
+            if (now == _today || _file is null) return;
+            _today = now;
+            await RunDailyTasks();
+            Refresh();
+        };
+        _dateTimer.Start();
+        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); };
+    }
+
+    /// Reopens the last file, or shows the first-run screen.
+    public async void Start()
+    {
+        // Dialogs need a XamlRoot; wait until the window's content has loaded.
+        if (Content is FrameworkElement { IsLoaded: false } root)
+        {
+            var loaded = new TaskCompletionSource();
+            root.Loaded += (_, _) => loaded.TrySetResult();
+            await loaded.Task;
+        }
+        if (Prefs.LastFile is not { } last) { ShowWelcome(null); return; }
+        if (!File.Exists(last)) { ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file."); return; }
+        try { await Use(LedgerFile.Open(last)); }
+        catch (LedgerException e) { ShowWelcome($"{Path.GetFileName(last)}: {e.Message}"); }
+    }
+
+    public void BringToFront()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
+        Activate();
+        SetForegroundWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id));
+    }
+
+    // ---- Files ----
+
+    void ShowWelcome(string? note)
+    {
+        _file?.Dispose();
+        _file = null;
+        AppWindow.Title = "Ledger";
+        Nav.IsPaneVisible = false;
+        Nav.MenuItems.Clear();
+        Main.Content = new WelcomeView(note, () => NewFile_Click(this, new RoutedEventArgs()), () => OpenFile_Click(this, new RoutedEventArgs()));
+        UpdateMenus();
+    }
+
+    async Task Use(LedgerFile file)
+    {
+        _file?.Dispose();
+        _file = file;
+        Prefs.LastFile = file.Path();
+        Prefs.Save();
+        AppWindow.Title = $"Ledger — {Path.GetFileName(file.Path())}";
+        Nav.IsPaneVisible = true;
+        _today = DateOnly.FromDateTime(DateTime.Today);
+        await RunDailyTasks();
+        Refresh();
+        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) Nav.SelectedItem = first;
+    }
+
+    async void NewFile_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Ledger");
+        Directory.CreateDirectory(folder);
+        var picker = new FileSavePicker(AppWindow.Id)
+        {
+            SuggestedFolder = folder,
+            SuggestedFileName = Environment.UserName,
+            DefaultFileExtension = ".ldg",
+            CommitButtonText = "Create",
+        };
+        picker.FileTypeChoices.Add("Ledger file", [".ldg"]);
+        if (await picker.PickSaveFileAsync() is not { } result) return;
+        if (!await SyncedFolderOk(result.Path, "Create Anyway")) return;
+        if (File.Exists(result.Path))
+        {
+            await Dialogs.Message(Root, "File already exists", $"{Path.GetFileName(result.Path)} already exists. Use File → Open File to open it, or pick another name.");
+            return;
+        }
+        try { await Use(LedgerFile.Create(result.Path)); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+    }
+
+    async void OpenFile_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
+        picker.FileTypeFilter.Add(".ldg");
+        if (await picker.PickSingleFileAsync() is not { } result) return;
+        if (string.Equals(result.Path, _file?.Path(), StringComparison.OrdinalIgnoreCase)) return;
+        if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
+        try { await Use(LedgerFile.Open(result.Path)); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+    }
+
+    /// Warns when the file is in a synced folder. True to go ahead.
+    async Task<bool> SyncedFolderOk(string path, string goAhead) =>
+        SyncedFolders.ServiceFor(path) is not { } service || await Dialogs.Confirm(Root, $"This folder is synced by {service}",
+            $"Syncing can damage a Ledger file while it is open. Keep your file in a folder that isn't synced, such as the Ledger folder in your user folder. Backups can still go to any folder.",
+            goAhead, "Choose Another Folder");
+
+    /// Launch and date-change jobs: scheduled entries, the daily backup, payee auto-delete.
+    async Task RunDailyTasks()
+    {
+        if (_file is null) return;
+        var today = Format.Iso(_today);
+        try
+        {
+            _file.RunDueSchedules(today);
+            _file.ApplyPayeeAutoDelete(today);
+        }
+        catch (LedgerException e) { await Dialogs.Error(Root, e); }
+        // A failed backup is recorded by the core and shown in the sidebar; it never blocks.
+        try { _file.DailyBackupIfDue(today); } catch (LedgerException) { }
+    }
+
+    // ---- Sidebar ----
+
+    /// Rebuilds the sidebar from the file and keeps the current selection.
+    void Refresh()
+    {
+        UpdateMenus();
+        if (_file is null) return;
+        var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
+        var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed).ToList();
+        Nav.MenuItems.Clear();
+        foreach (var (title, kinds) in new[] { ("Spending", new[] { AccountKind.Checking, AccountKind.Cash }), ("Savings", [AccountKind.Savings]), ("Credit", [AccountKind.Credit]) })
+        {
+            var group = accounts.Where(a => kinds.Contains(a.Kind)).ToList();
+            if (group.Count == 0) continue;
+            Nav.MenuItems.Add(new NavigationViewItemHeader { Content = title });
+            foreach (var a in group) Nav.MenuItems.Add(AccountItem(a));
+        }
+        Nav.MenuItems.Add(new NavigationViewItemSeparator());
+        Nav.MenuItems.Add(PageItem("Scheduled", "scheduled", Symbol.Calendar));
+        Nav.MenuItems.Add(PageItem("Payees", "payees", Symbol.People));
+        Nav.MenuItems.Add(PageItem("Categories", "categories", Symbol.List));
+
+        var status = _file.BackupStatus(Format.Iso(_today));
+        BackupText.Text = status switch
+        {
+            { Warning: true } => status.LastError ?? (status.LastSuccess is { } d ? $"Last backup {Format.Date(d)}" : "Not backed up yet"),
+            { LastSuccess: { } d } => $"Backed up {Format.Date(d)}",
+            _ => "Backup not set up",
+        };
+        BackupIcon.Glyph = status.Warning ? "" : ""; // Warning : Sync
+        if (status.Warning) BackupIcon.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
+        else BackupIcon.ClearValue(IconElement.ForegroundProperty);
+
+        var keep = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, selected));
+        if (keep is not null) { Nav.SelectedItem = keep; ShowPage(keep.Tag); }
+    }
+
+    NavigationViewItem AccountItem(Account a)
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.Children.Add(new TextBlock { Text = a.Closed ? $"{a.Name} (closed)" : a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
+        var balance = new TextBlock { Text = Format.Money(_file!.EndingBalance(a.Id)) };
+        Grid.SetColumn(balance, 1);
+        grid.Children.Add(balance);
+        if (a.LastReconciledOn is { } r)
+        {
+            var rec = new TextBlock { Text = $"Reconciled {Format.Date(r)}", Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+            Grid.SetRow(rec, 1);
+            Grid.SetColumnSpan(rec, 2);
+            grid.Children.Add(rec);
+        }
+        var item = new NavigationViewItem { Content = grid, Tag = a.Id, CanDrag = true, AllowDrop = true, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        if (a.Closed) item.Opacity = 0.6;
+        item.DragStarting += (_, e) => { _dragId = a.Id; e.Data.SetText(a.Name); e.Data.RequestedOperation = DataPackageOperation.Move; };
+        item.DragOver += (_, e) => e.AcceptedOperation = _dragId is { } d && d != a.Id ? DataPackageOperation.Move : DataPackageOperation.None;
+        item.Drop += (_, _) => MoveAccount(a.Id);
+
+        var menu = new MenuFlyout();
+        menu.Items.Add(MenuItem("Rename…", () => RenameAccount(a)));
+        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(f => f.SetAccountClosed(a.Id, !a.Closed))));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
+        item.ContextFlyout = menu;
+        return item;
+    }
+
+    static NavigationViewItem PageItem(string text, string tag, Symbol icon) => new() { Content = text, Tag = tag, Icon = new SymbolIcon(icon) };
+
+    static MenuFlyoutItem MenuItem(string text, Action click)
+    {
+        var item = new MenuFlyoutItem { Text = text };
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    /// Drop: the dragged account goes just before the one it was dropped on.
+    void MoveAccount(long targetId)
+    {
+        if (_dragId is not { } moving || _file is null) return;
+        _dragId = null;
+        var ids = _file.Accounts().Select(a => a.Id).Where(id => id != moving).ToList();
+        ids.Insert(ids.IndexOf(targetId), moving);
+        Mutate(f => f.ReorderAccounts(ids.ToArray()));
+    }
+
+    void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args) =>
+        ShowPage((args.SelectedItem as NavigationViewItem)?.Tag);
+
+    void ShowPage(object? tag)
+    {
+        if (_file is null) return;
+        Main.Content = tag switch
+        {
+            long id when _file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(a, _file.EndingBalance(id)),
+            "scheduled" => Placeholder("Scheduled"),
+            "payees" => Placeholder("Payees"),
+            "categories" => Placeholder("Categories"),
+            "settings" => Placeholder("Settings"),
+            _ => null,
+        };
+    }
+
+    // Filled in by later steps of Milestone 2.
+    static TextBlock Placeholder(string title) => new() { Text = title, Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"], Margin = new Thickness(16, 8, 16, 8) };
+
+    // ---- Accounts ----
+
+    async void NewAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file is null) return;
+        var name = new TextBox { Header = "Name" };
+        var kind = new ComboBox { Header = "Type", ItemsSource = new[] { "Checking", "Savings", "Credit Card", "Cash" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 300 };
+        panel.Children.Add(name);
+        panel.Children.Add(kind);
+        if (!await Dialogs.Ask(Root, "New Account", panel, "Create")) return;
+        var k = new[] { AccountKind.Checking, AccountKind.Savings, AccountKind.Credit, AccountKind.Cash }[kind.SelectedIndex];
+        Mutate(f => f.CreateAccount(name.Text.Trim(), k));
+    }
+
+    async void RenameAccount(Account a)
+    {
+        var name = new TextBox { Header = "Name", Text = a.Name, MinWidth = 300 };
+        name.Loaded += (_, _) => name.SelectAll();
+        if (await Dialogs.Ask(Root, "Rename Account", name, "Rename")) Mutate(f => f.RenameAccount(a.Id, name.Text.Trim()));
+    }
+
+    /// Runs one change against the file, shows a core error if it fails, then refreshes.
+    async void Mutate(Action<LedgerFile> change)
+    {
+        if (_file is null) return;
+        try { change(_file); }
+        catch (LedgerException e) { await Dialogs.Error(Root, e); }
+        Refresh();
+    }
+
+    // ---- Menus ----
+
+    void UpdateMenus()
+    {
+        NewAccountItem.IsEnabled = _file is not null;
+        UndoItem.IsEnabled = _file?.CanUndo() ?? false;
+    }
+
+    void Undo_Click(object sender, RoutedEventArgs e) => Mutate(f => f.Undo());
+
+    void Exit_Click(object sender, RoutedEventArgs e) => Close();
+
+    void ShowClosed_Click(object sender, RoutedEventArgs e)
+    {
+        Prefs.ShowClosedAccounts = ShowClosedItem.IsChecked;
+        Prefs.Save();
+        Refresh();
+    }
+
+    /// Saved per computer; applied to the register and lists from step 2 on.
+    void TextSize_Click(object sender, RoutedEventArgs e)
+    {
+        Prefs.TextSize = Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag);
+        Prefs.Save();
+    }
+
+    async void About_Click(object sender, RoutedEventArgs e) =>
+        await Dialogs.Message(Root, "About Ledger", $"Ledger for Windows\nCore {LedgerCoreMethods.CoreVersion()}");
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetForegroundWindow(nint hwnd);
+}
