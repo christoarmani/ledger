@@ -36,6 +36,7 @@ public sealed partial class AccountView : UserControl
     internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo)
     {
         InitializeComponent();
+        Rows.Setup(List);
         _file = file;
         _sidebarChanged = sidebarChanged;
         _undo = undo;
@@ -309,10 +310,6 @@ public sealed partial class AccountView : UserControl
         _sidebarChanged();
         Reload();
     }
-
-    // ListViewItem sets its own font size, so View → Text Size is applied to each row container.
-    void List_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args) =>
-        args.ItemContainer.FontSize = Cols.FontSize;
 
     // ---- Row actions ----
 

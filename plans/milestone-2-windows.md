@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -138,8 +138,19 @@ the Mac and the core do (the wireframe shows one "Monthly transfers (13)" row). 
 register at that entry; the register loads whole and the entry is found by id, so `register_position` isn't needed.
 A closed account is listed in the sidebar after a jump to it. Double-click on All opens the editor. A schedule due today
 or earlier is entered as soon as it is saved. Editing keeps each line's check number and memos, and the day of the month
-the schedule is anchored to unless Next due changes. The footers of the register, Reconcile and Scheduled are opaque,
-because a half-scrolled last row could draw over the totals.
+the schedule is anchored to unless Next due changes. The footers were made opaque here,
+because a half-scrolled last row could draw over the totals; 5a replaced that with a clip.
+
+### 5a. Look fixes (asked for by Chris before step 6)
+- Zebra striping in the register, Reconcile and Scheduled lists.
+- Mica like Windows Settings, showing through the title bar, menu bar and sidebar.
+- Title bar that follows the app theme.
+
+**Done (2026-12-02).** The white strip was the standard title bar, which stays light unless the app says otherwise. The
+window now has the stock `MicaBackdrop` and `TitleBar` control. `Rows.Setup` (`RegisterItems.cs`) sets each list's text
+size and stripes. The stripe (`RowStripeBrush` in `App.xaml`, none in high contrast) is painted on the row template's
+root, because the stock `ListViewItem` never paints its own Background. `Rows.Setup` also clips each list at its wrapper
+Grid, which keeps rows off the footers, so the footers have no fill. New lists (steps 6 and 7) should use `Rows.Setup`.
 
 ### 6. Payees and Categories (screens 10, 11)
 - Payees: search, Edit, Merge/Rename, Delete, auto-delete Off/12/18/24 (`payees.auto_delete_months`).

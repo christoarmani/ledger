@@ -6,7 +6,7 @@
     <!-- Wireframes 7 and 8: what schedules entered in a month, and every schedule. Replaces the register. -->
     <UserControl.Resources>
         <DataTemplate x:Key="MonthTemplate" x:DataType="local:ScheduleItem">
-            <Grid ColumnSpacing="8" Padding="0,6" Background="Transparent">
+            <Grid ColumnSpacing="8" Padding="12,6">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
                     <ColumnDefinition Width="*" />
@@ -22,7 +22,7 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="AllTemplate" x:DataType="local:ScheduleItem">
-            <Grid ColumnSpacing="8" Padding="0,6" Background="Transparent">
+            <Grid ColumnSpacing="8" Padding="12,6">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
@@ -40,7 +40,7 @@
         <Style x:Key="Row" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="0" />
         </Style>
     </UserControl.Resources>
 
@@ -78,10 +78,10 @@
                 <TextBlock Grid.Column="3" Text="Payment" TextAlignment="Right" />
                 <TextBlock Grid.Column="4" Text="Deposit" TextAlignment="Right" />
             </Grid>
-            <ListView x:Name="MonthList" Grid.Row="2" ItemTemplate="{StaticResource MonthTemplate}" ItemContainerStyle="{StaticResource Row}"
-                      ContainerContentChanging="List_ContainerContentChanging" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
-            <!-- Opaque: a half-scrolled last row can draw below its list. -->
-            <Border Grid.Row="3" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+            <Grid Grid.Row="2">
+                <ListView x:Name="MonthList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource MonthTemplate}" ItemContainerStyle="{StaticResource Row}"
+                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+            </Grid>
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="16,8">
                 <TextBlock Text="Payments" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="PaymentsText" FontWeight="SemiBold" Margin="0,0,16,0" />
@@ -105,8 +105,10 @@
                 <TextBlock Grid.Column="3" Text="Next Due" />
                 <TextBlock Grid.Column="4" Text="Amount" TextAlignment="Right" />
             </Grid>
-            <ListView x:Name="AllList" Grid.Row="1" ItemTemplate="{StaticResource AllTemplate}" ItemContainerStyle="{StaticResource Row}"
-                      ContainerContentChanging="List_ContainerContentChanging" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+            <Grid Grid.Row="1">
+                <ListView x:Name="AllList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource AllTemplate}" ItemContainerStyle="{StaticResource Row}"
+                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

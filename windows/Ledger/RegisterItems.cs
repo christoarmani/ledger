@@ -1,6 +1,8 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
@@ -25,6 +27,46 @@ public static class Cols
     public static GridLength Clr => W(36);
     public static GridLength Balance => W(108);
     public static GridLength Category => W(240);
+}
+
+static class Rows
+{
+    /// Text size and stripes for each list's rows. A list has no border, so its
+    /// BorderBrush holds the stripe brush, and a theme change reaches it.
+    /// Every change that moves rows gives the list a new ItemsSource, which prepares every row again.
+    internal static void Setup(params ListView[] lists)
+    {
+        foreach (var list in lists)
+        {
+            list.ContainerContentChanging += (_, e) =>
+            {
+                if (e.InRecycleQueue) return;
+                // ListViewItem sets its own font size, so View → Text Size is applied to each row container.
+                e.ItemContainer.FontSize = Cols.FontSize;
+                Stripe(list, e.ItemContainer, e.ItemIndex);
+            };
+            list.RegisterPropertyChangedCallback(Control.BorderBrushProperty, (_, _) =>
+            {
+                if (list.ItemsPanelRoot is not { } panel) return;
+                foreach (var row in panel.Children.OfType<ListViewItem>()) Stripe(list, row, list.IndexFromContainer(row));
+            });
+            // The list's own clip lets a half-scrolled last row draw over the footer in a long register.
+            list.Loaded += (_, _) => // Parent is null until then
+            {
+                var host = ElementCompositionPreview.GetElementVisual((UIElement)list.Parent);
+                host.Clip ??= host.Compositor.CreateInsetClip();
+            };
+        }
+    }
+
+    /// On the row template's root (a Grid), because the stock ListViewItem never paints its own Background. The stripe is
+    /// translucent and lies over the hover and selection fill, so both still show.
+    static void Stripe(ListView list, SelectorItem row, int index)
+    {
+        if (row.ContentTemplateRoot is Panel p) p.Background = index % 2 == 1 ? list.BorderBrush : Clear;
+    }
+
+    static readonly Brush Clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // not null: the whole row takes clicks
 }
 
 /// A saved entry as plain text for the read-only two-line row.

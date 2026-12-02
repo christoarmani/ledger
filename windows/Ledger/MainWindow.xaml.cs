@@ -25,6 +25,9 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(Bar);
+        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
         ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
         Cols.Use(Prefs.TextSize);
@@ -68,6 +71,9 @@ public sealed partial class MainWindow : Window
         SetForegroundWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id));
     }
 
+    /// The window's own title too: the taskbar and Alt+Tab show it.
+    void SetTitle(string title) => AppWindow.Title = Bar.Title = title;
+
     // ---- Files ----
 
     void ShowWelcome(string? note)
@@ -75,7 +81,7 @@ public sealed partial class MainWindow : Window
         _file?.Dispose();
         _file = null;
         _shown = null;
-        AppWindow.Title = "Ledger";
+        SetTitle("Ledger");
         Nav.IsPaneVisible = false;
         Nav.MenuItems.Clear();
         Main.Content = new WelcomeView(note, () => NewFile_Click(this, new RoutedEventArgs()), () => OpenFile_Click(this, new RoutedEventArgs()));
@@ -91,7 +97,7 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = null;
         Prefs.LastFile = file.Path();
         Prefs.Save();
-        AppWindow.Title = $"Ledger — {Path.GetFileName(file.Path())}";
+        SetTitle($"Ledger — {Path.GetFileName(file.Path())}");
         Nav.IsPaneVisible = true;
         _today = DateOnly.FromDateTime(DateTime.Today);
         await RunDailyTasks();

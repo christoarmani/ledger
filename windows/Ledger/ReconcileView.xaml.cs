@@ -33,6 +33,7 @@ public sealed partial class ReconcileView : UserControl
     internal ReconcileView(LedgerFile file, long accountId, string accountName, Action changed, Action close)
     {
         InitializeComponent();
+        Rows.Setup(Payments, Deposits);
         _file = file;
         _accountId = accountId;
         _changed = changed;
@@ -73,9 +74,6 @@ public sealed partial class ReconcileView : UserControl
         DifferenceText.Text = Format.Money(_status.DifferenceCents);
         DifferenceText.Foreground = _status.DifferenceCents == 0 ? Normal : Critical;
     }
-
-    void List_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args) =>
-        args.ItemContainer.FontSize = Cols.FontSize;
 
     // A tick only changes the totals, so the lists stay where they are.
     async void Tick_Click(object sender, RoutedEventArgs e)

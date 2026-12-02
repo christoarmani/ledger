@@ -2,8 +2,12 @@
     x:Class="Ledger.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid RowDefinitions="Auto,*">
-        <MenuBar>
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+    <Grid RowDefinitions="Auto,Auto,*">
+        <TitleBar x:Name="Bar" />
+        <MenuBar Grid.Row="1">
             <MenuBarItem Title="File">
                 <MenuFlyoutItem Text="New File…" Click="NewFile_Click" />
                 <MenuFlyoutItem Text="Open File…" Click="OpenFile_Click" />
@@ -39,7 +43,7 @@
 
         <NavigationView
             x:Name="Nav"
-            Grid.Row="1"
+            Grid.Row="2"
             PaneDisplayMode="Left"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"

@@ -39,6 +39,7 @@ public sealed partial class ScheduledView : UserControl
     internal ScheduledView(LedgerFile file, Action changed, Action<long, long> goTo)
     {
         InitializeComponent();
+        Rows.Setup(MonthList, AllList);
         File = file;
         _changed = changed;
         _goTo = goTo;
@@ -90,9 +91,6 @@ public sealed partial class ScheduledView : UserControl
 
     void Previous_Click(object sender, RoutedEventArgs e) { _month = _month.AddMonths(-1); Reload(); }
     void Next_Click(object sender, RoutedEventArgs e) { _month = _month.AddMonths(1); Reload(); }
-
-    void List_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args) =>
-        args.ItemContainer.FontSize = Cols.FontSize;
 
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {

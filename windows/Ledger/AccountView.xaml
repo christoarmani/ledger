@@ -5,7 +5,7 @@
     xmlns:local="using:Ledger">
     <UserControl.Resources>
         <DataTemplate x:Key="ReadTemplate" x:DataType="local:ReadItem">
-            <Grid ColumnSpacing="8" Padding="0,4" Background="Transparent">
+            <Grid ColumnSpacing="8" Padding="12,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
@@ -38,7 +38,9 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="EditTemplate" x:DataType="local:EditItem">
-            <ContentPresenter Content="{x:Bind Row}" />
+            <Grid Padding="12,0">
+                <ContentPresenter Content="{x:Bind Row}" />
+            </Grid>
         </DataTemplate>
         <local:RowTemplates x:Key="Templates" Read="{StaticResource ReadTemplate}" Edit="{StaticResource EditTemplate}" />
     </UserControl.Resources>
@@ -71,27 +73,26 @@
             <TextBlock Grid.Column="5" Text="Deposit" TextAlignment="Right" />
             <TextBlock Grid.Column="6" Text="Balance" TextAlignment="Right" />
         </Grid>
-        <ListView
-            x:Name="List"
-            Grid.Row="2"
-            SelectionMode="Single"
-            ItemTemplateSelector="{StaticResource Templates}"
-            PreviewKeyDown="List_PreviewKeyDown"
-            DoubleTapped="List_DoubleTapped"
-            RightTapped="List_RightTapped"
-            ContainerContentChanging="List_ContainerContentChanging">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="12,0" />
-                    <Setter Property="MinHeight" Value="0" />
-                    <Setter Property="BorderThickness" Value="0,0,0,1" />
-                    <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                </Style>
-            </ListView.ItemContainerStyle>
-        </ListView>
-        <!-- Opaque: a half-scrolled last row can draw below its list. -->
-        <Border Grid.Row="3" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+        <Grid Grid.Row="2">
+            <ListView
+                x:Name="List"
+                BorderBrush="{ThemeResource RowStripeBrush}"
+                SelectionMode="Single"
+                ItemTemplateSelector="{StaticResource Templates}"
+                PreviewKeyDown="List_PreviewKeyDown"
+                DoubleTapped="List_DoubleTapped"
+                RightTapped="List_RightTapped">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="MinHeight" Value="0" />
+                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                        <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
+        </Grid>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="16,8">
             <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="BalanceText" FontWeight="SemiBold" />

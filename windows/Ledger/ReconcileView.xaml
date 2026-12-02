@@ -6,7 +6,7 @@
     <!-- Wireframe 6: tick entries against the statement. Replaces the register until Cancel, Finish Later or Done. -->
     <UserControl.Resources>
         <DataTemplate x:Key="TickTemplate" x:DataType="local:TickItem">
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="8" Padding="8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="32" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
@@ -24,7 +24,7 @@
         <Style x:Key="TickRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Padding" Value="0" />
         </Style>
     </UserControl.Resources>
 
@@ -37,17 +37,20 @@
         <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16" Padding="16,0">
             <Grid RowDefinitions="Auto,*">
                 <TextBlock Text="Payments and Checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
-                <ListView x:Name="Payments" Grid.Row="1" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
-                          ItemContainerStyle="{StaticResource TickRow}" ContainerContentChanging="List_ContainerContentChanging" />
+                <Grid Grid.Row="1">
+                    <ListView x:Name="Payments" BorderBrush="{ThemeResource RowStripeBrush}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
+                              ItemContainerStyle="{StaticResource TickRow}" />
+                </Grid>
             </Grid>
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
                 <TextBlock Text="Deposits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
-                <ListView x:Name="Deposits" Grid.Row="1" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
-                          ItemContainerStyle="{StaticResource TickRow}" ContainerContentChanging="List_ContainerContentChanging" />
+                <Grid Grid.Row="1">
+                    <ListView x:Name="Deposits" BorderBrush="{ThemeResource RowStripeBrush}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
+                              ItemContainerStyle="{StaticResource TickRow}" />
+                </Grid>
             </Grid>
         </Grid>
-        <!-- Opaque: a half-scrolled last row can draw below its list. -->
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24" Padding="16,12" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24" Padding="16,12"
               BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <StackPanel>
                 <TextBlock Text="Cleared Balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
