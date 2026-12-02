@@ -32,7 +32,7 @@ public sealed partial class AccountView : UserControl
     /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
     /// Kept in memory only: after a restart new entries start at today.
     static string? _lastNewDate;
-    static readonly Brush Negative = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+    internal static readonly Brush Negative = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
     // A null Foreground blanks the text, so positive balances get the normal text brush.
     static readonly Brush Positive = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
 
@@ -68,7 +68,9 @@ public sealed partial class AccountView : UserControl
             _names = new Names(_file);
             TransferButton.IsEnabled = _file.Accounts().Count(a => !a.Closed) >= 2;
             _nextCheck = _file.NextCheckNumber(AccountId);
-            BalanceText.Text = Format.Money(_file.EndingBalance(AccountId));
+            var balance = _file.EndingBalance(AccountId);
+            BalanceText.Text = Format.Money(balance);
+            BalanceText.Foreground = balance < 0 ? Negative : Positive;
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); return; }
         Show(showId);
@@ -107,6 +109,7 @@ public sealed partial class AccountView : UserControl
             BalanceBrush = t.BalanceCents < 0 ? Negative : Positive,
             Category = t.Category, // the category, "[Account]" for a transfer, or "--Split--"
             Memo = t.Memo,
+            Opacity = t.Cleared == Cleared.Reconciled ? 0.6 : 1,
         };
 
     static string ClrLetter(Cleared c) => c switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
