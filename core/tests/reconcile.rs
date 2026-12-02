@@ -192,3 +192,55 @@ fn update_details_keeps_register_changes() {
     assert!(l.update_reconcile(a, d(22), None, -600, line(600), None).is_err());
     assert_eq!(l.reconcile_session(a).unwrap().unwrap().statement_date, d(21), "nothing changed");
 }
+
+#[test]
+fn suggested_statement_date() {
+    let (_d, mut l, chk) = setup();
+    let card = l.create_account("Visa", AccountKind::Credit).unwrap();
+    let day = |s: &str| s.parse::<NaiveDate>().unwrap();
+    // Never reconciled.
+    assert_eq!(l.suggested_statement_date(chk, day("2026-12-02")).unwrap(), day("2026-11-30"));
+    assert_eq!(l.suggested_statement_date(chk, day("2026-12-31")).unwrap(), day("2026-12-31"));
+    assert_eq!(l.suggested_statement_date(chk, day("2027-01-05")).unwrap(), day("2026-12-31"));
+    assert_eq!(l.suggested_statement_date(card, day("2026-12-02")).unwrap(), day("2026-12-02"));
+    // A month after the last statement.
+    for (last, next) in [
+        ("2026-11-30", "2026-12-31"),
+        ("2027-01-31", "2027-02-28"),
+        ("2027-02-28", "2027-03-31"),
+        ("2027-12-14", "2028-01-14"),
+        ("2028-01-30", "2028-02-29"),
+    ] {
+        l.start_reconcile(card, day(last), None, 0, None, None).unwrap();
+        l.finish_reconcile(card, false).unwrap();
+        assert_eq!(l.suggested_statement_date(card, day("2026-12-02")).unwrap(), day(next), "after {last}");
+    }
+}
+
+#[test]
+fn statement_categories_are_remembered() {
+    let (_d, mut l, chk) = setup();
+    let sav = l.create_account("Savings", AccountKind::Savings).unwrap();
+    let interest = l.create_category(None, "Interest", true, "").unwrap();
+    let other = l.create_category(None, "Other", true, "").unwrap();
+    let fees = l.create_category(None, "Fees", false, "").unwrap();
+    let line = |day, cat| Some(StatementLine { amount_cents: 100, date: d(day), category_id: Some(cat) });
+    let got = |l: &Ledger, a| {
+        let c = l.statement_categories(a).unwrap();
+        (c.interest, c.service_charge)
+    };
+    assert_eq!(got(&l, chk), (None, None));
+
+    l.start_reconcile(chk, d(10), None, 0, line(10, fees), line(10, interest)).unwrap();
+    l.finish_reconcile(chk, false).unwrap();
+    assert_eq!(got(&l, chk), (Some(interest), Some(fees)));
+    assert_eq!(got(&l, sav), (Some(interest), Some(fees)), "another account's, until it has its own");
+
+    l.start_reconcile(sav, d(20), None, 100, None, line(20, other)).unwrap();
+    l.finish_reconcile(sav, false).unwrap();
+    assert_eq!(got(&l, sav), (Some(other), Some(fees)));
+    assert_eq!(got(&l, chk), (Some(interest), Some(fees)), "its own comes before a later one elsewhere");
+
+    l.edit_category(fees, "Fees", false, "", true).unwrap();
+    assert_eq!(got(&l, chk), (Some(interest), None), "hidden");
+}

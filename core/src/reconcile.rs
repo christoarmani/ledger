@@ -5,8 +5,9 @@
 //! Done is one undo op.
 
 use crate::ledger::{invalid, Error, Ledger, Result, Tx};
-use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
-use chrono::NaiveDate;
+use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
+use crate::schedules::{advance, Frequency};
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, OptionalExtension};
 
 /// A service charge or interest line entered with the statement details. `amount_cents` is positive.
@@ -15,6 +16,17 @@ pub struct StatementLine {
     pub amount_cents: i64,
     pub date: NaiveDate,
     pub category_id: Option<i64>,
+}
+
+/// The payees of the entries made from the statement details.
+const SERVICE_CHARGE: &str = "Service Charge";
+const INTEREST: &str = "Interest Earned";
+
+/// The categories last used for interest and service charges.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StatementCategories {
+    pub interest: Option<i64>,
+    pub service_charge: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -130,6 +142,37 @@ fn update_statement_txn(t: &mut Tx, account: i64, id: Option<i64>, new: Option<&
 }
 
 impl Ledger {
+    /// The statement date to start from: a month after the last one, where a month-end stays a month-end. Before the
+    /// first reconcile it is the latest month-end for checking and savings, and today for cash and credit cards.
+    pub fn suggested_statement_date(&self, account: i64, today: NaiveDate) -> Result<NaiveDate> {
+        let month_end = |d: NaiveDate| d.succ_opt().is_some_and(|n| n.day() == 1);
+        let a = self.account(account)?;
+        Ok(match (a.last_reconciled_on, a.kind) {
+            (Some(last), _) => advance(last, Frequency::Monthly, if month_end(last) { 31 } else { last.day() }),
+            (None, AccountKind::Cash | AccountKind::Credit) => today,
+            (None, _) if month_end(today) => today,
+            (None, _) => today.with_day(1).and_then(|d| d.pred_opt()).unwrap_or(today),
+        })
+    }
+
+    /// The categories to start from: this account's latest interest and service charge entries, else any account's.
+    /// Split entries and hidden categories don't count.
+    pub fn statement_categories(&self, account: i64) -> Result<StatementCategories> {
+        let last = |payee: &str| -> Result<Option<i64>> {
+            Ok(self
+                .conn
+                .query_row(
+                    "SELECT s.category_id FROM transactions t JOIN splits s ON s.transaction_id = t.id JOIN categories c ON c.id = s.category_id
+                     WHERE t.payee = ?2 COLLATE NOCASE AND c.hidden = 0 AND (SELECT count(*) FROM splits WHERE transaction_id = t.id) = 1
+                     ORDER BY t.account_id = ?1 DESC, t.date DESC, t.id DESC LIMIT 1",
+                    params![account, payee],
+                    |r| r.get(0),
+                )
+                .optional()?)
+        };
+        Ok(StatementCategories { interest: last(INTEREST)?, service_charge: last(SERVICE_CHARGE)? })
+    }
+
     /// Step 1 of reconcile. `prior` defaults to the sum of reconciled entries.
     pub fn start_reconcile(
         &mut self,
@@ -148,8 +191,8 @@ impl Ledger {
                 Some(p) => p,
                 None => reconciled_sum(t.conn(), account)?,
             };
-            let sc = service_charge.as_ref().map(|l| statement_txn(t, account, l, "Service Charge", -1)).transpose()?;
-            let int = interest.as_ref().map(|l| statement_txn(t, account, l, "Interest Earned", 1)).transpose()?;
+            let sc = service_charge.as_ref().map(|l| statement_txn(t, account, l, SERVICE_CHARGE, -1)).transpose()?;
+            let int = interest.as_ref().map(|l| statement_txn(t, account, l, INTEREST, 1)).transpose()?;
             t.insert(
                 "reconcile_sessions",
                 "INSERT INTO reconcile_sessions (account_id, statement_date, prior_balance, ending_balance, service_charge_txn_id, interest_txn_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -175,8 +218,8 @@ impl Ledger {
                 Some(p) => p,
                 None => reconciled_sum(t.conn(), account)?,
             };
-            let sc = update_statement_txn(t, account, sc, service_charge.as_ref(), "Service Charge", -1)?;
-            let int = update_statement_txn(t, account, int, interest.as_ref(), "Interest Earned", 1)?;
+            let sc = update_statement_txn(t, account, sc, service_charge.as_ref(), SERVICE_CHARGE, -1)?;
+            let int = update_statement_txn(t, account, int, interest.as_ref(), INTEREST, 1)?;
             t.change(
                 "reconcile_sessions",
                 account,

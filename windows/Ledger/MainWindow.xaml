@@ -5,7 +5,8 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Tabular: every digit is the same width, so dates and amounts line up down a column. Everything inside inherits it. -->
+    <Grid RowDefinitions="Auto,Auto,*" Typography.NumeralAlignment="Tabular">
         <TitleBar x:Name="Bar" />
         <MenuBar Grid.Row="1">
             <MenuBarItem Title="File">

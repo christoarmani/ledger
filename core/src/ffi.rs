@@ -61,7 +61,7 @@ impl Spike {
 use crate::categories::{CategoryFilter, CategoryRow};
 use crate::import::ImportReport;
 use crate::payees::Payee;
-use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementLine};
+use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
 use crate::schedules::{MonthSchedules, Schedule, ScheduleInput};
 use crate::search::SearchHit;
 use crate::{Account, AccountKind, Cleared, ConsistencyReport, Error, Ledger, RegisterRow, Txn, TxnInput};
@@ -232,6 +232,12 @@ impl LedgerFile {
     }
 
     // reconcile
+    pub fn suggested_statement_date(&self, account_id: i64, today: NaiveDate) -> Result<NaiveDate, Error> {
+        self.l().suggested_statement_date(account_id, today)
+    }
+    pub fn statement_categories(&self, account_id: i64) -> Result<StatementCategories, Error> {
+        self.l().statement_categories(account_id)
+    }
     pub fn start_reconcile(
         &self,
         account_id: i64,

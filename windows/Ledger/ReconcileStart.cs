@@ -9,13 +9,14 @@ namespace Ledger;
 /// Wireframe 5, like ReconcileStartSheet in mac/Ledger/Reconcile.swift: statement details, or Update Balance (a quick
 /// adjustment with no ticking). After Continue the session is started and `Started` is true.
 /// With a `session`, it changes the details of that open reconcile instead.
-sealed partial class ReconcileStartDialog : ContentDialog
+sealed partial class ReconcileStartDialog : Dialog
 {
     readonly LedgerFile _file;
     readonly Names _names;
     readonly long _accountId;
     readonly string _accountName;
     readonly bool _editing;
+    readonly string? _suggested;
     bool _updatingBalance;
 
     readonly TextBox _date = new() { Header = "Ending statement date" };
@@ -43,22 +44,30 @@ sealed partial class ReconcileStartDialog : ContentDialog
         DefaultButton = ContentDialogButton.Primary;
         Resources["ContentDialogMaxWidth"] = 760d;
 
-        _date.Text = Format.Date(DateOnly.FromDateTime(DateTime.Today));
+        if (session is null) _date.Text = _suggested = Format.Date(file.SuggestedStatementDate(accountId, Format.Iso(DateOnly.FromDateTime(DateTime.Today))));
         // Prior balance comes from the last reconcile: the sum of reconciled entries.
         _prior.Text = Format.Money(priorCents);
+        // The categories from last time. With no amount they are ignored.
+        var last = file.StatementCategories(accountId);
+        if (session?.Interest is null) _intCategory.Text = names.Of(last.Interest, null);
+        if (session?.ServiceCharge is null) _scCategory.Text = names.Of(last.ServiceCharge, null);
         if (session is { } s)
         {
             _date.Text = Format.Date(s.StatementDate);
             _ending.Text = Format.Money(s.EndingBalanceCents);
-            Fill(s.ServiceCharge, _scAmount, _scDate, _scCategory);
-            Fill(s.Interest, _intAmount, _intDate, _intCategory);
+            Fill(s.Interest, s.StatementDate, _intAmount, _intDate, _intCategory);
+            Fill(s.ServiceCharge, s.StatementDate, _scAmount, _scDate, _scCategory);
         }
         foreach (var b in new[] { _scCategory, _intCategory })
             b.TextChanged += (box, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = _names.Suggest(box.Text, _accountId); };
 
         _optional.Children.Add(new TextBlock { Text = "Optional", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], Margin = new Thickness(0, 8, 0, 0) });
-        _optional.Children.Add(Row("Service charge", _scAmount, _scDate, _scCategory));
         _optional.Children.Add(Row("Interest earned", _intAmount, _intDate, _intCategory));
+        _optional.Children.Add(Row("Service charge", _scAmount, _scDate, _scCategory));
+        // A blank date means the statement date, so that is what the empty boxes show.
+        void ShowStatementDate() => _scDate.PlaceholderText = _intDate.PlaceholderText = _date.Text;
+        ShowStatementDate();
+        _date.TextChanged += (_, _) => ShowStatementDate();
         var panel = new StackPanel { Spacing = 12, Width = 600 };
         foreach (var e in new UIElement[] { _date, _prior, _ending, _optional, _error }) panel.Children.Add(e);
         Content = panel;
@@ -68,11 +77,12 @@ sealed partial class ReconcileStartDialog : ContentDialog
         Opened += (_, _) => _ending.Focus(FocusState.Keyboard);
     }
 
-    void Fill(StatementLine? line, TextBox amount, TextBox date, AutoSuggestBox category)
+    /// A line on the statement date keeps its date blank, so it follows a corrected statement date.
+    void Fill(StatementLine? line, string statementDate, TextBox amount, TextBox date, AutoSuggestBox category)
     {
         if (line is null) return;
         amount.Text = Format.Money(line.AmountCents);
-        date.Text = Format.Date(line.Date);
+        if (line.Date != statementDate) date.Text = Format.Date(line.Date);
         category.Text = _names.Of(line.CategoryId, null);
     }
 
@@ -99,6 +109,7 @@ sealed partial class ReconcileStartDialog : ContentDialog
         PrimaryButtonText = "Update";
         SecondaryButtonText = "";
         _date.Header = "Date";
+        if (_date.Text == _suggested) _date.Text = Format.Date(DateOnly.FromDateTime(DateTime.Today)); // not a statement date
         _ending.Header = "Balance";
         _prior.Visibility = _optional.Visibility = Visibility.Collapsed;
         _error.Text = "";

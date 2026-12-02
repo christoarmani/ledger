@@ -9,7 +9,7 @@ namespace Ledger;
 
 /// Wireframe 3, like mac/Ledger/SplitEditor.swift. Lines are typed in the entry's own direction (a payment's lines as
 /// positive amounts); Done is allowed only when Remaining is 0.00. Cancel leaves the entry as it was.
-sealed partial class SplitEditor : ContentDialog
+sealed partial class SplitEditor : Dialog
 {
     readonly Names _names;
     readonly long _accountId;
@@ -158,7 +158,7 @@ sealed partial class SplitEditor : ContentDialog
 }
 
 /// Wireframe 4, like the Mac's TransferMoneySheet. From defaults to the account on screen.
-sealed partial class TransferMoneyDialog : ContentDialog
+sealed partial class TransferMoneyDialog : Dialog
 {
     readonly LedgerFile _file;
     readonly ComboBox _from = new() { Header = "From", HorizontalAlignment = HorizontalAlignment.Stretch };
