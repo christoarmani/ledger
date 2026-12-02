@@ -9,11 +9,15 @@
 /* Begin PBXBuildFile section */
 		58BDA43AFA4B45016D196CCC /* ledger_core.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEB11BB62FFAAD32EF874021 /* ledger_core.swift */; };
 		5C8BD5026E8359BFBBF9C626 /* LedgerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CCD766E564773A2A9602B /* LedgerApp.swift */; };
+		A64BBF5A0EDF4018AC474BE2 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20EBB6A589E025D080A0A6EB /* AppModel.swift */; };
+		B5FD1F103D69759D3F269A49 /* FirstRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		20EBB6A589E025D080A0A6EB /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		B58A729CF0C51D66DEEDC26A /* Ledger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ledger.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E52CCD766E564773A2A9602B /* LedgerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerApp.swift; sourceTree = "<group>"; };
+		F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunView.swift; sourceTree = "<group>"; };
 		FEB11BB62FFAAD32EF874021 /* ledger_core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ledger_core.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -21,6 +25,8 @@
 		386FEA08CC77E210641F703D /* Ledger */ = {
 			isa = PBXGroup;
 			children = (
+				20EBB6A589E025D080A0A6EB /* AppModel.swift */,
+				F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */,
 				E52CCD766E564773A2A9602B /* LedgerApp.swift */,
 			);
 			path = Ledger;
@@ -133,6 +139,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A64BBF5A0EDF4018AC474BE2 /* AppModel.swift in Sources */,
+				B5FD1F103D69759D3F269A49 /* FirstRunView.swift in Sources */,
 				5C8BD5026E8359BFBBF9C626 /* LedgerApp.swift in Sources */,
 				58BDA43AFA4B45016D196CCC /* ledger_core.swift in Sources */,
 			);

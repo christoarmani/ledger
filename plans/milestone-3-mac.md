@@ -102,6 +102,6 @@ Mac-specific rules for every step:
 - Verify: a notarized build installs, launches, and finds a test update.
 
 ## Open questions for Chris (ask when the step is reached, not before)
-- M3.0: App Sandbox off for the first builds — OK?
+- ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.
 - M3.10: who holds the Sparkle signing key.
