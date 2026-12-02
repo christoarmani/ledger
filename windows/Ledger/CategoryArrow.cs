@@ -27,6 +27,12 @@ static class CategoryArrow
     {
         // The register's box can be narrower than its names.
         var list = new ListView { ItemsSource = all, SelectedItem = all.Find(n => n == box.Text), IsItemClickEnabled = true, Width = Math.Max(240, box.ActualWidth), MaxHeight = 300 };
+        // The spacing of a ComboBox's list: the highlight is 5 px in from the sides and 6 px from the top and bottom, and rows are 37 px. A ListView's own is 4, 2 and 40.
+        list.Padding = new Thickness(1, 4, 1, 4);
+        var row = new Style(typeof(ListViewItem)) { BasedOn = (Style)Application.Current.Resources["DefaultListViewItemStyle"] };
+        row.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(15, 7, 11, 9)));
+        row.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 37d));
+        list.ItemContainerStyle = row;
         // Based on the stock style, which has the rounded corners.
         var flush = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Application.Current.Resources["DefaultFlyoutPresenterStyle"] };
         flush.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
