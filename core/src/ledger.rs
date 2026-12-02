@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
 const UNDO_KEEP: i64 = 50;
 
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+#[uniffi(flat_error)]
+pub enum LedgerError {
     #[error("This file is already open")]
     AlreadyOpen,
     #[error("This file was made by a newer version of Ledger")]
@@ -28,6 +29,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
+/// Called `LedgerError` across the bindings (Swift already has `Error`).
+pub type Error = LedgerError;
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub fn invalid<T>(msg: impl Into<String>) -> Result<T> {

@@ -12,8 +12,16 @@ pub mod register;
 pub mod schedules;
 pub mod search;
 
-pub use ledger::{Error, Ledger, Result, Tx};
+pub use ledger::{Error, Ledger, LedgerError, Result, Tx};
 pub use money::Money;
 pub use register::*;
 
 uniffi::setup_scaffolding!();
+
+// Dates cross the bindings as "YYYY-MM-DD" strings.
+use chrono::NaiveDate;
+uniffi::custom_type!(NaiveDate, String, {
+    remote,
+    try_lift: |s| Ok(s.parse()?),
+    lower: |d| d.to_string(),
+});

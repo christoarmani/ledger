@@ -5,7 +5,7 @@ use crate::register::{add_in, load_txn, Cleared, SplitInput, Txn, TxnInput};
 use chrono::{Datelike, Months, NaiveDate};
 use rusqlite::{params, OptionalExtension};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Frequency {
     Weekly,
     Biweekly,
@@ -36,7 +36,7 @@ impl Frequency {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ScheduleLine {
     pub account_id: i64,
     pub payee: String,
@@ -45,7 +45,7 @@ pub struct ScheduleLine {
     pub splits: Vec<SplitInput>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ScheduleInput {
     pub name: String,
     /// bill | income | group
@@ -58,7 +58,7 @@ pub struct ScheduleInput {
     pub lines: Vec<ScheduleLine>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Schedule {
     pub id: i64,
     pub input: ScheduleInput,
@@ -66,7 +66,7 @@ pub struct Schedule {
     pub amount_cents: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MonthSchedules {
     pub transactions: Vec<Txn>,
     pub payments_cents: i64,

@@ -5,7 +5,7 @@ use crate::register::load_txn;
 use chrono::{Months, NaiveDate};
 use rusqlite::{params, OptionalExtension};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Payee {
     pub id: i64,
     pub name: String,
@@ -25,7 +25,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Payee> {
 pub(crate) fn memorize(t: &mut Tx, txn_id: i64) -> Result<()> {
     let x = load_txn(t.conn(), txn_id)?;
     let name = x.payee.trim();
-    if name.is_empty() || x.void {
+    if name.is_empty() || x.is_void {
         return Ok(());
     }
     let split = x.splits.len() > 1;

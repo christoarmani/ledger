@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AccountKind {
     Checking,
     Savings,
@@ -37,7 +37,7 @@ impl AccountKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
 pub enum Cleared {
     #[default]
     None,
@@ -63,7 +63,7 @@ impl Cleared {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Account {
     pub id: i64,
     pub name: String,
@@ -73,7 +73,7 @@ pub struct Account {
     pub last_reconciled_on: Option<NaiveDate>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct SplitInput {
     pub category_id: Option<i64>,
     pub transfer_account_id: Option<i64>,
@@ -81,7 +81,7 @@ pub struct SplitInput {
     pub memo: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TxnInput {
     pub account_id: i64,
     pub date: NaiveDate,
@@ -92,7 +92,7 @@ pub struct TxnInput {
     pub splits: Vec<SplitInput>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Split {
     pub id: i64,
     pub category_id: Option<i64>,
@@ -102,7 +102,7 @@ pub struct Split {
     pub memo: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Txn {
     pub id: i64,
     pub account_id: i64,
@@ -111,18 +111,18 @@ pub struct Txn {
     pub payee: String,
     pub memo: String,
     pub cleared: Cleared,
-    pub void: bool,
+    pub is_void: bool,
     pub amount_cents: i64,
     pub splits: Vec<Split>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RegisterRow {
     pub txn: Txn,
     pub balance_cents: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConsistencyReport {
     /// Transfer splits with no mirror (imported sides whose partner wasn't found). Reported, not a failure.
     pub unmatched_transfers: i64,
@@ -148,7 +148,7 @@ pub(crate) fn load_txn(c: &Connection, id: i64) -> Result<Txn> {
                     payee: r.get(4)?,
                     memo: r.get(5)?,
                     cleared: Cleared::None,
-                    void: r.get(7)?,
+                    is_void: r.get(7)?,
                     amount_cents: 0,
                     splits: vec![],
                 })
@@ -281,7 +281,7 @@ fn sync_mirrors(t: &mut Tx, src_id: i64) -> Result<()> {
             "transactions",
             mt,
             "UPDATE transactions SET date = ?2, payee = ?3, chk_no = ?4, memo = ?5, void = ?6 WHERE id = ?1",
-            params![mt, src.date, src.payee, src.chk_no, memo, src.void],
+            params![mt, src.date, src.payee, src.chk_no, memo, src.is_void],
         )?;
         let void_orig: Option<i64> = t.conn().query_row(
             "SELECT void_original_cents FROM splits WHERE id = ?1",
@@ -305,7 +305,7 @@ fn create_mirror(t: &mut Tx, src: &Txn, s: &SplitInput, split_id: i64, multi: bo
     let mt = t.insert(
         "transactions",
         "INSERT INTO transactions (account_id, date, chk_no, payee, memo, cleared, void) VALUES (?1, ?2, ?3, ?4, ?5, 'none', ?6)",
-        params![target, src.date, src.chk_no, src.payee, memo, src.void],
+        params![target, src.date, src.chk_no, src.payee, memo, src.is_void],
     )?;
     let mirror_input = SplitInput { category_id: None, transfer_account_id: Some(src.account_id), amount_cents: -s.amount_cents, memo: s.memo.clone() };
     let ms = insert_split(t, mt, &mirror_input, Some(split_id))?;
@@ -423,7 +423,7 @@ impl Ledger {
             let g = group(t.conn(), &txn)?;
             guard(&g, allow_reconciled)?;
             for x in &g {
-                if x.void == void {
+                if x.is_void == void {
                     continue;
                 }
                 t.change("transactions", x.id, "UPDATE transactions SET void = ?2 WHERE id = ?1", params![x.id, void])?;
@@ -500,7 +500,7 @@ impl Ledger {
                         payee: r.get(4)?,
                         memo: r.get(5)?,
                         cleared: Cleared::parse(&r.get::<_, String>(6)?)?,
-                        void: r.get(7)?,
+                        is_void: r.get(7)?,
                         amount_cents: split.amount_cents,
                         splits: vec![split],
                     },
@@ -623,7 +623,7 @@ pub(crate) fn set_cleared_in(t: &mut Tx, id: i64, cleared: Cleared) -> Result<()
 pub(crate) fn edit_in(t: &mut Tx, id: i64, input: &TxnInput, allow_reconciled: bool) -> Result<()> {
     let old = load_txn(t.conn(), id)?;
     validate(t.conn(), input)?;
-    if old.void {
+    if old.is_void {
         return invalid("un-void this entry before editing it");
     }
     let new_total: i64 = input.splits.iter().map(|s| s.amount_cents).sum();

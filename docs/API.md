@@ -1,0 +1,73 @@
+# Ledger core API (what the apps call)
+
+The apps talk to one object, `LedgerFile` (in `core/src/ffi.rs`), generated for Swift (UniFFI) and C#
+(`uniffi-bindgen-cs`). Linux calls the same functions on `ledger_core::Ledger` directly. Names below are the
+Rust ones; Swift and C# use their own casing (`create_account` → `createAccount` / `CreateAccount`).
+
+Conventions:
+- **Money** is integer cents (`i64`). From the account's point of view: + into the account, − out of it.
+  A credit-card charge is negative; a negative card balance is money owed.
+- **Dates** are `"YYYY-MM-DD"` strings. The apps show them as M/D/YYYY.
+- **Errors** are `LedgerError`: `AlreadyOpen`, `TooNew`, `Reconciled`, `NotFound`, `Invalid` (with a message
+  that can be shown to the user), `NothingToUndo`, `Db`, `Io`.
+- Every change is one undo step; `undo()` reverses the latest one (last 50 kept). Import and restore aren't undoable.
+
+## Files
+| Call | Notes |
+|---|---|
+| `LedgerFile.create(path)` / `LedgerFile.open(path)` | A second open of an open file fails with `AlreadyOpen`. A file from a newer Ledger fails with `TooNew`. |
+| `import_qif(qif_path, out_path, details_path?, today)` | Makes a **new** file. Returns the open file and an `ImportReport` (per-account balances, counts). |
+| `path()`, `undo()`, `can_undo()`, `setting(key)`, `set_setting(key, value?)`, `check_consistency()` | |
+
+Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (0/12/18/24). The apps keep their own
+per-computer preferences (text size, last file) outside the `.ldg` file.
+
+## Accounts
+`accounts()` (sidebar order), `create_account(name, kind)`, `rename_account`, `reorder_accounts(ids)`,
+`set_account_closed`, `ending_balance` (includes post-dated), `balance_as_of(date)`, `cleared_balance`.
+`Account.last_reconciled_on` is the sidebar's reconcile date.
+
+## Register
+- `register(account)` → rows in order (date, check number, entry order) with `balance_cents` running balance.
+  Each row's `txn` has `splits`; one split with a category is a normal entry, several splits show as "--Split--",
+  a split with `transfer_account_id` shows as `[Account]`.
+- `add_transaction(TxnInput)`, `edit_transaction(id, TxnInput, allow_reconciled)`, `delete_transaction(id, allow_reconciled)`,
+  `set_void(id, is_void, allow_reconciled)`, `set_cleared(id, cleared)` (the Clr column; not synced across a transfer).
+- **Reconciled guard:** amount, date or account changes, delete and void on a reconciled entry fail with
+  `Reconciled`. Ask "This entry is reconciled. Changing it will change your reconciled balance." and retry with
+  `allow_reconciled = true`.
+- Transfers: put `transfer_account_id` on a split; the other side is created and kept in sync. Editing the other
+  side of a split transfer can change only its amount, payee, date, Chk # and memo (otherwise `Invalid`, telling
+  the user to edit the split).
+- `transfer_money(from, to, amount_cents, date, memo)` for the Transfer Money dialog (amount positive).
+- `next_check_number(account)`, `transaction(id)`, `register_position(txn)` → `{account_id, row}` for "jump to".
+- `payee_defaults(name)` for autofill: `amount_cents`, `category_id`, `is_split`.
+
+## Reconcile
+`start_reconcile(account, statement_date, prior?, ending, service_charge?, interest?)` → `reconcile_items(account)`
+(split by sign into Payments/Deposits) → `toggle_cleared(txn)` / `mark_all(account)` → `reconcile_status(account)`
+(cleared, ending, difference). Finish Later = just close the window; `reconcile_session(account)` resumes it.
+`cancel_reconcile(account)` undoes the session. `finish_reconcile(account, create_adjustment)` — with a non-zero
+difference, offer the adjustment first, then pass `true`. `update_balance(account, date, target)` for Update Balance.
+
+## Scheduled
+`schedules()` (All tab), `create_schedule(ScheduleInput)`, `edit_schedule`, `delete_schedule`,
+`run_due_schedules(today)` (call at launch and when the date changes; catches up missed ones),
+`schedules_this_month(year, month)` (This Month tab with Payments/Deposits totals).
+
+## Payees, categories, search, export
+`payees(search)`, `edit_payee`, `delete_payee`, `merge_payee(id, new_name)` (also Rename),
+`apply_payee_auto_delete(today)` (call at launch).
+`categories(search, filter)` (filter All/Income/Expense/Transfer), `create_category(parent?, name, income, description)`,
+`edit_category`, `delete_category(id, replacement?)` (in use → replacement required).
+`search(query, account?)` → hits with `account_name` and `register_position`.
+`export_csv(path, account?, from, to)` → row count.
+
+## Backup
+`backup_to(path)` (Back Up Now), `daily_backup_if_due(today)` (at launch and on date change),
+`backup_status(today)` (sidebar: last success, days since, last error, `warning` after 3 days),
+`restore(from)` (keeps "<Owner> before-restore …ldg" beside the file; on failure the file stays as it was).
+
+## Performance
+Register query on 50,000 rows crosses the Swift bindings in about 50 ms on the Mac (see BINDINGS.md). Real-file
+timing is measured in step 6; if over 100 ms, paging is added before Milestone 2.

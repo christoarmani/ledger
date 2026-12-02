@@ -98,8 +98,8 @@ fn voiding_either_side_voids_both_and_unvoid_restores() {
     let m = mirror_txn(&t.l, a, 0);
     t.l.set_void(m.id, true, false).unwrap();
     let src = t.l.transaction(a).unwrap();
-    assert!(src.void && src.amount_cents == 0);
-    assert!(t.l.transaction(m.id).unwrap().void);
+    assert!(src.is_void && src.amount_cents == 0);
+    assert!(t.l.transaction(m.id).unwrap().is_void);
     assert_eq!(t.l.ending_balance(t.sav).unwrap(), 0);
     t.l.check_consistency().unwrap();
     t.l.set_void(a, false, false).unwrap();

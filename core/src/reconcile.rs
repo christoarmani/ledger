@@ -10,14 +10,14 @@ use chrono::NaiveDate;
 use rusqlite::{params, OptionalExtension};
 
 /// A service charge or interest line entered with the statement details. `amount_cents` is positive.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct StatementLine {
     pub amount_cents: i64,
     pub date: NaiveDate,
     pub category_id: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ReconcileSession {
     pub account_id: i64,
     pub statement_date: NaiveDate,
@@ -25,7 +25,7 @@ pub struct ReconcileSession {
     pub ending_balance_cents: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ReconcileStatus {
     pub cleared_balance_cents: i64,
     pub ending_balance_cents: i64,

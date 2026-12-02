@@ -4,7 +4,7 @@ use crate::ledger::{invalid, Error, Ledger, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum CategoryFilter {
     All,
     Income,
@@ -12,7 +12,7 @@ pub enum CategoryFilter {
     Transfer,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CategoryRow {
     /// Category id, or the account id for a transfer row.
     pub id: i64,

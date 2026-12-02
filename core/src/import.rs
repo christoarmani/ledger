@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AccountReport {
     pub id: i64,
     pub name: String,
@@ -25,11 +25,17 @@ pub struct AccountReport {
     pub unmatched_transfers: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SkippedAccount {
+    pub name: String,
+    pub qif_type: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct ImportReport {
     pub accounts: Vec<AccountReport>,
-    /// (name, QIF type) of accounts left out: Oth A, Oth L, Invst and unknown types.
-    pub skipped_accounts: Vec<(String, String)>,
+    /// Accounts left out: Oth A, Oth L, Invst and unknown types.
+    pub skipped_accounts: Vec<SkippedAccount>,
     pub transfer_pairs: i64,
     /// Transfer sides pointing at a skipped (unsupported) account.
     pub transfers_to_unsupported: i64,
@@ -40,8 +46,8 @@ pub struct ImportReport {
     pub distinct_payees: i64,
     pub memorized_payees: i64,
     pub categories: i64,
-    pub unknown_sections: BTreeMap<String, usize>,
-    pub ignored_fields: BTreeMap<String, usize>,
+    pub unknown_sections: HashMap<String, u64>,
+    pub ignored_fields: HashMap<String, u64>,
     pub warnings: Vec<String>,
 }
 
@@ -107,8 +113,8 @@ fn details(r: &ImportReport, unmatched: &[String]) -> String {
         );
     }
     s.push_str("\nSkipped accounts\n");
-    for (n, k) in &r.skipped_accounts {
-        let _ = writeln!(s, "  {n} ({k})");
+    for a in &r.skipped_accounts {
+        let _ = writeln!(s, "  {} ({})", a.name, a.qif_type);
     }
     s.push_str("\nUnmatched transfer sides (date, account, payee, amount, other account)\n");
     for u in unmatched {
@@ -210,8 +216,8 @@ fn cleared(c: QCleared) -> Cleared {
 
 fn write_all(tx: &Transaction, file: &qif::QifFile) -> Result<(ImportReport, Vec<String>)> {
     let mut r = ImportReport {
-        unknown_sections: file.unknown_sections.clone(),
-        ignored_fields: file.ignored_fields.clone(),
+        unknown_sections: file.unknown_sections.iter().map(|(k, v)| (k.clone(), *v as u64)).collect(),
+        ignored_fields: file.ignored_fields.iter().map(|(k, v)| (k.clone(), *v as u64)).collect(),
         warnings: file.warnings.clone(),
         ..Default::default()
     };
@@ -238,7 +244,7 @@ fn write_all(tx: &Transaction, file: &qif::QifFile) -> Result<(ImportReport, Vec
             Some(_) => {}
             None => {
                 unsupported.insert(a.name.clone(), ());
-                r.skipped_accounts.push((a.name.clone(), kind_name(a.kind).into()));
+                r.skipped_accounts.push(SkippedAccount { name: a.name.clone(), qif_type: kind_name(a.kind).into() });
             }
         }
     }

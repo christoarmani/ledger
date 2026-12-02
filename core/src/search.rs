@@ -12,7 +12,7 @@ use std::path::Path;
 
 const MAX_HITS: usize = 1000;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SearchHit {
     pub txn: Txn,
     pub account_name: String,

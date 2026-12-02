@@ -10,7 +10,7 @@ use std::time::Duration;
 const KEEP: usize = 30;
 const WARN_AFTER_DAYS: i64 = 3;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BackupStatus {
     pub last_success: Option<NaiveDate>,
     pub days_since: Option<i64>,
