@@ -29,6 +29,9 @@ public sealed partial class AccountView : UserControl
     ObservableCollection<object> _items = [];
     EditItem? _edit;
     string? _nextCheck;
+    /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
+    /// Kept in memory only: after a restart new entries start at today.
+    static string? _lastNewDate;
     static readonly Brush Negative = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
     // A null Foreground blanks the text, so positive balances get the normal text brush.
     static readonly Brush Positive = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
@@ -115,7 +118,7 @@ public sealed partial class AccountView : UserControl
     void AddNewRow(bool focus)
     {
         var row = MakeEditRow();
-        row.DateBox.Text = _rows.Length > 0 ? Format.Date(_rows[^1].Date) : Format.Date(DateOnly.FromDateTime(DateTime.Today));
+        row.DateBox.Text = _lastNewDate ?? Format.Date(DateOnly.FromDateTime(DateTime.Today));
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -224,6 +227,7 @@ public sealed partial class AccountView : UserControl
             else _file.EditTransaction(edit.Id, input, allow);
         });
         if (!saved) return;
+        if (edit.IsNew) _lastNewDate = Format.Date(input.Date);
         _sidebarChanged();
         Reload(); // and a new blank row, cursor in Date
     }
