@@ -32,7 +32,7 @@ jobs:
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build
           APP=mac/build/Build/Products/Release/Ledger.app
           codesign --verify --deep --strict "$APP"
-          lipo "$APP/Contents/MacOS/Ledger" -verify_arch arm64 x86_64
+          lipo -archs "$APP/Contents/MacOS/Ledger" | grep arm64 | grep x86_64
           mkdir dist
           ditto -c -k --keepParent "$APP" "dist/Ledger-$VERSION.zip"
       - name: Sign the update and write the appcast
