@@ -1,0 +1,107 @@
+# Milestone 3 — Mac app (detailed plan)
+
+Written 2026-12-01, after the register prototype (`mac/RegisterPrototype/FINDINGS.md`). Replaces the outline in
+`ledger-build-plan.md`. The workflow rules in that plan apply to every step here (direct to `main`, commit as
+christoarmani, stage by name, no real data in git or chat, invariants).
+
+Mac-specific rules for every step:
+- Load `ponytail:ponytail` for non-visual code; `swiftui-native-check`, `swiftui-reuse-and-match` and
+  `native-first-swiftui` for every UI change. `code-review` before each step's commit; `security-review` for M3.1
+  (file opening), M3.9 (backup/restore) and M3.10 (export, updates).
+- **Anything not on the "approved bespoke" list below stops for Chris's OK first**, with the closest native option.
+- A step is done only when it is seen working in the running app, with screenshots of each screen it adds (light
+  and dark), on an invented file — never Chris's real file.
+- Wireframe numbers refer to `docs/wireframes.html`. Windows-only screens (2) are skipped.
+
+## Approved bespoke (so far)
+- Register: AppKit `NSTableView` in an `NSViewRepresentable`, SwiftUI rows in `NSHostingView` (Chris, 2026-12-01,
+  after the List failed to open at the bottom: 6 s at 6,000 rows).
+- Register row: hand-built two-line row, plain text, only the edited row swaps to fields (Chris, "Custom List row").
+- Date field keys + / − / T (SPEC).
+
+## Needs Chris's OK when reached (native option in brackets)
+- Text Size Small/Medium/Large: font sizes chosen by the app [`.controlSize` + `.font(.body/.title3)` steps].
+- Clr column click-to-cycle as a text glyph [a `Picker` menu].
+- Payee autocomplete pop-up in the edit row [`TextField` + `.searchSuggestions` style list, or `NSComboBox`].
+- Reconcile tick columns: two side-by-side `Table`s with a check column [one `Table` with a section per sign].
+- Backup warning at the bottom of the sidebar [`.safeAreaInset(edge: .bottom)` with a `Label` + `StatusDot`].
+
+## Steps
+
+### M3.0 Project and bindings
+- Xcode project `mac/Ledger.xcodeproj`, app target `Ledger`, macOS 14, bundle id `com.christoarmani.ledger`,
+  team 4Z4N8C379F, hardened runtime, App Sandbox off for now (user-picked files anywhere, NAS backups); revisit
+  before release.
+- `mac/build-core.sh`: `cargo build --release` for `aarch64-apple-darwin` and `x86_64-apple-darwin`, `lipo` into
+  one static lib, run `uniffi-bindgen` to `mac/Generated/` (Swift + header + modulemap). A Run Script build phase
+  calls it; `Generated/` is gitignored.
+- Verify: the app launches and shows `core_version()`; a Release build runs on both architectures (`lipo -info`).
+
+### M3.1 Open, create, first run (wireframe 13)
+- `LedgerFile` is owned by one `@Observable @MainActor AppModel`; core calls run on a background actor
+  (`swift-concurrency-6-2`), results published on the main actor.
+- First run: Import from Quicken / Create new file / Open existing file. Default folder `~/Ledger`; warn when inside
+  iCloud Drive, OneDrive or Dropbox. Last file remembered in `UserDefaults` (per computer, not in the `.ldg`).
+- `AlreadyOpen` and `TooNew` shown as alerts with the core's message.
+- Single window (`Window` scene, not `WindowGroup`) so a second window can't open the same file.
+- Verify: create, quit, relaunch reopens it; open the same file from a second copy of the app → "already open".
+
+### M3.2 Main window shell (wireframe 1)
+- `NavigationSplitView`: sidebar `List(.sidebar)` grouped Spending / Savings / Credit, ending balance and last
+  reconcile date per row, drag to reorder (`reorder_accounts`), Show Closed toggle. New Account sheet.
+- Toolbar: Reconcile, Transfer Money, Scheduled, Search. Menus in the system menu bar: File (New, Open, Import,
+  Back Up Now, Restore, Export CSV), Edit (Undo bound to `undo()`/`can_undo()`), View (Text Size).
+- Verify: accounts from the sample fixture import show with the fixture's balances (docs/QIF.md).
+
+### M3.3 Register (wireframe 1)
+- Move the prototype's `RegisterTable` + rows into the app, fed by `register(account)`; the prototype stays as is
+  for reference and is deleted at the end of M3.
+- Edit row: Date · Chk # · Payee · Payment · Deposit · Category · Memo, Tab order per SPEC, Enter saves and opens
+  a new row, Esc cancels. Payee pick fills `payee_defaults` and jumps to Payment. Chk # suggests
+  `next_check_number`. Category field accepts `[Account]` for transfers.
+- Reconciled guard: on `Reconciled`, confirmation dialog with the core's text, retry with `allow_reconciled`.
+- Void and Delete from the row's context menu; in-register filter via `.searchable`.
+- Fix from the prototype: Date column 84 → about 90 pt in edit mode.
+- Verify: the prototype checks again on the real app (open at the bottom < 100 ms at 30,000 rows, Tab/Enter/Esc,
+  +/−/T now checked too), plus add/edit/transfer/void/undo round trips.
+
+### M3.4 Split editor (3) and Transfer Money (4)
+- Sheets (`SheetWidth.large` / `.small`). Split: `Table` of Category · Memo · Amount, Remaining, Done only at 0.00.
+- Verify: a 3-line split with a transfer line shows in both registers; Cancel leaves it unchanged.
+
+### M3.5 Reconcile (5, 6)
+- Step 1 sheet (grouped `Form`); step 2 window with the tick columns, Mark All, Finish Later, totals; adjustment
+  offer on Done with a difference; Update Balance.
+- Verify: reconcile the fixture's checking account to zero; Finish Later then resume; Cancel restores ticks.
+
+### M3.6 Scheduled (7, 8, 9)
+- This Month / All tabs (`Picker(.segmented)`), month arrows, schedule editor sheet incl. Group lines.
+- `run_due_schedules` at launch and on `NSCalendarDayChanged`.
+- Verify: a monthly schedule dated last month is entered at launch; the day-change path with a faked date.
+
+### M3.7 Payees (10) and Categories (11)
+- `Table` + `.searchable`; Edit/Delete/Merge sheets; auto-delete setting; category type filter, 3-level limit,
+  delete with replacement.
+- Verify: merge two payees; delete an in-use category with a replacement.
+
+### M3.8 Search across accounts (12)
+- `search(query, nil)` results in a `Table`; double-click jumps via `register_position`.
+
+### M3.9 Import check (14), Backup settings (15), Restore
+- Import: pick a QIF, show the per-account table with a box to type Quicken's balance; Done only when all match.
+- Backup: `Settings {}` scene page (folder picker, last backup, status); `daily_backup_if_due` at launch and on day
+  change; Back Up Now save panel; Restore with a confirmation.
+- Verify on the invented fixture only: import matches docs/QIF.md; backup to a folder, unplug (missing folder) →
+  warning after 3 days (faked date); restore and undo the restore via the before-restore copy.
+
+### M3.10 Export CSV (16), Text Size, updates, release
+- Export sheet: account or all, date range, save panel → `export_csv`.
+- Sparkle 2 via SPM, appcast on GitHub Releases, EdDSA key kept out of git (Keychain + GitHub secret).
+- GitHub Actions workflow for a `mac-v*` tag: build, sign, notarize, zip, appcast. Needs the `workflow` token scope
+  (still missing) and Chris's Developer ID secrets — both his to add.
+- Verify: a notarized build installs, launches, and finds a test update.
+
+## Open questions for Chris (ask when the step is reached, not before)
+- M3.0: App Sandbox off for the first builds — OK?
+- M3.3: each item in "Needs Chris's OK" above.
+- M3.10: who holds the Sparkle signing key.
