@@ -108,7 +108,11 @@ impl Ledger {
         drop(std::mem::replace(&mut self.conn, Connection::open_in_memory()?));
         // 3. Keep the current file aside.
         let aside = dir.join(format!("{owner} before-restore {}.ldg", Local::now().format("%Y-%m-%d %H%M")));
-        std::fs::copy(&path, &aside)?;
+        if let Err(e) = std::fs::copy(&path, &aside) {
+            let _ = std::fs::remove_file(&staged);
+            *self = Ledger::open(&path)?;
+            return Err(e.into());
+        }
         // 4. Replace and reopen; on any failure put the original back.
         let swap = std::fs::rename(&staged, &path).map_err(Error::from).and_then(|_| Ledger::open(&path));
         match swap {
