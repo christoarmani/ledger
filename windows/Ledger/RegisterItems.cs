@@ -33,7 +33,7 @@ public static class Cols
     public static GridLength TickChk => W(44);
     public static GridLength TickAmount => W(80);
     /// The narrowest the main area can be. The register needs its fixed columns, 160 for Payee (Category and Split… share it),
-    /// the gaps and the side padding; the Categories toolbar needs 850 at every text size.
+    /// the gaps and the side padding; 850 leaves room for every page's toolbar.
     public static double MinWidth => Math.Max(850,
         new[] { Date, Chk, W(160), Amount, Clr, Deposit, Balance }.Sum(c => c.Value) + 6 * 8 + 2 * 16);
 }

@@ -84,7 +84,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Categories
 - Nested parent:child up to 3 levels. Fields: Name, Type (Income / Expense; transfers shown as `[Account]`), Description, Hide.
-- All-categories list with search and type filter. No Group or Tax Line Item.
+- All-categories list with search and type filter. No Group or Tax Line Item. Double-click edits; right-click → Edit or Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Search
 - In-register filter, plus search across all accounts (payee, memo, amount, Chk #) with jump to transaction.

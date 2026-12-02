@@ -6,7 +6,7 @@
     <!-- Wireframe 11: categories nested up to 3 levels, shown by indent. Transfers aren't listed. -->
     <UserControl.Resources>
         <DataTemplate x:Key="CategoryTemplate" x:DataType="local:CategoryItem">
-            <Grid ColumnSpacing="8" Padding="12,0">
+            <Grid ColumnSpacing="8" Padding="16,2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
@@ -30,13 +30,11 @@
                 <SelectorBarItem x:Name="ExpenseTab" Text="Expense" />
             </SelectorBar>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="EditButton" Content="Edit…" IsEnabled="False" Click="Edit_Click" />
-                <Button x:Name="DeleteButton" Content="Delete…" IsEnabled="False" Click="Delete_Click" />
-                <Button Content="New Category…" Click="New_Click" />
                 <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search categories" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+                <Button Content="New Category…" Style="{StaticResource AccentButtonStyle}" Click="New_Click" />
             </StackPanel>
         </Grid>
-        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
@@ -50,15 +48,9 @@
         </Grid>
         <Grid Grid.Row="2">
             <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource CategoryTemplate}"
-                      SelectionChanged="List_SelectionChanged" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="MinHeight" Value="0" />
-                        <Setter Property="Padding" Value="0" />
-                    </Style>
-                </ListView.ItemContainerStyle>
-            </ListView>
+                      DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown"
+                      ContextRequested="List_ContextRequested"
+                      ItemContainerStyle="{StaticResource ListRow}" />
         </Grid>
     </Grid>
 </UserControl>
