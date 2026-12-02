@@ -103,7 +103,7 @@ Mac-specific rules for every step:
 - Done 2026-12-02: Export CSV, Text Size, sidebar backup warning, Sparkle 2.10.1 ("Check for Updates…", check on every launch), release workflow `.github/workflows/mac-release.yml`.
 - Releases are **un-notarized** (ad-hoc signed, hardened runtime off in CI) until there's a paid Apple account, which is on hold (Chris, 2026-12-02). First download needs Open Anyway. Sparkle's EdDSA key verifies updates.
 - The appcast is an asset of the fixed release `mac-appcast`, so Windows releases can't displace it.
-- Verified with a throwaway key and local feed: an ad-hoc 0.1.0 found, installed and relaunched into 0.1.1. Open: the first real `mac-v*` tag (ask Chris first), and notarization.
+- Verified with a throwaway key and local feed: an ad-hoc 0.1.0 found, installed and relaunched into 0.1.1. Release workflow dry run passed on GitHub 2026-12-02 (run 46884951085, `xcode-27` runner with Xcode 27.2; Xcode 26.6's compiler crashes on the Release build). Open: the first real `mac-v*` tag (ask Chris first), which also creates the feed, and notarization.
 - Export sheet: account or all, date range, save panel → `export_csv`.
 - Sparkle 2 via SPM, appcast on GitHub Releases, EdDSA key kept out of git (Keychain + GitHub secret).
 - GitHub Actions workflow for a `mac-v*` tag: build, sign, notarize, zip, appcast. The `workflow` token
