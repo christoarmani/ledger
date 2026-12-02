@@ -213,6 +213,8 @@ public sealed partial class AccountView : UserControl
     {
         if (_edit is not { } edit) return;
         var row = edit.Row;
+        // Enter on an untouched new row saves nothing. A date or Clr alone isn't an entry; a split has "--Split--" as its category.
+        if (edit.IsNew && row.IsBlank) return;
         string? problem = null;
         var input = Input(row, edit.Id, ref problem);
         if (input is null) { await Dialogs.Message(XamlRoot, "Can't save this entry", problem!); return; }
