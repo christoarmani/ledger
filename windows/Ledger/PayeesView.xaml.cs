@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 using Windows.System;
 
@@ -117,7 +116,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
             category.Text = "--Split--";
             category.IsEnabled = false;
         }
-        Typeahead.Add(category, q => names.Suggest(q));
+        Typeahead.Add(category, q => names.Suggest(q), parts: true);
         CategoryArrow.Add(category, () => names.All());
         var saved = await Dialogs.Form(XamlRoot, $"Edit {payee.Name}", "Save", () =>
         {
@@ -145,8 +144,8 @@ public sealed partial class PayeesView : UserControl, IFilePage
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
 
         var name = new AutoSuggestBox { Header = "Rename to, or merge into", Text = suggested ?? payee.Name, QueryIcon = new SymbolIcon(Symbol.Find) };
-        name.Loaded += (_, _) => InnerBox(name)?.SelectAll();
-        Typeahead.Add(name, q => Suggestions.For(others.Select(p => p.Name), q));
+        name.Loaded += (_, _) => Typeahead.InnerBox(name)?.SelectAll();
+        Typeahead.Add(name, q => Suggestions.For(others.Select(p => p.Name), q), complete: false); // or a rename could turn into a merge
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
         Payee? into = null;
         Dialog dialog = null!;
@@ -174,16 +173,6 @@ public sealed partial class PayeesView : UserControl, IFilePage
         name.TextChanged += (_, _) => Show();
         Show();
         if (await dialog.ShowAsync() == ContentDialogResult.Primary) Changed();
-    }
-
-    static TextBox? InnerBox(DependencyObject o)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
-        {
-            var c = VisualTreeHelper.GetChild(o, i);
-            if ((c as TextBox ?? InnerBox(c)) is { } box) return box;
-        }
-        return null;
     }
 
     /// Payees that look like the same one written twice, whatever the search. The one used last is kept. Picking a pair only

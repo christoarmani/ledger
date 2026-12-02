@@ -158,7 +158,7 @@ sealed partial class ScheduleEditor : Dialog
             }
             else category.Text = _names.Of(was.Splits[0].CategoryId, was.Splits[0].TransferAccountId);
         }
-        Typeahead.Add(category, q => _names.Suggest(q, account.SelectedIndex < 0 ? 0 : _accounts[account.SelectedIndex].Id));
+        Typeahead.Add(category, q => _names.Suggest(q, account.SelectedIndex < 0 ? 0 : _accounts[account.SelectedIndex].Id), parts: true);
         payee.TextChanged += (_, _) => FitLines();
         amount.TextChanged += (_, _) => FitLines();
         FrameworkElement[] cells = [account, payee, category, amount];

@@ -18,7 +18,7 @@ public sealed partial class EditRow : UserControl
     internal Action? Split;
     /// The arrow keys are on a payee suggestion, so Enter picks it instead of saving the row.
     internal bool PayeeHighlighted;
-    /// What Tab is taking from the payee list, until the box shows it.
+    /// The payee as Tab leaves it, until the box shows it.
     internal string? PayeePick;
     Cleared _cleared = Cleared.None;
     SplitInput[]? _kept;

@@ -219,7 +219,7 @@ public sealed partial class AccountView : UserControl
         var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
-        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Suggestions.For(_file.Payees(q).Select(p => p.Name), q), name => row.PayeePick = name);
+        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Suggestions.For(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
         // Raised for every arrow key press in the list, so it isn't a pick yet. Enter or a click is, through QuerySubmitted.
         row.PayeeBox.SuggestionChosen += (_, _) => row.PayeeHighlighted = true;
         row.PayeeBox.QuerySubmitted += (box, e) =>
@@ -231,7 +231,7 @@ public sealed partial class AccountView : UserControl
             row.PaymentBox.Focus(FocusState.Keyboard);
         };
         row.PayeeBox.LostFocus += (_, _) => { PayeeDone(row); row.PayeePick = null; };
-        Typeahead.Add(row.CategoryBox, q => _names?.Suggest(q, AccountId));
+        Typeahead.Add(row.CategoryBox, q => _names?.Suggest(q, AccountId), parts: true);
         CategoryArrow.Add(row.CategoryBox, () => _names?.All(AccountId) ?? []);
         return row;
     }
@@ -242,7 +242,7 @@ public sealed partial class AccountView : UserControl
         else row.Loaded += (_, _) => row.FocusDate();
     }
 
-    /// Leaving Payee: take what Tab picked, or the memorized payee whose whole name was typed. Then fill its amount
+    /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: fill its amount
     /// and category, but only on an entry with no amount yet so an old entry is never overwritten. A saved payee that
     /// wasn't retyped stays as it is.
     void PayeeDone(EditRow row)
