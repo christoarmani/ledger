@@ -9,6 +9,8 @@ struct MainView: View {
     @State private var transfer = false
     /// Sidebar tag for the Scheduled row (account ids are positive).
     private static let scheduled: Int64 = -100
+    private static let payees: Int64 = -101
+    private static let categories: Int64 = -102
 
     private static let groups: [(String, Set<AccountKind>)] = [
         ("Spending", [.checking, .cash]), ("Savings", [.savings]), ("Credit", [.credit]),
@@ -28,6 +30,8 @@ struct MainView: View {
                 }
                 Section {
                     Label("Scheduled", systemImage: "calendar").tag(Self.scheduled)
+                    Label("Payees", systemImage: "person.2").tag(Self.payees)
+                    Label("Categories", systemImage: "folder").tag(Self.categories)
                 }
             }
             .listStyle(.sidebar)
@@ -49,6 +53,10 @@ struct MainView: View {
             if selection == Self.scheduled {
                 ScheduledView(model: model) { selection = $0 }
                     .navigationTitle("Scheduled")
+            } else if selection == Self.payees {
+                PayeesView(model: model).navigationTitle("Payees")
+            } else if selection == Self.categories {
+                CategoriesView(model: model).navigationTitle("Categories")
             } else if let a = model.accounts.first(where: { $0.id == selection }) {
                 RegisterView(model: model, reg: RegisterState(accountId: a.id))
                     .id(a.id)

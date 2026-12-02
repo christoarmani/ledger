@@ -80,7 +80,8 @@ Mac-specific rules for every step:
 - `run_due_schedules` at launch and on `NSCalendarDayChanged`.
 - Verify: a monthly schedule dated last month is entered at launch; the day-change path with a faked date.
 
-### M3.7 Payees (10) and Categories (11)
+### M3.7 Payees (10) and Categories (11) — done 2026-12-02
+- Built: Payees and Categories rows in the sidebar; categories as a stock outline `Table` (children) instead of indented rows; delete asks for a replacement only after the core says the category is in use.
 - `Table` + `.searchable`; Edit/Delete/Merge sheets; auto-delete setting; category type filter, 3-level limit,
   delete with replacement.
 - Verify: merge two payees; delete an in-use category with a replacement.
