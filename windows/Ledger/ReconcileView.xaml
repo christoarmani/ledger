@@ -8,11 +8,11 @@
         <DataTemplate x:Key="TickTemplate" x:DataType="local:TickItem">
             <Grid ColumnSpacing="8" Padding="8,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="32" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickChk}" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                 </Grid.ColumnDefinitions>
                 <CheckBox IsChecked="{x:Bind Ticked}" MinWidth="0" Click="Tick_Click" AutomationProperties.Name="Cleared" />
                 <TextBlock Grid.Column="1" Text="{x:Bind Date}" VerticalAlignment="Center" />
