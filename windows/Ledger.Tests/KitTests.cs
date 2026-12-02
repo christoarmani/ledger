@@ -194,4 +194,33 @@ public class CoreTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    /// Step 5: a monthly group of 13 transfers, entered and caught up, in This Month and in both registers.
+    [Fact]
+    public void ScheduledGroup()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var chk = f.CreateAccount("Checking", AccountKind.Checking);
+            var sav = f.CreateAccount("Savings", AccountKind.Savings);
+            var lines = Enumerable.Range(1, 13)
+                .Select(i => new ScheduleLine(chk, $"Transfer {i}", "", "", [new SplitInput(null, sav, -1000, "")])).ToArray();
+            var id = f.CreateSchedule(new ScheduleInput("Monthly transfers", "group", Frequency.Monthly, 4, "2026-11-04", true, lines));
+
+            Assert.Equal(26u, f.RunDueSchedules("2026-12-04")); // November was missed
+            Assert.Equal(0u, f.RunDueSchedules("2026-12-04"));
+            var december = f.SchedulesThisMonth(2026, 12);
+            Assert.Equal((13, -13000L, 0L), (december.Transactions.Length, december.PaymentsCents, december.DepositsCents));
+            Assert.Equal(26, f.RegisterLines(chk).Length);
+            Assert.Equal(26, f.RegisterLines(sav).Length);
+            Assert.Equal("2027-01-04", f.Schedules().Single().Input.NextDue);
+
+            f.DeleteSchedule(id); // its entries stay
+            Assert.Empty(f.Schedules());
+            Assert.Equal(26, f.RegisterLines(chk).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

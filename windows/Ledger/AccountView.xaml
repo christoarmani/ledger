@@ -90,6 +90,8 @@
                 </Style>
             </ListView.ItemContainerStyle>
         </ListView>
+        <!-- Opaque: a half-scrolled last row can draw below its list. -->
+        <Border Grid.Row="3" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="16,8">
             <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="BalanceText" FontWeight="SemiBold" />

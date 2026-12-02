@@ -87,6 +87,7 @@ public sealed partial class MainWindow : Window
         _file?.Dispose();
         _file = file;
         _shown = null;
+        _jumpedTo = null;
         Nav.SelectedItem = null;
         Prefs.LastFile = file.Path();
         Prefs.Save();
@@ -162,7 +163,7 @@ public sealed partial class MainWindow : Window
         UpdateMenus();
         if (_file is null) return;
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
-        var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed).ToList();
+        var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
         Nav.MenuItems.Clear();
         foreach (var (title, kinds) in new[] { ("Spending", new[] { AccountKind.Checking, AccountKind.Cash }), ("Savings", [AccountKind.Savings]), ("Credit", [AccountKind.Credit]) })
         {
@@ -264,12 +265,35 @@ public sealed partial class MainWindow : Window
         Main.Content = tag switch
         {
             long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs())),
-            "scheduled" => Placeholder("Scheduled"),
+            "scheduled" => Scheduled(file),
             "payees" => Placeholder("Payees"),
             "categories" => Placeholder("Categories"),
             "settings" => Placeholder("Settings"),
             _ => null,
         };
+    }
+
+    /// Kept while it is on screen, so Undo doesn't go back to This Month.
+    ScheduledView Scheduled(LedgerFile file)
+    {
+        if (Main.Content is not ScheduledView v || v.File != file) return new ScheduledView(file, () => Refresh(reloadView: false), GoTo);
+        v.Reload();
+        return v;
+    }
+
+    /// The account last jumped to; listed in the sidebar even if it is closed.
+    long? _jumpedTo;
+
+    /// Shows an entry in its register.
+    void GoTo(long accountId, long txnId)
+    {
+        _jumpedTo = accountId;
+        Refresh(reloadView: false);
+        _reselecting = true;
+        Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, accountId));
+        _reselecting = false;
+        ShowPage(accountId, force: true);
+        if (Main.Content is AccountView v) v.JumpTo = txnId;
     }
 
     // Filled in by later steps of Milestone 2.
@@ -334,6 +358,7 @@ public sealed partial class MainWindow : Window
         Prefs.TextSize = Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag);
         Prefs.Save();
         Cols.Use(Prefs.TextSize);
+        Main.Content = _shown is null ? Main.Content : null; // column widths are read once, so nothing on screen is kept
         if (_shown is { } tag) ShowPage(tag, force: true);
     }
 

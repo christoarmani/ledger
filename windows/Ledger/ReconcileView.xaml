@@ -46,7 +46,8 @@
                           ItemContainerStyle="{StaticResource TickRow}" ContainerContentChanging="List_ContainerContentChanging" />
             </Grid>
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24" Padding="16,12"
+        <!-- Opaque: a half-scrolled last row can draw below its list. -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24" Padding="16,12" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
               BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <StackPanel>
                 <TextBlock Text="Cleared Balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

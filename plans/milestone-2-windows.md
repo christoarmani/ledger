@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) built 2026-12-02, not yet committed.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -132,6 +132,14 @@ window instead; the behaviour is the same.
 - This Month with month arrows and totals; All with New Schedule; editor ContentDialog (Bill / Income one line,
   Group several). Double-click jumps to the register entry (`register_position`).
 **Verify:** create a monthly group of 13 transfers, run, see them in This Month and in both registers.
+
+**Done (2026-12-02).** Follows `mac/Ledger/Scheduled.swift`. This Month lists every entry of a group on its own row, as
+the Mac and the core do (the wireframe shows one "Monthly transfers (13)" row). Double-click on This Month opens the
+register at that entry; the register loads whole and the entry is found by id, so `register_position` isn't needed.
+A closed account is listed in the sidebar after a jump to it. Double-click on All opens the editor. A schedule due today
+or earlier is entered as soon as it is saved. Editing keeps each line's check number and memos, and the day of the month
+the schedule is anchored to unless Next due changes. The footers of the register, Reconcile and Scheduled are opaque,
+because a half-scrolled last row could draw over the totals.
 
 ### 6. Payees and Categories (screens 10, 11)
 - Payees: search, Edit, Merge/Rename, Delete, auto-delete Off/12/18/24 (`payees.auto_delete_months`).

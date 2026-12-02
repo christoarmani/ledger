@@ -19,6 +19,8 @@ public sealed partial class AccountView : UserControl
     readonly Action _sidebarChanged;
     readonly Action _undo;
     public long AccountId { get; }
+    /// An entry to show and select when the register first loads, instead of the blank new row.
+    internal long? JumpTo { get; set; }
     /// The register page; the reconcile page takes its place while ticking.
     readonly UIElement _register;
 
@@ -41,7 +43,13 @@ public sealed partial class AccountView : UserControl
         NameText.Text = account.Name;
         _register = (UIElement)Content;
         Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
-        Loaded += (_, _) => Reload();
+        Loaded += (_, _) =>
+        {
+            var id = JumpTo;
+            JumpTo = null;
+            Reload(id);
+            if (id is not null) List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
+        };
     }
 
     // ---- Loading ----
