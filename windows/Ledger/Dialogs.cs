@@ -1,9 +1,28 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 
 namespace Ledger;
+
+/// A stock ContentDialog with the main button on the right and Cancel on the left; Windows puts them the other way round
+/// (Chris, 2026-12-02). Every dialog in the app is one of these.
+partial class Dialog : ContentDialog
+{
+    protected override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        // A lone OK is on the right already.
+        if (PrimaryButtonText.Length == 0 || GetTemplateChild("CommandSpace") is not Grid row) return;
+        // Mirroring the row keeps the stock layout for any set of buttons. Tab goes left to right, after the content.
+        row.FlowDirection = FlowDirection.RightToLeft;
+        row.TabFocusNavigation = KeyboardNavigationMode.Local;
+        var tab = 0;
+        foreach (var name in new[] { "CloseButton", "SecondaryButton", "PrimaryButton" })
+            if (GetTemplateChild(name) is Button b) { b.FlowDirection = FlowDirection.LeftToRight; b.TabIndex = tab++; }
+    }
+}
 
 /// Stock ContentDialogs for messages, confirmations, simple input and core errors.
 static class Dialogs
@@ -59,7 +78,7 @@ static class Dialogs
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 
-    static ContentDialog Make(XamlRoot root, string title, string? text, string close) => new()
+    static Dialog Make(XamlRoot root, string title, string? text, string close) => new()
     {
         XamlRoot = root,
         Title = title,

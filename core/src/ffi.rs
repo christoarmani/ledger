@@ -61,7 +61,7 @@ impl Spike {
 use crate::categories::{CategoryFilter, CategoryRow};
 use crate::import::ImportReport;
 use crate::payees::Payee;
-use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementLine};
+use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
 use crate::schedules::{MonthSchedules, Schedule, ScheduleInput};
 use crate::search::SearchHit;
 use crate::{Account, AccountKind, Cleared, ConsistencyReport, Error, Ledger, RegisterRow, Txn, TxnInput};
@@ -232,6 +232,12 @@ impl LedgerFile {
     }
 
     // reconcile
+    pub fn suggested_statement_date(&self, account_id: i64, today: NaiveDate) -> Result<NaiveDate, Error> {
+        self.l().suggested_statement_date(account_id, today)
+    }
+    pub fn statement_categories(&self, account_id: i64) -> Result<StatementCategories, Error> {
+        self.l().statement_categories(account_id)
+    }
     pub fn start_reconcile(
         &self,
         account_id: i64,
@@ -242,6 +248,17 @@ impl LedgerFile {
         interest: Option<StatementLine>,
     ) -> Result<(), Error> {
         self.l().start_reconcile(account_id, statement_date, prior_cents, ending_cents, service_charge, interest)
+    }
+    pub fn update_reconcile(
+        &self,
+        account_id: i64,
+        statement_date: NaiveDate,
+        prior_cents: Option<i64>,
+        ending_cents: i64,
+        service_charge: Option<StatementLine>,
+        interest: Option<StatementLine>,
+    ) -> Result<(), Error> {
+        self.l().update_reconcile(account_id, statement_date, prior_cents, ending_cents, service_charge, interest)
     }
     pub fn reconcile_session(&self, account_id: i64) -> Result<Option<ReconcileSession>, Error> {
         self.l().reconcile_session(account_id)

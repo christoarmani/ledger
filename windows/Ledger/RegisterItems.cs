@@ -28,6 +28,14 @@ public static class Cols
     public static GridLength Clr => W(36);
     public static GridLength Balance => W(108);
     public static GridLength Category => W(240);
+    // Reconcile's two lists are side by side and have no text boxes, so these only fit the text: 12/31/2026, 12345, 1,234,567.89.
+    public static GridLength TickDate => W(76);
+    public static GridLength TickChk => W(44);
+    public static GridLength TickAmount => W(80);
+    /// The narrowest the main area can be. The register needs its fixed columns, 160 for Payee (Category and Split… share it),
+    /// the gaps and the side padding; the Categories toolbar needs 850 at every text size.
+    public static double MinWidth => Math.Max(850,
+        new[] { Date, Chk, W(160), Amount, Clr, Deposit, Balance }.Sum(c => c.Value) + 6 * 8 + 2 * 16);
 }
 
 static class Rows

@@ -41,6 +41,18 @@ public sealed partial class MainWindow : Window
         Cols.Use(Prefs.TextSize);
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
 
+        ((FrameworkElement)Content).Loaded += (_, _) =>
+        {
+            SetMinimumSize();
+            var scale = Root.RasterizationScale;
+            Root.Changed += (root, _) =>
+            {
+                if (root.RasterizationScale == scale) return;
+                scale = root.RasterizationScale;
+                SetMinimumSize();
+            };
+        };
+
         // Schedules and the daily backup also run when the date changes while the app is open.
         _dateTimer = DispatcherQueue.CreateTimer();
         _dateTimer.Interval = TimeSpan.FromMinutes(1);
@@ -70,6 +82,24 @@ public sealed partial class MainWindow : Window
         if (!File.Exists(last)) { ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file."); return; }
         try { await Use(LedgerFile.Open(last)); }
         catch (LedgerException e) { ShowWelcome($"{Path.GetFileName(last)}: {e.Message}"); }
+    }
+
+    /// Keeps the window big enough for the sidebar and every page at the current text size. AppWindow sizes are in
+    /// physical pixels and include the frame. Never more than the screen has room for.
+    void SetMinimumSize()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter p) return;
+        var scale = Root.RasterizationScale;
+        var screen = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var frame = AppWindow.Size.Width - AppWindow.ClientSize.Width;
+        var width = Math.Min(screen.Width, (int)Math.Ceiling((Nav.OpenPaneLength + Cols.MinWidth) * scale) + frame);
+        var height = Math.Min(screen.Height, (int)Math.Ceiling(640 * scale));
+        p.PreferredMinimumWidth = width;
+        p.PreferredMinimumHeight = height;
+        // The minimum only limits later resizing, so a window that is already too small is grown here.
+        var size = AppWindow.Size;
+        if (p.State == OverlappedPresenterState.Restored && (size.Width < width || size.Height < height))
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(Math.Max(size.Width, width), Math.Max(size.Height, height)));
     }
 
     public void BringToFront()
@@ -382,6 +412,7 @@ public sealed partial class MainWindow : Window
         Prefs.TextSize = Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag);
         Prefs.Save();
         Cols.Use(Prefs.TextSize);
+        SetMinimumSize();
         Main.Content = _shown is null ? Main.Content : null; // column widths are read once, so nothing on screen is kept
         if (_shown is { } tag) ShowPage(tag, force: true);
     }

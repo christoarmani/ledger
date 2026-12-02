@@ -133,3 +133,114 @@ fn update_balance_adds_adjustment() {
     l.undo().unwrap();
     assert_eq!(l.ending_balance(a).unwrap(), 9_900);
 }
+
+#[test]
+fn update_details_mid_reconcile() {
+    let (_d, mut l, a) = setup();
+    let line = |cents, day| Some(StatementLine { amount_cents: cents, date: d(day), category_id: None });
+    let t1 = txn(&mut l, a, 1, 10_000);
+    assert!(l.update_reconcile(a, d(20), None, 0, None, None).is_err(), "nothing to update");
+    l.start_reconcile(a, d(20), None, 9_000, line(500, 20), None).unwrap();
+    l.toggle_cleared(t1).unwrap();
+    let before = l.reconcile_session(a).unwrap().unwrap();
+    assert_eq!((before.service_charge.clone(), before.interest.clone()), (line(500, 20), None));
+
+    // Change the charge, add interest, change the date and ending balance; the tick stays.
+    l.update_reconcile(a, d(21), Some(0), 9_407, line(600, 19), line(7, 21)).unwrap();
+    let s = l.reconcile_session(a).unwrap().unwrap();
+    assert_eq!((s.statement_date, s.ending_balance_cents), (d(21), 9_407));
+    assert_eq!((s.service_charge, s.interest), (line(600, 19), line(7, 21)));
+    assert_eq!(l.register(a).unwrap().len(), 3, "the charge was edited, not added again");
+    assert_eq!(l.transaction(t1).unwrap().cleared, Cleared::Cleared);
+    assert_eq!(l.reconcile_status(a).unwrap().difference_cents, 0);
+
+    // One undo op.
+    l.undo().unwrap();
+    assert_eq!(l.reconcile_session(a).unwrap().unwrap(), before);
+    assert_eq!(l.register(a).unwrap().len(), 2);
+
+    // A charge deleted in the register comes back when entered again; clearing one removes its entry.
+    let charge = l.register(a).unwrap().iter().find(|r| r.txn.payee == "Service Charge").unwrap().txn.id;
+    l.delete_transaction(charge, false).unwrap();
+    assert_eq!(l.reconcile_session(a).unwrap().unwrap().service_charge, None);
+    l.update_reconcile(a, d(20), Some(0), 9_000, line(500, 20), line(7, 20)).unwrap();
+    l.update_reconcile(a, d(20), Some(0), 9_000, None, line(7, 20)).unwrap();
+    assert_eq!(l.register(a).unwrap().len(), 2);
+    l.cancel_reconcile(a).unwrap();
+    assert_eq!(l.register(a).unwrap().len(), 1);
+    assert_eq!(l.transaction(t1).unwrap().cleared, Cleared::None);
+    l.check_consistency().unwrap();
+}
+
+#[test]
+fn update_details_keeps_register_changes() {
+    let (_d, mut l, a) = setup();
+    let line = |cents| Some(StatementLine { amount_cents: cents, date: d(20), category_id: None });
+    l.start_reconcile(a, d(20), None, -500, line(500), None).unwrap();
+    let x = l.register(a).unwrap()[0].txn.clone();
+    let half = SplitInput { amount_cents: -250, ..Default::default() };
+    l.edit_transaction(
+        x.id,
+        &TxnInput { account_id: a, date: x.date, chk_no: x.chk_no, payee: "Bank fee".into(), memo: "m".into(), cleared: x.cleared, splits: vec![half.clone(), half] },
+        false,
+    )
+    .unwrap();
+    // Same line: the entry is left alone. A new amount can't be spread over its splits.
+    l.update_reconcile(a, d(21), None, -500, line(500), None).unwrap();
+    let y = l.transaction(x.id).unwrap();
+    assert_eq!((y.payee.as_str(), y.memo.as_str(), y.splits.len()), ("Bank fee", "m", 2));
+    assert!(l.update_reconcile(a, d(22), None, -600, line(600), None).is_err());
+    assert_eq!(l.reconcile_session(a).unwrap().unwrap().statement_date, d(21), "nothing changed");
+}
+
+#[test]
+fn suggested_statement_date() {
+    let (_d, mut l, chk) = setup();
+    let card = l.create_account("Visa", AccountKind::Credit).unwrap();
+    let day = |s: &str| s.parse::<NaiveDate>().unwrap();
+    // Never reconciled.
+    assert_eq!(l.suggested_statement_date(chk, day("2026-12-02")).unwrap(), day("2026-11-30"));
+    assert_eq!(l.suggested_statement_date(chk, day("2026-12-31")).unwrap(), day("2026-12-31"));
+    assert_eq!(l.suggested_statement_date(chk, day("2027-01-05")).unwrap(), day("2026-12-31"));
+    assert_eq!(l.suggested_statement_date(card, day("2026-12-02")).unwrap(), day("2026-12-02"));
+    // A month after the last statement.
+    for (last, next) in [
+        ("2026-11-30", "2026-12-31"),
+        ("2027-01-31", "2027-02-28"),
+        ("2027-02-28", "2027-03-31"),
+        ("2027-12-14", "2028-01-14"),
+        ("2028-01-30", "2028-02-29"),
+    ] {
+        l.start_reconcile(card, day(last), None, 0, None, None).unwrap();
+        l.finish_reconcile(card, false).unwrap();
+        assert_eq!(l.suggested_statement_date(card, day("2026-12-02")).unwrap(), day(next), "after {last}");
+    }
+}
+
+#[test]
+fn statement_categories_are_remembered() {
+    let (_d, mut l, chk) = setup();
+    let sav = l.create_account("Savings", AccountKind::Savings).unwrap();
+    let interest = l.create_category(None, "Interest", true, "").unwrap();
+    let other = l.create_category(None, "Other", true, "").unwrap();
+    let fees = l.create_category(None, "Fees", false, "").unwrap();
+    let line = |day, cat| Some(StatementLine { amount_cents: 100, date: d(day), category_id: Some(cat) });
+    let got = |l: &Ledger, a| {
+        let c = l.statement_categories(a).unwrap();
+        (c.interest, c.service_charge)
+    };
+    assert_eq!(got(&l, chk), (None, None));
+
+    l.start_reconcile(chk, d(10), None, 0, line(10, fees), line(10, interest)).unwrap();
+    l.finish_reconcile(chk, false).unwrap();
+    assert_eq!(got(&l, chk), (Some(interest), Some(fees)));
+    assert_eq!(got(&l, sav), (Some(interest), Some(fees)), "another account's, until it has its own");
+
+    l.start_reconcile(sav, d(20), None, 100, None, line(20, other)).unwrap();
+    l.finish_reconcile(sav, false).unwrap();
+    assert_eq!(got(&l, sav), (Some(other), Some(fees)));
+    assert_eq!(got(&l, chk), (Some(interest), Some(fees)), "its own comes before a later one elsewhere");
+
+    l.edit_category(fees, "Fees", false, "", true).unwrap();
+    assert_eq!(got(&l, chk), (Some(interest), None), "hidden");
+}

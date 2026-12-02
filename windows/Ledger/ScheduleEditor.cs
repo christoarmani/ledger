@@ -8,7 +8,7 @@ namespace Ledger;
 
 /// Wireframe 9, like ScheduleEditor in mac/Ledger/Scheduled.swift. Bill and Income have one line; Group has several,
 /// all entered together on the due date.
-sealed partial class ScheduleEditor : ContentDialog
+sealed partial class ScheduleEditor : Dialog
 {
     static readonly string[] Kinds = ["bill", "income", "group"];
     static readonly Frequency[] Frequencies = [Frequency.Weekly, Frequency.Biweekly, Frequency.Monthly, Frequency.Quarterly, Frequency.Yearly];

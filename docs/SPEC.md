@@ -59,9 +59,11 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Transfer Money dialog: from, to, amount, date, memo.
 
 ### Reconcile (prominent, top-level)
-1. Details: ending statement date, prior balance, ending balance; optional service charge (+date, category) and interest earned (+date, category).
+1. Details: ending statement date, prior balance, ending balance; optional interest earned (+date, category) and service charge (+date, category), interest first, each dated the statement date unless changed, with the category used last time (this account's, else any account's).
 2. Two columns (Payments and Checks / Deposits) with tick boxes, Mark All, Finish Later, Cleared Balance, Statement Ending Balance, Difference.
 3. On Done with a non-zero difference, offer an adjustment entry.
+- The statement date starts at one month after the account's last one (a month-end stays a month-end). Before the first reconcile it starts at the latest month-end for checking and savings, and today for cash and credit cards (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Statement Details… on the ticking page reopens step 1 to correct it; ticks are kept (Chris, 2026-12-02; Windows, the Mac is still to do).
 - Update Balance: quick adjustment entry, no ticking.
 - Credit cards reconcile the same way against the statement balance.
 
