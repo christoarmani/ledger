@@ -16,7 +16,7 @@
                 <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="1" Text="{x:Bind Amount}" TextAlignment="Right" />
                 <TextBlock Grid.Column="2" Text="{x:Bind Category}" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" />
-                <TextBlock Grid.Column="3" Text="{x:Bind LastUsed}" />
+                <TextBlock Grid.Column="3" Text="{x:Bind LastUsed}" TextAlignment="Right" />
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
@@ -43,7 +43,7 @@
             <TextBlock Text="Name" />
             <TextBlock Grid.Column="1" Text="Last Amount" TextAlignment="Right" />
             <TextBlock Grid.Column="2" Text="Category" Margin="16,0,0,0" />
-            <TextBlock Grid.Column="3" Text="Last Used" />
+            <TextBlock Grid.Column="3" Text="Last Used" TextAlignment="Right" />
         </Grid>
         <Grid Grid.Row="2">
             <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource PayeeTemplate}"

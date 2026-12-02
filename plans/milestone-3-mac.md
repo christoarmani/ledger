@@ -161,6 +161,7 @@ Chris asked for this while using the Windows app (2026-12-02). The Mac side is `
 - [ ] Right-click a category: Edit and Delete (the same dialogs as the buttons).
 - [ ] Then no Edit or Delete button at the top, only search and New Category (the main button).
 - [ ] Hidden categories are greyed out, all but the tick box.
+- [ ] Payees: Last Used is right-aligned.
 - [ ] Right-click a payee: Edit, Merge/Rename and Delete. Then only search at the top.
 - [ ] Merge/Rename: the box suggests other payees, and the note and button say Merge or Rename (`Merge` in
   `windows/Ledger/PayeesView.xaml.cs`). Another payee's name in other capitals merges too.
