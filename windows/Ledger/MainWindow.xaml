@@ -16,8 +16,8 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="NewAccountItem" Text="New Account…" Click="NewAccount_Click" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Back Up Now…" IsEnabled="False" />
-                <MenuFlyoutItem Text="Restore…" IsEnabled="False" />
+                <MenuFlyoutItem x:Name="BackUpItem" Text="Back Up Now…" Click="BackUp_Click" />
+                <MenuFlyoutItem x:Name="RestoreItem" Text="Restore…" Click="Restore_Click" />
                 <MenuFlyoutItem Text="Export CSV…" IsEnabled="False" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Exit" Click="Exit_Click" />
@@ -56,6 +56,7 @@
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="False"
             OpenPaneLength="260"
+            ItemInvoked="Nav_ItemInvoked"
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.FooterMenuItems>
                 <!-- In the footer, so they stay in view while a long list of accounts scrolls. -->
@@ -67,9 +68,10 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="Categories" Tag="categories" Icon="List" />
                 <NavigationViewItemSeparator />
-                <NavigationViewItem x:Name="BackupItem" SelectsOnInvoked="False" IsTabStop="False">
+                <!-- Shown only when backups need attention. Opens Settings, where they are set up. -->
+                <NavigationViewItem x:Name="BackupItem" SelectsOnInvoked="False">
                     <NavigationViewItem.Icon>
-                        <FontIcon x:Name="BackupIcon" Glyph="&#xE895;" />
+                        <FontIcon Glyph="&#xE7BA;" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                     </NavigationViewItem.Icon>
                     <TextBlock x:Name="BackupText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                 </NavigationViewItem>

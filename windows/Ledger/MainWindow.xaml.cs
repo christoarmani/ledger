@@ -4,6 +4,7 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.Windows.Storage.Pickers;
@@ -144,6 +145,11 @@ public sealed partial class MainWindow : Window
         _today = DateOnly.FromDateTime(DateTime.Today);
         await RunDailyTasks();
         Refresh();
+        SelectFirstAccount();
+    }
+
+    void SelectFirstAccount()
+    {
         if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) Nav.SelectedItem = first;
     }
 
@@ -175,11 +181,59 @@ public sealed partial class MainWindow : Window
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
-        if (string.Equals(result.Path, _file?.Path(), StringComparison.OrdinalIgnoreCase)) return;
+        if (IsOpenFile(result.Path)) return;
         if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
         try { await Use(LedgerFile.Open(result.Path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
     }
+
+    async void BackUp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file is null) return;
+        var picker = new FileSavePicker(AppWindow.Id)
+        {
+            SuggestedFileName = $"{Path.GetFileNameWithoutExtension(_file.Path())} {Format.Iso(DateOnly.FromDateTime(DateTime.Today))}",
+            DefaultFileExtension = ".ldg",
+            CommitButtonText = "Back Up",
+        };
+        picker.FileTypeChoices.Add("Ledger file", [".ldg"]);
+        if (await picker.PickSaveFileAsync() is not { } result) return;
+        if (IsOpenFile(result.Path))
+        {
+            await Dialogs.Message(Root, "Pick another name", "That's the file you have open. A backup needs its own name or folder.");
+            return;
+        }
+        try { _file.BackupTo(result.Path); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, ex); return; }
+        await Dialogs.Message(Root, "Backed up", $"Saved as {result.Path}.");
+    }
+
+    /// The core copies the current file aside first. Entries due since the backup are then made again.
+    async void Restore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file is null || !await MayLeave()) return;
+        var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Restore" };
+        if (_file.Setting("backup.folder") is { } folder && Directory.Exists(folder)) picker.SuggestedFolder = folder;
+        picker.FileTypeFilter.Add(".ldg");
+        if (await picker.PickSingleFileAsync() is not { } result) return;
+        if (IsOpenFile(result.Path))
+        {
+            await Dialogs.Message(Root, "Pick a backup", "That's the file you have open.");
+            return;
+        }
+        var name = Path.GetFileNameWithoutExtension(_file.Path());
+        if (!await Dialogs.Confirm(Root, $"Restore from “{Path.GetFileName(result.Path)}”?",
+            $"This replaces everything in {name}. Your current file is copied beside it first (“{name} before-restore …”), so you can go back to it.", "Restore")) return;
+        try { _file.Restore(result.Path); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, ex); Refresh(); return; }
+        _jumpedTo = null;
+        Main.Content = null; // nothing on screen is from this file any more
+        await RunDailyTasks();
+        Refresh();
+        if (_shown is null) SelectFirstAccount();
+    }
+
+    bool IsOpenFile(string path) => string.Equals(path, _file?.Path(), StringComparison.OrdinalIgnoreCase);
 
     /// Warns when the file is in a synced folder. True to go ahead.
     async Task<bool> SyncedFolderOk(string path, string goAhead) =>
@@ -222,14 +276,12 @@ public sealed partial class MainWindow : Window
         }
 
         var status = _file.BackupStatus(Format.Iso(_today));
-        BackupText.Text = status switch
-        {
-            { Warning: true } => status.LastError ?? (status.LastSuccess is { } d ? $"Last backup {Format.Date(d)}" : "Not backed up yet"),
-            { LastSuccess: { } d } => $"Backed up {Format.Date(d)}",
-            _ => "Backup not set up",
-        };
-        BackupIcon.Glyph = status.Warning ? "" : ""; // Warning : Sync
-        BackupIcon.Style = status.Warning ? TextStyles.WarningIcon : null;
+        // Only there when something needs doing.
+        var notSetUp = _file.Setting("backup.folder") is null;
+        BackupItem.Visibility = notSetUp || status.Warning || status.LastError is not null ? Visibility.Visible : Visibility.Collapsed;
+        BackupText.Text = notSetUp ? "Backup not set up"
+            : (status.LastSuccess is { } d ? $"Last backup {Format.Date(d)}" : "Not backed up yet") + (status.LastError is { } why ? $"\n{why}" : "");
+        AutomationProperties.SetName(BackupItem, BackupText.Text);
 
         var keep = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, selected));
         _reselecting = true;
@@ -296,6 +348,11 @@ public sealed partial class MainWindow : Window
     bool _reselecting;
     object? _shown;
 
+    void Nav_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer == BackupItem) Nav.SelectedItem = SettingsItem;
+    }
+
     async void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (_reselecting || (args.SelectedItem as NavigationViewItem)?.Tag is not { } tag || Equals(tag, _shown)) return;
@@ -320,7 +377,7 @@ public sealed partial class MainWindow : Window
             "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
             "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
             "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
-            "settings" => Placeholder("Settings"),
+            "settings" => Keep(file, () => new SettingsView(file, () => Refresh(reloadView: false), () => BackUp_Click(this, new RoutedEventArgs()), () => Restore_Click(this, new RoutedEventArgs()))),
             _ => null,
         };
     }
@@ -347,9 +404,6 @@ public sealed partial class MainWindow : Window
         ShowPage(accountId, force: true);
         if (Main.Content is AccountView v) v.JumpTo = txnId;
     }
-
-    // Filled in by later steps of Milestone 2.
-    static TextBlock Placeholder(string title) => new() { Text = title, Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"], Margin = new Thickness(16, 8, 16, 8) };
 
     // ---- Accounts ----
 
@@ -387,7 +441,7 @@ public sealed partial class MainWindow : Window
 
     void UpdateMenus()
     {
-        NewAccountItem.IsEnabled = _file is not null;
+        NewAccountItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
     }
 
