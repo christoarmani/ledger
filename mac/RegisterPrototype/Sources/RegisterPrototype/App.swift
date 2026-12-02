@@ -61,6 +61,7 @@ enum Col {
     var balances: [Int]
     var editing: Int?
     var draft: Entry?
+    var version = 0
     init(count: Int) {
         let t = Date()
         entries = History.make(count: count)
@@ -71,8 +72,9 @@ enum Col {
     func recompute() {
         var b = 0
         balances = entries.map { b += $0.cents; return b }
+        version += 1
     }
-    func beginEdit(_ id: Int) { editing = id; draft = entries.first { $0.id == id } }
+    func beginEdit(_ id: Int) { editing = id; draft = entries.first { $0.id == id }; version += 1 }
     func save() {
         guard let d = draft, let i = entries.firstIndex(where: { $0.id == d.id }) else { return }
         entries[i] = d
@@ -92,7 +94,7 @@ enum Col {
         if let d = draft, d.payee.isEmpty, d.cents == 0, let i = entries.firstIndex(where: { $0.id == d.id }), entries[i].payee.isEmpty {
             entries.remove(at: i); recompute()
         }
-        editing = nil; draft = nil
+        editing = nil; draft = nil; version += 1
     }
 }
 
@@ -151,7 +153,7 @@ struct EditRow: View {
                     Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
                     TextField("Category", text: d.category).frame(width: 220).focused($focus, equals: .category)
                     TextField("Memo", text: d.memo).focused($focus, equals: .memo)
-                    Button("Save") { commit(); reg.editing = nil }.controlSize(.small)
+                    Button("Save") { commit(); reg.save(); reg.editing = nil; reg.version += 1 }.controlSize(.small)
                 }
             }
             .textFieldStyle(.roundedBorder)
@@ -192,6 +194,19 @@ struct RegisterView: View {
     let opened = Date()
 
     var body: some View {
+        if ProcessInfo.processInfo.environment["LIST"] == nil {
+            RegisterTable(reg: reg, version: reg.version)
+                .toolbar {
+                    Button("New Entry", systemImage: "plus") { reg.save(); _ = reg.saveAndNew() }
+                        .keyboardShortcut("n")
+                }
+                .navigationTitle("Checking — \(reg.entries.count) entries")
+        } else {
+            listBody
+        }
+    }
+
+    var listBody: some View {
         ScrollViewReader { proxy in
             List(selection: $selection) {
                 ForEach(Array(reg.entries.enumerated()), id: \.element.id) { i, e in
