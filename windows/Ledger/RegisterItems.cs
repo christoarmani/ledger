@@ -93,6 +93,8 @@ public sealed class ReadItem
     public Brush? BalanceBrush { get; init; }
     public string Category { get; init; } = "";
     public string Memo { get; init; } = "";
+    /// Reconciled entries are faded.
+    public double Opacity { get; init; } = 1;
 }
 
 /// The one row being edited (or the blank new row at the bottom).

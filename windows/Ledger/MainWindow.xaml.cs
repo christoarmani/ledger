@@ -181,6 +181,7 @@ public sealed partial class MainWindow : Window
         {
             var group = accounts.Where(a => kinds.Contains(a.Kind)).ToList();
             if (group.Count == 0) continue;
+            if (Nav.MenuItems.Count > 0) Nav.MenuItems.Add(new NavigationViewItemSeparator());
             Nav.MenuItems.Add(new NavigationViewItemHeader { Content = title });
             foreach (var a in group) Nav.MenuItems.Add(AccountItem(a));
         }
@@ -210,13 +211,16 @@ public sealed partial class MainWindow : Window
 
     NavigationViewItem AccountItem(Account a)
     {
-        var grid = new Grid { ColumnSpacing = 8 };
+        // Indented under the group name.
+        var grid = new Grid { ColumnSpacing = 8, Margin = new Thickness(12, 0, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition());
         grid.Children.Add(new TextBlock { Text = a.Closed ? $"{a.Name} (closed)" : a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-        var balance = new TextBlock { Text = Format.Money(_file!.EndingBalance(a.Id)) };
+        var cents = _file!.EndingBalance(a.Id);
+        var balance = new TextBlock { Text = Format.Money(cents) };
+        if (cents < 0) balance.Foreground = AccountView.Negative;
         Grid.SetColumn(balance, 1);
         grid.Children.Add(balance);
         if (a.LastReconciledOn is { } r)
