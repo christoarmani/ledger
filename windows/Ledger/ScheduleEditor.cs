@@ -1,5 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
@@ -12,6 +13,9 @@ sealed partial class ScheduleEditor : Dialog
 {
     static readonly string[] Kinds = ["bill", "income", "group"];
     static readonly Frequency[] Frequencies = [Frequency.Weekly, Frequency.Biweekly, Frequency.Monthly, Frequency.Quarterly, Frequency.Yearly];
+
+    /// The column headings, and each field's name for a screen reader.
+    static readonly string[] LineFields = ["Account", "Payee", "Category", "Amount"];
 
     /// `Was` is the saved line, whose check number and memos (not shown here) are kept.
     sealed record Line(Grid Row, ComboBox Account, TextBox Payee, AutoSuggestBox Category, TextBox Amount, ScheduleLine? Was)
@@ -34,7 +38,7 @@ sealed partial class ScheduleEditor : Dialog
     readonly TextBox _due = new() { Header = "Next due" };
     readonly CheckBox _active = new() { Content = "Active", IsChecked = true };
     readonly StackPanel _rows = new() { Spacing = 6 };
-    readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _error = new() { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
     /// True after a save or a delete.
     internal bool Changed { get; private set; }
@@ -67,30 +71,38 @@ sealed partial class ScheduleEditor : Dialog
         FitLines();
         _type.SelectionChanged += (_, _) => KindChanged();
 
-        var when = new Grid { ColumnSpacing = 12 };
-        for (var i = 0; i < 3; i++) when.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 2 ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
-        _active.VerticalAlignment = VerticalAlignment.Bottom;
+        var when = new Grid { ColumnSpacing = 8 };
+        for (var i = 0; i < 2; i++) when.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(_due, 1);
-        Grid.SetColumn(_active, 2);
-        foreach (var e in new UIElement[] { _frequency, _due, _active }) when.Children.Add(e);
+        foreach (var e in new UIElement[] { _frequency, _due }) when.Children.Add(e);
 
         var header = Columns();
-        foreach (var (text, i) in new[] { "Account", "Payee", "Category", "Amount" }.Select((t, i) => (t, i)))
+        foreach (var (text, i) in LineFields.Select((t, i) => (t, i)))
         {
-            var t = new TextBlock { Text = text, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+            var t = new TextBlock { Text = text };
             if (i == 3) t.TextAlignment = TextAlignment.Right;
             Grid.SetColumn(t, i);
             header.Children.Add(t);
         }
-        header.Margin = new Thickness(0, 0, 16, 0);
+        // The scroll bar sits in the dialog's own margin, so the lines end level with the fields above.
+        var lines = new StackPanel { Spacing = 8 };
+        lines.Children.Add(header);
+        lines.Children.Add(new ScrollViewer { Content = _rows, MaxHeight = 260, Padding = new Thickness(0, 0, 16, 0), Margin = new Thickness(0, 0, -16, 0) });
 
-        var panel = new StackPanel { Spacing = 12, Width = 700 };
-        foreach (var e in new UIElement[] { _name, _type, when, header }) panel.Children.Add(e);
-        panel.Children.Add(new ScrollViewer { Content = _rows, MaxHeight = 260, Padding = new Thickness(0, 0, 16, 0) });
-        panel.Children.Add(_error);
-        if (schedule is not null) panel.Children.Add(DeleteButton(schedule));
+        var foot = new Grid();
+        foot.Children.Add(_active);
+        if (schedule is not null) foot.Children.Add(DeleteButton(schedule));
+
+        var panel = new StackPanel { Spacing = 16, Width = 700 };
+        foreach (var e in new UIElement[] { _name, _type, when, lines, foot, _error }) panel.Children.Add(e);
         Content = panel;
         Opened += (_, _) => _name.Focus(FocusState.Keyboard);
+    }
+
+    void ShowProblem(string text)
+    {
+        _error.Text = text;
+        _error.Visibility = Visibility.Visible;
     }
 
     /// Only one ContentDialog can be open, so Delete asks in a flyout.
@@ -106,17 +118,18 @@ sealed partial class ScheduleEditor : Dialog
         {
             flyout.Hide();
             try { _file.DeleteSchedule(schedule.Id); }
-            catch (LedgerException e) { _error.Text = e.Message; return; }
+            catch (LedgerException e) { ShowProblem(e.Message); return; }
             Changed = true;
             Hide();
         };
-        return new Button { Content = "Delete Schedule…", Flyout = flyout };
+        return new Button { Content = "Delete Schedule…", Flyout = flyout, HorizontalAlignment = HorizontalAlignment.Right };
     }
 
+    /// Account and Payee fill the left half of the 700 panel (150 + 8 + 188 = 346), so Category starts level with Next due.
     static Grid Columns()
     {
         var g = new Grid { ColumnSpacing = 8 };
-        foreach (var w in new[] { new GridLength(150), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(110) })
+        foreach (var w in new[] { new GridLength(150), new GridLength(188), new GridLength(1, GridUnitType.Star), new GridLength(110) })
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         return g;
     }
@@ -125,9 +138,9 @@ sealed partial class ScheduleEditor : Dialog
     {
         var account = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = _accounts.Select(a => a.Name).ToList() };
         account.SelectedIndex = _accounts.Length == 0 ? -1 : Math.Max(0, Array.FindIndex(_accounts, a => a.Id == accountId));
-        var payee = new TextBox { PlaceholderText = "Payee", Text = was?.Payee ?? "" };
-        var category = new AutoSuggestBox { PlaceholderText = "Category", UpdateTextOnSelect = true };
-        var amount = new TextBox { PlaceholderText = "Amount", TextAlignment = TextAlignment.Right };
+        var payee = new TextBox { Text = was?.Payee ?? "" };
+        var category = new AutoSuggestBox { UpdateTextOnSelect = true };
+        var amount = new TextBox { PlaceholderText = "0.00", TextAlignment = TextAlignment.Right };
         var row = Columns();
         var line = new Line(row, account, payee, category, amount, was);
         if (was is not null)
@@ -151,6 +164,7 @@ sealed partial class ScheduleEditor : Dialog
         FrameworkElement[] cells = [account, payee, category, amount];
         for (var i = 0; i < cells.Length; i++)
         {
+            AutomationProperties.SetName(cells[i], LineFields[i]);
             Grid.SetColumn(cells[i], i);
             row.Children.Add(cells[i]);
         }
@@ -193,7 +207,7 @@ sealed partial class ScheduleEditor : Dialog
     void Save(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true; // closed below only when it worked
-        if (Input(out var problem) is not { } input) { _error.Text = problem!; return; }
+        if (Input(out var problem) is not { } input) { ShowProblem(problem!); return; }
         try
         {
             if (_schedule is { } s) _file.EditSchedule(s.Id, input);
@@ -201,7 +215,7 @@ sealed partial class ScheduleEditor : Dialog
             Changed = true;
             args.Cancel = false;
         }
-        catch (LedgerException e) { _error.Text = e.Message; }
+        catch (LedgerException e) { ShowProblem(e.Message); }
     }
 
     /// The core input, or null with `problem` saying what's wrong.
