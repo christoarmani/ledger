@@ -71,10 +71,11 @@ static class Rows
     }
 
     /// On the row template's root (a Grid), because the stock ListViewItem never paints its own Background. The stripe is
-    /// translucent and lies over the hover and selection fill, so both still show.
+    /// translucent and lies over the hover and selection fill, so both still show. An entry keeps its stripe while it is
+    /// edited; the blank new row has none.
     static void Stripe(ListView list, SelectorItem row, int index)
     {
-        if (row.ContentTemplateRoot is Panel p) p.Background = index % 2 == 1 ? list.BorderBrush : Clear;
+        if (row.ContentTemplateRoot is Panel p) p.Background = index % 2 == 1 && list.Items[index] is not EditItem { IsNew: true } ? list.BorderBrush : Clear;
     }
 
     static readonly Brush Clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // not null: the whole row takes clicks

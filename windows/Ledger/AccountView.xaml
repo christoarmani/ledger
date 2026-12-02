@@ -7,7 +7,7 @@
         <DataTemplate x:Key="ReadTemplate" x:DataType="local:ReadItem">
             <!-- The outer grid carries the stripe, so fading a reconciled entry leaves the stripe alone. -->
             <Grid>
-                <Grid ColumnSpacing="8" Padding="12,4" Opacity="{x:Bind Opacity}">
+                <Grid ColumnSpacing="8" Padding="16,4" Opacity="{x:Bind Opacity}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
                         <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
@@ -41,10 +41,9 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="EditTemplate" x:DataType="local:EditItem">
-            <!-- A Border, not a Grid, so Rows.Setup gives it no stripe. -->
-            <Border Padding="12,0">
+            <Grid Padding="16,0">
                 <ContentPresenter Content="{x:Bind Row}" />
-            </Border>
+            </Grid>
         </DataTemplate>
         <local:RowTemplates x:Key="Templates" Read="{StaticResource ReadTemplate}" Edit="{StaticResource EditTemplate}" />
         <Style x:Key="ReadRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
@@ -77,7 +76,7 @@
                 <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" Click="Reconcile_Click" />
             </StackPanel>
         </Grid>
-        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1"
+        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
