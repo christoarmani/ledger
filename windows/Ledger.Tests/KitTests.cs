@@ -13,6 +13,28 @@ public class FormatTests
     [InlineData(long.MinValue, "-92,233,720,368,547,758.08")]
     public void Money(long cents, string text) => Assert.Equal(text, Format.Money(cents));
 
+    [Theory]
+    [InlineData("11/30/2026", "2026-11-30")]
+    [InlineData("1/4/27", "2027-01-04")]
+    [InlineData(" 2/29/2028 ", "2028-02-29")]
+    [InlineData("3/5", "2026-03-05")]
+    [InlineData("2/29/2027", null)]
+    [InlineData("13/1/2026", null)]
+    [InlineData("12/1/2026x", null)]
+    [InlineData("12-1-2026", null)]
+    [InlineData("", null)]
+    public void ParseDate(string text, string? iso) =>
+        Assert.Equal(iso, Format.ParseDate(text, new DateOnly(2026, 12, 1)) is { } d ? Format.Iso(d) : null);
+
+    /// The register's amount fields use the core's parser.
+    [Theory]
+    [InlineData("1,234.56", 123456L)]
+    [InlineData("(12.00)", -1200L)]
+    [InlineData("-5", -500L)]
+    [InlineData("12.5", 1250L)]
+    [InlineData("abc", null)]
+    public void ParseMoney(string text, long? cents) => Assert.Equal(cents, LedgerCoreMethods.ParseMoney(text));
+
     [Fact]
     public void Dates()
     {

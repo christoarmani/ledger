@@ -1,0 +1,85 @@
+using LedgerKit;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using uniffi.ledger_core;
+using Windows.System;
+
+namespace Ledger;
+
+/// The register's edit row: fields only. AccountView fills it, reads it back and saves it.
+public sealed partial class EditRow : UserControl
+{
+    internal Action? Save;
+    internal Action? Cancel;
+    /// Edit → Undo for the file, used by Ctrl+Z while nothing has been typed in the row.
+    internal Action? Undo;
+    Cleared _cleared = Cleared.None;
+
+    public EditRow()
+    {
+        InitializeComponent();
+        SaveButton.Click += (_, _) => Save?.Invoke();
+    }
+
+    internal Cleared Cleared
+    {
+        get => _cleared;
+        set { _cleared = value; ClrButton.Content = value switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" }; }
+    }
+
+    /// Nothing typed yet (a blank new row may be dropped for another row).
+    internal bool IsBlank =>
+        new[] { ChkBox.Text, PayeeBox.Text, PaymentBox.Text, DepositBox.Text, CategoryBox.Text, MemoBox.Text }.All(string.IsNullOrWhiteSpace);
+
+    internal void FocusDate()
+    {
+        DateBox.Focus(FocusState.Keyboard);
+        DateBox.SelectAll();
+    }
+
+    void ClrButton_Click(object sender, RoutedEventArgs e) =>
+        Cleared = Cleared switch { Cleared.None => Cleared.Cleared, Cleared.Cleared => Cleared.Reconciled, _ => Cleared.None };
+
+    // Enter saves, Esc cancels; in the date field + / − move a day and T is today.
+    void Row_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            Save?.Invoke();
+        }
+        else if (e.Key == VirtualKey.Escape && !PayeeBox.IsSuggestionListOpen && !CategoryBox.IsSuggestionListOpen)
+        {
+            e.Handled = true;
+            Cancel?.Invoke();
+        }
+        else if (e.Key == VirtualKey.Z && IsBlank && Undo is not null &&
+                 Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+        {
+            e.Handled = true;
+            Undo();
+        }
+        else if (ReferenceEquals(e.OriginalSource, DateBox) && DateKey(e.Key) is { } shift)
+        {
+            e.Handled = true;
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var date = shift == 0 ? today : (Format.ParseDate(DateBox.Text, today) ?? today).AddDays(shift);
+            DateBox.Text = Format.Date(date);
+            DateBox.SelectionStart = DateBox.Text.Length;
+        }
+    }
+
+    /// +1 / −1 day, or 0 for today.
+    static int? DateKey(VirtualKey k) => k switch
+    {
+        VirtualKey.Add or (VirtualKey)187 => 1,         // numpad + or the =/+ key
+        VirtualKey.Subtract or (VirtualKey)189 => -1,   // numpad − or the −/_ key
+        VirtualKey.T => 0,
+        _ => null,
+    };
+
+    // The keys above never end up as text in the date.
+    void DateBox_BeforeTextChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args) =>
+        args.Cancel = args.NewText.IndexOfAny(['+', '-', '=', '_', 't', 'T']) >= 0;
+}

@@ -1,0 +1,47 @@
+<UserControl
+    x:Class="Ledger.EditRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ledger"
+    PreviewKeyDown="Row_PreviewKeyDown">
+    <!-- Wireframe 2's edit row: line 1 Date · Chk # · Payee · Payment · Clr · Deposit · Save; line 2 Category · Memo.
+         Tab order (SPEC): Date, Chk #, Payee, Payment, Deposit, Category, Memo. -->
+    <Grid ColumnSpacing="8" RowSpacing="4" Padding="0,4">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
+            <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+            <ColumnDefinition Width="{x:Bind local:Cols.Clr}" />
+            <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+            <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <TextBox x:Name="DateBox" x:FieldModifier="internal" PlaceholderText="Date" TabIndex="1"
+                 BeforeTextChanging="DateBox_BeforeTextChanging" />
+        <TextBox x:Name="ChkBox" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Chk #" TabIndex="2" />
+        <AutoSuggestBox x:Name="PayeeBox" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Payee" TabIndex="3"
+                        UpdateTextOnSelect="True" />
+        <TextBox x:Name="PaymentBox" x:FieldModifier="internal" Grid.Column="3" PlaceholderText="Payment" TabIndex="4"
+                 TextAlignment="Right" InputScope="Number" />
+        <Button x:Name="ClrButton" x:FieldModifier="internal" Grid.Column="4" IsTabStop="False" Padding="0" MinWidth="0"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="ClrButton_Click"
+                ToolTipService.ToolTip="Cleared: blank, c (cleared) or R (reconciled)" />
+        <TextBox x:Name="DepositBox" x:FieldModifier="internal" Grid.Column="5" PlaceholderText="Deposit" TabIndex="5"
+                 TextAlignment="Right" InputScope="Number" />
+        <Button x:Name="SaveButton" x:FieldModifier="internal" Grid.Column="6" Content="Save" TabIndex="8"
+                Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+        <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{x:Bind local:Cols.Category}" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <AutoSuggestBox x:Name="CategoryBox" x:FieldModifier="internal" PlaceholderText="Category" TabIndex="6"
+                            UpdateTextOnSelect="True" />
+            <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Memo" TabIndex="7" />
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) built 2026-12-01, not yet committed.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -75,6 +75,18 @@ Each step ends with: it builds, `dotnet test windows` passes, Chris has seen it 
   core, or `ItemsRepeater`).
 **Verify:** keyboard walk-through on invented data; void shows 0.00 VOID; edit of a reconciled amount asks; xUnit tests
 for `Format` parsing and the row view model.
+
+**Done (2026-12-01).** Follows the Mac register (`mac/Ledger/Register.swift`): stock `ListView`, read rows as plain
+text, one edit row swapped in place, a blank new row at the bottom, Enter saves and opens the next blank row (the
+register returns to the bottom after a save, as on the Mac), Esc cancels. Amounts use the core's `parse_money`.
+- 50,000-row check (`windows/tools/make-demo.cs`, invented data): the core's `register()` takes 125–146 ms on this
+  PC (over the 100 ms line, but real files are smaller; step 6 measures them). Open to the bottom with the list
+  built: 452 ms in a Debug build. Scrolling is smooth. Not a blocker.
+- Ctrl+Z inside a text field is the field's own undo, except on the blank new row with nothing typed, where it is
+  Edit → Undo (the blank row has the cursor most of the time).
+- A void shows "VOID" before the payee with both amount columns empty, as on the Mac.
+- Text Size scales the register's fonts and column widths and rebuilds it.
+- Tests cover date parsing and `parse_money`; the row logic lives in `AccountView` and was checked by hand.
 
 ### 3. Split editor and Transfer Money (screens 3, 4)
 - Split editor as a ContentDialog: Category · Memo · Amount lines, `[Account]` allowed, Total and Remaining, Done only

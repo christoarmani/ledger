@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
         ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
+        Cols.Use(Prefs.TextSize);
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
 
         // Schedules and the daily backup also run when the date changes while the app is open.
@@ -73,6 +74,7 @@ public sealed partial class MainWindow : Window
     {
         _file?.Dispose();
         _file = null;
+        _shown = null;
         AppWindow.Title = "Ledger";
         Nav.IsPaneVisible = false;
         Nav.MenuItems.Clear();
@@ -84,6 +86,8 @@ public sealed partial class MainWindow : Window
     {
         _file?.Dispose();
         _file = file;
+        _shown = null;
+        Nav.SelectedItem = null;
         Prefs.LastFile = file.Path();
         Prefs.Save();
         AppWindow.Title = $"Ledger — {Path.GetFileName(file.Path())}";
@@ -151,8 +155,9 @@ public sealed partial class MainWindow : Window
 
     // ---- Sidebar ----
 
-    /// Rebuilds the sidebar from the file and keeps the current selection.
-    void Refresh()
+    /// Rebuilds the sidebar from the file and keeps the current selection. `reloadView` also rebuilds the main
+    /// area; the register passes false after its own changes, since it reloads itself and keeps its place.
+    void Refresh(bool reloadView = true)
     {
         UpdateMenus();
         if (_file is null) return;
@@ -183,7 +188,11 @@ public sealed partial class MainWindow : Window
         else BackupIcon.ClearValue(IconElement.ForegroundProperty);
 
         var keep = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, selected));
-        if (keep is not null) { Nav.SelectedItem = keep; ShowPage(keep.Tag); }
+        _reselecting = true;
+        if (keep is not null) Nav.SelectedItem = keep;
+        _reselecting = false;
+        if (keep is null) { Main.Content = null; _shown = null; }
+        else if (reloadView) ShowPage(keep.Tag, force: true);
     }
 
     NavigationViewItem AccountItem(Account a)
@@ -238,15 +247,23 @@ public sealed partial class MainWindow : Window
         Mutate(f => f.ReorderAccounts(ids.ToArray()));
     }
 
-    void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args) =>
-        ShowPage((args.SelectedItem as NavigationViewItem)?.Tag);
+    // Rebuilding the sidebar clears and restores the selection; that alone must not rebuild the main area.
+    bool _reselecting;
+    object? _shown;
 
-    void ShowPage(object? tag)
+    void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (_file is null) return;
+        if (!_reselecting && (args.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag);
+    }
+
+    void ShowPage(object tag, bool force = false)
+    {
+        if (_file is null || (!force && Equals(tag, _shown))) return;
+        _shown = tag;
+        var file = _file;
         Main.Content = tag switch
         {
-            long id when _file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(a, _file.EndingBalance(id)),
+            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs())),
             "scheduled" => Placeholder("Scheduled"),
             "payees" => Placeholder("Payees"),
             "categories" => Placeholder("Categories"),
@@ -297,7 +314,10 @@ public sealed partial class MainWindow : Window
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
     }
 
-    void Undo_Click(object sender, RoutedEventArgs e) => Mutate(f => f.Undo());
+    void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file?.CanUndo() == true) Mutate(f => f.Undo());
+    }
 
     void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
@@ -308,11 +328,13 @@ public sealed partial class MainWindow : Window
         Refresh();
     }
 
-    /// Saved per computer; applied to the register and lists from step 2 on.
+    /// Saved per computer; rebuilds the register at the new size.
     void TextSize_Click(object sender, RoutedEventArgs e)
     {
         Prefs.TextSize = Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag);
         Prefs.Save();
+        Cols.Use(Prefs.TextSize);
+        if (_shown is { } tag) ShowPage(tag, force: true);
     }
 
     async void About_Click(object sender, RoutedEventArgs e) =>

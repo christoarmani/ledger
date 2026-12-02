@@ -11,6 +11,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Ledger" />
     <InternalsVisibleTo Include="Ledger.Tests" />
+    <InternalsVisibleTo Include="make-demo" />
     <None Include="native\ledger_core.dll" Link="ledger_core.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <Target Name="GenerateBindings" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
