@@ -110,6 +110,29 @@ Mac-specific rules for every step:
   scope is in place; Developer ID secrets are on hold (no paid account yet).
 - Verify: a notarized build installs, launches, and finds a test update.
 
+### M3.11 Reconcile changes from Windows — to do
+Chris asked for these while using the Windows app (2026-12-02). They are built there (`c639076`) and the rules are in the
+shared core, so the Mac needs only its side in `mac/Ledger/Reconcile.swift`. `windows/Ledger/ReconcileStart.cs` and
+`ReconcileView.xaml.cs` show the finished behavior.
+- [ ] Build first: the Mac app hasn't been built with this core yet. `ReconcileSession` has two new fields, `serviceCharge` and
+  `interest`.
+- [ ] **Interest earned above Service charge** in the details sheet. Interest is the one he usually has.
+- [ ] **Suggested statement date:** start from `suggestedStatementDate(accountId:today:)`, not today. Update Balance… goes back
+  to today if the date wasn't changed.
+- [ ] **Interest and service charge dates follow the statement date:** an empty date shows the statement date as its prompt and
+  means that date (the Mac already treats empty that way; only the prompt is new). When reopening, leave the date empty if it
+  equals the statement date, so it follows a correction.
+- [ ] **Remembered categories:** fill both Category fields from `statementCategories(accountId:)`. With no amount they are ignored.
+- [ ] **Statement Details… button** beside Mark All in the ticking window: reopens the details sheet filled from
+  `reconcileSession`, with Save and Cancel and no Update Balance…, and saves with `updateReconcile`. Ticks are kept.
+- [ ] Look at the tick tables' Date column: Windows now right-aligns it so the years line up. The Mac already has equal-width
+  digits (`.monospacedDigit()`). Ask Chris if he wants the alignment here too.
+- Not needed on the Mac: the main button on the right in dialogs (already so), narrower tick columns (already so), and the
+  Windows sidebar button and minimum window size.
+- Verify: reconcile an invented account with interest, correct the date and ending balance midway (ticks stay, the interest
+  entry moves), finish, then start again: next month's date and the same category are filled in.
+- When done, remove "the Mac is still to do" from the Reconcile section of `docs/SPEC.md`.
+
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.
