@@ -15,7 +15,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
   - A file can be open only once. A second open (second window, second copy of the app) gets "This file is already open".
   - First run shows three choices: **Import from Quicken**, **Create new file**, **Open existing file**. After that the app reopens the last file.
 - **Offline.** No bank connection, no accounts, no login. Only network use: update check on launch (GitHub Releases).
-- USD only, US date format (M/D/YYYY), no file password.
+- USD only, US date format (M/D/YYYY by default; see Date format), no file password.
 - Money is stored as integer cents. Never floats.
 
 ## Build order (milestones)
@@ -104,6 +104,10 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Text size
 - View → Text Size: Small / Medium / Large. Applies to the register and lists. Remembered per computer.
 - View → Show Ending Balance: shows or hides the bar under the register. On by default; remembered per computer.
+
+### Date format
+- View → Date Format: M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year.
 
 ## Mac register (decided 2026-11-30)
 - Built on the stock SwiftUI List with a hand-built two-line row. Rows are plain text; only the row being edited swaps to fields.

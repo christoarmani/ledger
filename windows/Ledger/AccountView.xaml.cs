@@ -135,7 +135,7 @@ public sealed partial class AccountView : UserControl
     void AddNewRow(bool focus)
     {
         var row = MakeEditRow();
-        row.DateBox.Text = _lastNewDate ?? Format.Date(DateOnly.FromDateTime(DateTime.Today));
+        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -144,7 +144,7 @@ public sealed partial class AccountView : UserControl
 
     /// Asks what to do with a changed edit row before it closes. True when it was saved, may be thrown away, or has no
     /// changes; false to keep editing. A save reloads the register at `showId`.
-    async Task<bool> MayClose(long? showId = null)
+    internal async Task<bool> MayClose(long? showId = null)
     {
         if (_edit is not { Row.Changed: true } edit) return true;
         var ask = new Dialog
@@ -284,7 +284,7 @@ public sealed partial class AccountView : UserControl
             else _file.EditTransaction(edit.Id, input, allow);
         });
         if (!saved) return false;
-        if (edit.IsNew) _lastNewDate = Format.Date(input.Date);
+        if (edit.IsNew) _lastNewDate = input.Date;
         _sidebarChanged();
         Reload(showId); // and a new blank row, cursor in Date
         return true;
@@ -294,7 +294,7 @@ public sealed partial class AccountView : UserControl
     TxnInput? Input(EditRow row, long id, ref string? problem)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        if (Format.ParseDate(row.DateBox.Text, today) is not { } date) { problem = "Enter the date as M/D/YYYY."; return null; }
+        if (Format.ParseDate(row.DateBox.Text, today) is not { } date) { problem = $"Enter the date as {Format.DateHint}."; return null; }
         long? Amount(string s) => s.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(s);
         if (Amount(row.PaymentBox.Text) is not { } pay || Amount(row.DepositBox.Text) is not { } dep)
         {

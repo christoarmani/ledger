@@ -171,6 +171,12 @@ Chris asked for this while using the Windows app (2026-12-02). The Mac side is `
   closed accounts or the register's own account. No transfers in Reconcile (`windows/Ledger/CategoryArrow.cs`).
 - When done, remove "the Mac is still to do" from the Categories and Memorized payees sections of `docs/SPEC.md`.
 
+### M3.15 Date format, from Windows — to do
+Chris asked for this while using the Windows app (2026-12-02). See `Format` in `windows/LedgerKit/Format.cs` and `DateFormat_Click` in `windows/Ledger/MainWindow.xaml.cs`.
+- [ ] View → Date Format: M/D/YYYY (default), MM/DD/YYYY, YYYY/MM/DD; saved per computer. Every shown date and the "Enter the date as" messages follow it.
+- [ ] Date fields take all three (SPEC, "Date format"). The last new entry's date is kept as a date, not as text.
+- When done, remove "the Mac is still to do" from the Date format section of `docs/SPEC.md`.
+
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.

@@ -14,24 +14,33 @@ public static class Format
         return (neg ? "-" : "") + (abs / 100).ToString("#,0", CultureInfo.InvariantCulture) + "." + (abs % 100).ToString("00", CultureInfo.InvariantCulture);
     }
 
-    /// Core date "2026-11-30" → "11/30/2026".
-    public static string Date(string isoDate) =>
-        DateOnly.ParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("M/d/yyyy", CultureInfo.InvariantCulture);
+    /// How dates are shown: View → Date Format.
+    public static DateStyle DateStyle { get; set; }
+
+    /// The chosen format, for messages: "Enter the date as M/D/YYYY."
+    public static string DateHint => DateStyle switch { DateStyle.Padded => "MM/DD/YYYY", DateStyle.YearFirst => "YYYY/MM/DD", _ => "M/D/YYYY" };
+
+    /// Core date "2026-11-30" → "11/30/2026", or as chosen.
+    public static string Date(string isoDate) => Date(DateOnly.ParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture));
 
     /// A date for the core: "2026-11-30".
     public static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    /// What the user typed in a date field: M/D/YYYY, M/D/YY (20YY) or M/D (this year). Null if it isn't a date.
+    /// What the user typed in a date field: M/D/YYYY, M/D/YY (20YY), M/D (this year) or YYYY/M/D, whichever format is chosen.
+    /// Three short parts are YY/M/D when the year is shown first. Null if it isn't a date.
     public static DateOnly? ParseDate(string text, DateOnly today)
     {
         var parts = text.Trim().Split('/');
         if (parts.Length is < 2 or > 3 || !parts.All(p => p.Length > 0 && p.All(char.IsAsciiDigit))) return null;
+        if (parts.Any(p => p.Length > 4)) return null;
+        if (parts.Length == 3 && (parts[0].Length == 4 || DateStyle == DateStyle.YearFirst && parts[2].Length <= 2)) parts = [parts[1], parts[2], parts[0]];
         int m = int.Parse(parts[0]), d = int.Parse(parts[1]);
         var y = parts.Length == 2 ? today.Year : int.Parse(parts[2]);
         if (parts.Length == 3 && parts[2].Length <= 2) y += 2000;
         return y is >= 1900 and <= 9999 && m is >= 1 and <= 12 && d >= 1 && d <= DateTime.DaysInMonth(y, m) ? new DateOnly(y, m, d) : null;
     }
 
-    /// A date for a date field: "11/30/2026".
-    public static string Date(DateOnly date) => date.ToString("M/d/yyyy", CultureInfo.InvariantCulture);
+    /// A date for a date field: "11/30/2026", or as chosen.
+    public static string Date(DateOnly date) =>
+        date.ToString(DateStyle switch { DateStyle.Padded => "MM/dd/yyyy", DateStyle.YearFirst => "yyyy/MM/dd", _ => "M/d/yyyy" }, CultureInfo.InvariantCulture);
 }

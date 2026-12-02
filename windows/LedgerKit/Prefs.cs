@@ -4,11 +4,15 @@ namespace LedgerKit;
 
 public enum TextSize { Small, Medium, Large }
 
+/// 1/4/2027, 01/04/2027 or 2027/01/04.
+public enum DateStyle { Short, Padded, YearFirst }
+
 /// Per-computer preferences, kept outside the .ldg file in %LOCALAPPDATA%\Ledger\settings.json.
 public sealed class Prefs
 {
     public string? LastFile { get; set; }
     public TextSize TextSize { get; set; } = TextSize.Medium;
+    public DateStyle DateStyle { get; set; } = DateStyle.Short;
     public bool ShowClosedAccounts { get; set; }
     public bool ShowEndingBalance { get; set; } = true;
 

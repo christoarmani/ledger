@@ -222,7 +222,7 @@ sealed partial class ScheduleEditor : Dialog
     {
         var name = _name.Text.Trim();
         if (name.Length == 0) { problem = "Enter a name."; return null; }
-        if (Format.ParseDate(_due.Text, DateOnly.FromDateTime(DateTime.Today)) is not { } due) { problem = "Enter the next due date as M/D/YYYY."; return null; }
+        if (Format.ParseDate(_due.Text, DateOnly.FromDateTime(DateTime.Today)) is not { } due) { problem = $"Enter the next due date as {Format.DateHint}."; return null; }
         var lines = new List<ScheduleLine>();
         foreach (var l in _lines.Where(l => !l.IsBlank))
         {

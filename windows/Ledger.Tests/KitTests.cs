@@ -18,6 +18,8 @@ public class FormatTests
     [InlineData("1/4/27", "2027-01-04")]
     [InlineData(" 2/29/2028 ", "2028-02-29")]
     [InlineData("3/5", "2026-03-05")]
+    [InlineData("2027/1/4", "2027-01-04")]
+    [InlineData("99999999999/1/4", null)]
     [InlineData("2/29/2027", null)]
     [InlineData("13/1/2026", null)]
     [InlineData("12/1/2026x", null)]
@@ -42,6 +44,25 @@ public class FormatTests
         Assert.Equal("1/4/2027", Format.Date("2027-01-04"));
         Assert.Equal("2027-01-04", Format.Iso(new DateOnly(2027, 1, 4)));
     }
+
+    [Theory]
+    [InlineData(DateStyle.Short, "1/4/2027", "3/5/27", "2027-03-05")]
+    [InlineData(DateStyle.Padded, "01/04/2027", "03/05/27", "2027-03-05")]
+    [InlineData(DateStyle.YearFirst, "2027/01/04", "27/3/5", "2027-03-05")]
+    [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5/2027", "2027-03-05")]
+    [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5", "2026-03-05")]
+    public void DateStyles(DateStyle style, string shown, string typed, string iso)
+    {
+        var today = new DateOnly(2026, 12, 1);
+        Format.DateStyle = style;
+        try
+        {
+            Assert.Equal(shown, Format.Date("2027-01-04"));
+            Assert.Equal(new DateOnly(2027, 1, 4), Format.ParseDate(shown, today));
+            Assert.Equal(iso, Format.Iso(Format.ParseDate(typed, today)!.Value));
+        }
+        finally { Format.DateStyle = DateStyle.Short; }
+    }
 }
 
 public class SyncedFolderTests
@@ -65,10 +86,12 @@ public class PrefsTests
         var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
         try
         {
-            new Prefs { LastFile = @"C:\x\Dad.ldg", TextSize = TextSize.Large, ShowClosedAccounts = true, ShowEndingBalance = false }.Save(path);
+            new Prefs { LastFile = @"C:\x\Dad.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false }.Save(path);
             var p = Prefs.Load(path);
             Assert.Equal((@"C:\x\Dad.ldg", TextSize.Large, true, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance));
+            Assert.Equal(DateStyle.YearFirst, p.DateStyle);
             File.WriteAllText(path, "{}"); // saved before the setting existed
+            Assert.Equal(DateStyle.Short, Prefs.Load(path).DateStyle);
             Assert.True(Prefs.Load(path).ShowEndingBalance);
             File.WriteAllText(path, "{ not json");
             Assert.Null(Prefs.Load(path).LastFile);

@@ -40,6 +40,8 @@ public sealed partial class MainWindow : Window
         ShowBalanceItem.IsChecked = Prefs.ShowEndingBalance;
         Cols.Use(Prefs.TextSize);
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
+        Format.DateStyle = Prefs.DateStyle;
+        CheckDateFormat();
 
         ((FrameworkElement)Content).Loaded += (_, _) =>
         {
@@ -414,6 +416,23 @@ public sealed partial class MainWindow : Window
         SetMinimumSize();
         Main.Content = _shown is null ? Main.Content : null; // column widths are read once, so nothing on screen is kept
         if (_shown is { } tag) ShowPage(tag, force: true);
+    }
+
+    void CheckDateFormat() =>
+        (Prefs.DateStyle switch { DateStyle.Padded => DatePadded, DateStyle.YearFirst => DateYearFirst, _ => DateShort }).IsChecked = true;
+
+    /// Saved per computer; rebuilds the sidebar and the page with the new dates.
+    async void DateFormat_Click(object sender, RoutedEventArgs e)
+    {
+        var style = Enum.Parse<DateStyle>((string)((FrameworkElement)sender).Tag);
+        if (style == Prefs.DateStyle) return;
+        // The rebuild would drop a half-typed entry.
+        if (Main.Content is AccountView view && !await view.MayClose()) { CheckDateFormat(); return; }
+        Prefs.DateStyle = Format.DateStyle = style;
+        Prefs.Save();
+        if (_file is null) return;
+        Main.Content = null;
+        Refresh();
     }
 
     async void About_Click(object sender, RoutedEventArgs e) =>

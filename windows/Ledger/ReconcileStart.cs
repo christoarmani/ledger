@@ -129,7 +129,7 @@ sealed partial class ReconcileStartDialog : Dialog
     void Primary(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true; // closed below only when it worked
-        if (ParseDate(_date.Text) is not { } date) { _error.Text = "Enter the date as M/D/YYYY."; return; }
+        if (ParseDate(_date.Text) is not { } date) { _error.Text = $"Enter the date as {Format.DateHint}."; return; }
         if (LedgerCoreMethods.ParseMoney(_ending.Text) is not { } ending) { _error.Text = _updatingBalance ? "Enter the balance." : "Enter the ending balance."; return; }
         try
         {
@@ -161,7 +161,7 @@ sealed partial class ReconcileStartDialog : Dialog
         if (amount.Text.Trim().Length == 0) return true;
         if (LedgerCoreMethods.ParseMoney(amount.Text) is not { } cents || cents <= 0) { _error.Text = "Enter the amount as a number, like 2.50."; return false; }
         DateOnly? d = date.Text.Trim().Length == 0 ? statementDate : ParseDate(date.Text);
-        if (d is null) { _error.Text = "Enter the date as M/D/YYYY."; return false; }
+        if (d is null) { _error.Text = $"Enter the date as {Format.DateHint}."; return false; }
         if (_names.Parse(category.Text, out var problem) is not { } ids) { _error.Text = problem!; return false; }
         if (ids.Transfer is not null) { _error.Text = $"There's no category named {category.Text.Trim()}."; return false; }
         line = new StatementLine(cents, Format.Iso(d.Value), ids.Category);
