@@ -133,6 +133,41 @@ shared core, so the Mac needs only its side in `mac/Ledger/Reconcile.swift`. `wi
   entry moves), finish, then start again: next month's date and the same category are filled in.
 - When done, remove "the Mac is still to do" from the Reconcile section of `docs/SPEC.md`.
 
+### M3.12 Scheduled changes from Windows — to do
+Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/ScheduledView.xaml.cs` and
+`ScheduleEditor.cs` show the finished behavior; the Mac side is `mac/Ledger/Scheduled.swift`.
+- [ ] Open on All. Double-click on This Month edits the schedule that made the entry (`scheduleOf(txn:)`); it jumped to the register before.
+- [ ] Right-click on both tabs: Edit and Go to Transaction. On All it uses `scheduleLastEntries(id:)` (a Group lists its entries; off when
+  there are none).
+- [ ] Right-click on All also has Delete, which asks like the editor's. New Schedule is the main button.
+- [ ] All has Status (Active or Paused; Next Due always shows the date), Pay To/Receive From (`PayeeOf`) and Method, and Payment and Deposit in place of the signed Amount (a Group by its total). Dates on both tabs are right-aligned.
+- [ ] This Month has Status (Received for a deposit, else Paid), Pay To/Receive From (was Name), Type and Method, in the Windows column order.
+- [ ] The month between the arrows opens a picker: year arrows and twelve months; picking one goes there.
+- [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
+- [ ] Editor: Pay To/Receive From (was Payee) and the category arrow.
+- [ ] Every category and payee box with suggestions, the schedule dialog's payee included: the list order of `LedgerKit/Suggestions.cs`, and Tab takes the first (`Typeahead.cs`). The register's Payee no longer completes when left any other way.
+- When done, remove "the Mac is still to do" from the Scheduled section of `docs/SPEC.md`.
+
+### M3.13 Closing a changed entry, from Windows — to do
+Chris asked for this while using the Windows app (2026-12-02). See `MayClose` in `windows/Ledger/AccountView.xaml.cs`.
+- [ ] Esc, or double-clicking another entry, closes the one being edited. If it was changed (or the new row is half-typed), ask
+  Save / Don't Save / Cancel first.
+- [ ] Check that tabbing through Payee on a saved entry never replaces a payee that wasn't retyped.
+- When done, remove "the Mac is still to do" from the keyboard line of `docs/SPEC.md`.
+
+### M3.14 Categories and Payees right-click, from Windows — to do
+Chris asked for this while using the Windows app (2026-12-02). The Mac side is `CategoriesView` and `PayeesView` in `mac/Ledger/PayeesCategories.swift`.
+- [ ] Right-click a category: Edit and Delete (the same dialogs as the buttons).
+- [ ] Then no Edit or Delete button at the top, only search and New Category (the main button).
+- [ ] Right-click a payee: Edit, Merge/Rename and Delete. Then only search at the top.
+- [ ] Merge/Rename: the box suggests other payees, and the note and button say Merge or Rename (`Merge` in
+  `windows/Ledger/PayeesView.xaml.cs`). Another payee's name in other capitals merges too.
+- [ ] Possible Merges at the top lists payees that look alike (rules and tests: `windows/LedgerKit/PayeeMatch.cs`); picking a pair
+  opens Merge/Rename filled in.
+- [ ] Category in the register, the Reconcile details and Edit payee: typed, or picked from a drop-down without hidden categories,
+  closed accounts or the register's own account. No transfers in Reconcile (`windows/Ledger/CategoryArrow.cs`).
+- When done, remove "the Mac is still to do" from the Categories and Memorized payees sections of `docs/SPEC.md`.
+
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.

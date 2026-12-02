@@ -301,6 +301,12 @@ impl LedgerFile {
     pub fn run_due_schedules(&self, today: NaiveDate) -> Result<u32, Error> {
         Ok(self.l().run_due_schedules(today)? as u32)
     }
+    pub fn schedule_of(&self, txn: i64) -> Result<Option<i64>, Error> {
+        self.l().schedule_of(txn)
+    }
+    pub fn schedule_last_entries(&self, id: i64) -> Result<Vec<Txn>, Error> {
+        self.l().schedule_last_entries(id)
+    }
     pub fn schedules_this_month(&self, year: i32, month: u32) -> Result<MonthSchedules, Error> {
         self.l().schedules_this_month(year, month)
     }

@@ -97,9 +97,6 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         if (IsLoaded) Reload();
     }
 
-    void List_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        EditButton.IsEnabled = DeleteButton.IsEnabled = List.SelectedItem is not null;
-
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         // Two quick clicks on the tick box aren't a request to edit.
@@ -120,6 +117,22 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         Edit(Row(i));
     }
 
+    /// Right-click, or the menu key on the selected row.
+    void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var item = e.OriginalSource is ListViewItem { Content: CategoryItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as CategoryItem;
+        if (item is null) return;
+        e.Handled = true;
+        List.SelectedItem = item;
+        var edit = new MenuFlyoutItem { Text = "Edit" };
+        edit.Click += (_, _) => Edit(Row(item));
+        var delete = new MenuFlyoutItem { Text = "Delete" };
+        delete.Click += Delete_Click;
+        var menu = new MenuFlyout { Items = { edit, delete } };
+        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+    }
+
     /// A tick changes nothing else on screen, so the list stays where it is.
     async void Hide_Click(object sender, RoutedEventArgs e)
     {
@@ -133,11 +146,6 @@ public sealed partial class CategoriesView : UserControl, IFilePage
     }
 
     void New_Click(object sender, RoutedEventArgs e) => Edit(null);
-
-    void Edit_Click(object sender, RoutedEventArgs e)
-    {
-        if (Selected is { } c) Edit(c);
-    }
 
     /// New Category (null) asks for a parent too, and starts with the selected one.
     async void Edit(CategoryRow? category)

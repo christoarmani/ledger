@@ -141,6 +141,9 @@ or earlier is entered as soon as it is saved. Editing keeps each line's check nu
 the schedule is anchored to unless Next due changes. The footers were made opaque here,
 because a half-scrolled last row could draw over the totals; 5a replaced that with a clip.
 
+**Changed (Chris, 2026-12-02):** the page opens on All. On both tabs double-click edits the schedule and right-click has Go to
+Transaction (on All, the entry it made last).
+
 ### 5a. Look fixes (asked for by Chris before step 6)
 - Zebra striping in the register, Reconcile and Scheduled lists.
 - Mica like Windows Settings, showing through the title bar, menu bar and sidebar.

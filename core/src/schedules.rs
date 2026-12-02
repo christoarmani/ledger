@@ -257,6 +257,26 @@ impl Ledger {
         })
     }
 
+    /// The schedule that made an entry, if one did.
+    pub fn schedule_of(&self, txn: i64) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT schedule_id FROM transactions WHERE id = ?1", [txn], |r| r.get(0)).optional()?.flatten())
+    }
+
+    /// The entries a schedule made the last time it ran, in line order (several for a Group). Empty if it made none yet, or
+    /// they were deleted.
+    pub fn schedule_last_entries(&self, id: i64) -> Result<Vec<Txn>> {
+        let ids: Vec<i64> = {
+            // Later lines of a group carry a "#n" suffix after the date.
+            let mut st = self.conn.prepare(
+                "SELECT id FROM transactions WHERE schedule_id = ?1 AND substr(occurrence_date, 1, 10) =
+                 (SELECT MAX(substr(occurrence_date, 1, 10)) FROM transactions WHERE schedule_id = ?1) ORDER BY id",
+            )?;
+            let v = st.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            v
+        };
+        ids.into_iter().map(|id| load_txn(&self.conn, id)).collect()
+    }
+
     /// The "This Month" tab: entries schedules made in that month, with Payments and Deposits totals.
     pub fn schedules_this_month(&self, year: i32, month: u32) -> Result<MonthSchedules> {
         let first = NaiveDate::from_ymd_opt(year, month, 1).ok_or_else(|| Error::Invalid("bad month".into()))?;

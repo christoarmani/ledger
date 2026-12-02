@@ -28,12 +28,13 @@ public static class Cols
     public static GridLength Clr => W(36);
     public static GridLength Balance => W(108);
     public static GridLength Category => W(240);
+    public static GridLength Short => W(56); // one short word: Paused, Income
     // Reconcile's two lists are side by side and have no text boxes, so these only fit the text: 12/31/2026, 12345, 1,234,567.89.
     public static GridLength TickDate => W(76);
     public static GridLength TickChk => W(44);
     public static GridLength TickAmount => W(80);
     /// The narrowest the main area can be. The register needs its fixed columns, 160 for Payee (Category and Split… share it),
-    /// the gaps and the side padding; the Categories toolbar needs 850 at every text size.
+    /// the gaps and the side padding; 850 leaves room for every page's toolbar.
     public static double MinWidth => Math.Max(850,
         new[] { Date, Chk, W(160), Amount, Clr, Deposit, Balance }.Sum(c => c.Value) + 6 * 8 + 2 * 16);
 }
@@ -123,11 +124,13 @@ internal sealed class Names
 {
     readonly Dictionary<long, string> _categories = [], _transfers = [];
     readonly Dictionary<string, long> _categoryIds = [], _transferIds = [];
+    readonly List<string> _shown = [];
 
     internal Names(LedgerFile file)
     {
         foreach (var c in file.Categories("", CategoryFilter.All))
         {
+            if (!c.Hidden) _shown.Add(c.FullName);
             if (c.Kind == "transfer") { _transfers[c.Id] = c.FullName; _transferIds[c.FullName.ToLowerInvariant()] = c.Id; }
             else { _categories[c.Id] = c.FullName; _categoryIds[c.FullName.ToLowerInvariant()] = c.Id; }
         }
@@ -158,13 +161,17 @@ internal sealed class Names
         return null;
     }
 
-    /// Category box suggestions: categories and transfer names containing `q`, without the given account's own.
-    internal List<string>? Suggest(string q, long? accountId = null)
+    /// Everything to pick from without typing: categories, then transfers. Hidden categories and closed accounts are left out;
+    /// they can still be typed. Without the given account's own transfer, or without any.
+    internal List<string> All(long? accountId = null, bool transfers = true)
     {
-        q = q.Trim();
-        return q.Length == 0 ? null : _categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value))
-            .Where(n => n.Contains(q, StringComparison.OrdinalIgnoreCase)).Order().Take(12).ToList();
+        var own = accountId is { } a ? _transfers.GetValueOrDefault(a) : null;
+        return [.. _shown.Where(n => n != own && (transfers || !n.StartsWith('['))).OrderBy(n => n.StartsWith('[')).ThenBy(n => n)];
     }
+
+    /// Category box suggestions: categories and transfer names containing `q`, without the given account's own.
+    internal List<string>? Suggest(string q, long? accountId = null) =>
+        Suggestions.For(_categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value)), q);
 }
 
 public sealed partial class RowStyles : StyleSelector

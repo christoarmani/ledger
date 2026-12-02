@@ -45,7 +45,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Clr cycles blank → c (cleared) → R (reconciled).
 - Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
 - Void keeps the entry at $0.00 marked VOID.
-- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
+- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry closes the one being edited. Both ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02; Windows, the Mac is still to do). A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
 - Row edits save on Enter (or a Save button on the row). Everything else saves immediately. Edit → Undo reverses the last change.
 - **Reconciled entries are guarded.** Changing the amount, date or account of an R entry, or deleting or voiding it, asks first: "This entry is reconciled. Changing it will change your reconciled balance." Payee, category and memo edits don't ask.
 
@@ -72,19 +72,22 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes.
 - No Enter-early / Skip — edit or delete the created entry instead.
 - Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
-- Two tabs: **This Month** (what was entered, Payments/Deposits totals, month arrows) and **All** (every schedule, next due date).
+- The schedule dialog: Name, Type, Frequency, Next due, Active, and for each line Account, Pay To/Receive From, Category (with the drop-down arrow) and Amount. Type says whether the amount is a payment or a deposit, so it is typed without a sign; a Group line uses a minus for a payment. (Windows, the Mac is still to do.)
+- Two tabs: **This Month** (what was entered: Status (Paid or Received), Pay To/Receive From, Account, Type, Method, Date, Payment and Deposit; Payments/Deposits totals, month arrows; the month between them opens a picker with a year's twelve months) and **All** (every schedule: Status (Active or Paused), Name, Pay To/Receive From (a Group with several payees shows how many), Type, Method (Payment, Deposit, or Transaction for a Group), Frequency, Next Due, Payment and Deposit; a Group's total goes in one of the two). Dates are right-aligned. The page opens on All. On both, double-click edits the schedule and right-click has Go to Transaction; on All that is the entry it made last (a Group lists its entries), and All also has Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Memorized payees
 - Every new payee memorized automatically; last amount updated on each use.
 - The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
 - Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
-- Search, Edit, Delete, Merge/Rename.
+- Search, Edit, Delete, Merge/Rename. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02; Windows, the Mac is still to do).
 - Auto-delete: Off (default) / 12 / 18 / 24 months unused.
 - No Renaming Rules.
 
 ### Categories
 - Nested parent:child up to 3 levels. Fields: Name, Type (Income / Expense; transfers shown as `[Account]`), Description, Hide.
-- All-categories list with search and type filter. No Group or Tax Line Item.
+- Every box that suggests from a list while typing (categories; payees in the register, the schedule dialog and Merge/Rename) works the same. The list has a whole match first, then names starting with what was typed, then names containing it. Tab takes the first, or the one the arrow keys chose. Esc closes the list, and then Tab keeps what was typed; so does leaving with Shift+Tab or the mouse (Chris, 2026-12-02; Windows, the Mac is still to do).
+- A category box can be typed in, or its arrow lists everything that is not hidden or closed: in the register, the Reconcile details (no transfers there), Edit payee and the schedule dialog. (Chris, 2026-12-02; Windows, the Mac is still to do).
+- All-categories list with search and type filter. No Group or Tax Line Item. Double-click edits; right-click → Edit or Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Search
 - In-register filter, plus search across all accounts (payee, memo, amount, Chk #) with jump to transaction.

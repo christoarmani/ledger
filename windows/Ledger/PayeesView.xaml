@@ -6,7 +6,7 @@
     <!-- Wireframe 10: the memorized payees, used only for autofill. -->
     <UserControl.Resources>
         <DataTemplate x:Key="PayeeTemplate" x:DataType="local:PayeeItem">
-            <Grid ColumnSpacing="8" Padding="12,6">
+            <Grid ColumnSpacing="8" Padding="16,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
@@ -25,13 +25,15 @@
         <Grid ColumnDefinitions="*,Auto" Padding="16,8" ColumnSpacing="8">
             <TextBlock Text="Payees" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button x:Name="EditButton" Content="Edit…" IsEnabled="False" Click="Edit_Click" />
-                <Button x:Name="MergeButton" Content="Merge/Rename…" IsEnabled="False" Click="Merge_Click" />
-                <Button x:Name="DeleteButton" Content="Delete…" IsEnabled="False" Click="Delete_Click" />
                 <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search payees" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+                <DropDownButton Content="Possible Merges">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="MergesMenu" Placement="BottomEdgeAlignedRight" Opening="MergesMenu_Opening" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
             </StackPanel>
         </Grid>
-        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
@@ -45,17 +47,10 @@
         </Grid>
         <Grid Grid.Row="2">
             <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource PayeeTemplate}"
-                      SelectionChanged="List_SelectionChanged" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="MinHeight" Value="0" />
-                        <Setter Property="Padding" Value="0" />
-                    </Style>
-                </ListView.ItemContainerStyle>
-            </ListView>
+                      DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown"
+                      ContextRequested="List_ContextRequested" ItemContainerStyle="{StaticResource ListRow}" />
         </Grid>
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Padding="16,8">
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <TextBlock Text="Delete payees not used for" VerticalAlignment="Center" />
             <!-- A menu, not a ComboBox: arrow keys or the wheel on a closed ComboBox would pick, and so delete. -->
             <DropDownButton x:Name="AutoDeleteButton" AutomationProperties.Name="Delete payees not used for">

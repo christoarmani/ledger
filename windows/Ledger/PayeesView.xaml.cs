@@ -1,7 +1,9 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 using Windows.System;
 
@@ -74,9 +76,6 @@ public sealed partial class PayeesView : UserControl, IFilePage
 
     void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Reload();
 
-    void List_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        EditButton.IsEnabled = MergeButton.IsEnabled = DeleteButton.IsEnabled = List.SelectedItem is not null;
-
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         if ((e.OriginalSource as FrameworkElement)?.DataContext is PayeeItem i) Edit(_payees.FirstOrDefault(p => p.Id == i.Id));
@@ -89,7 +88,23 @@ public sealed partial class PayeesView : UserControl, IFilePage
         Edit(_payees.FirstOrDefault(p => p.Id == i.Id));
     }
 
-    void Edit_Click(object sender, RoutedEventArgs e) => Edit(Selected);
+    /// Right-click, or the menu key on the selected row.
+    void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var item = e.OriginalSource is ListViewItem { Content: PayeeItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as PayeeItem;
+        if (item is null) return;
+        e.Handled = true;
+        List.SelectedItem = item;
+        var edit = new MenuFlyoutItem { Text = "Edit" };
+        edit.Click += (_, _) => Edit(Selected);
+        var merge = new MenuFlyoutItem { Text = "Merge/Rename" };
+        merge.Click += (_, _) => { if (Selected is { } p) Merge(p); };
+        var delete = new MenuFlyoutItem { Text = "Delete" };
+        delete.Click += Delete_Click;
+        var menu = new MenuFlyout { Items = { edit, merge, delete } };
+        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+    }
 
     /// What autofill fills in for a payee.
     async void Edit(Payee? payee)
@@ -102,10 +117,8 @@ public sealed partial class PayeesView : UserControl, IFilePage
             category.Text = "--Split--";
             category.IsEnabled = false;
         }
-        category.TextChanged += (box, e) =>
-        {
-            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = names.Suggest(box.Text);
-        };
+        Typeahead.Add(category, q => names.Suggest(q));
+        CategoryArrow.Add(category, () => names.All());
         var saved = await Dialogs.Form(XamlRoot, $"Edit {payee.Name}", "Save", () =>
         {
             long? cents = null;
@@ -123,19 +136,74 @@ public sealed partial class PayeesView : UserControl, IFilePage
         if (saved) Changed();
     }
 
-    /// Naming a payee after another one merges the two.
-    async void Merge_Click(object sender, RoutedEventArgs e)
+    /// One box for both: another payee's name merges into it, any other name renames. The note and the button say which
+    /// (Chris, 2026-12-02).
+    async void Merge(Payee payee, string? suggested = null)
     {
-        if (Selected is not { } payee) return;
-        var name = new TextBox { Header = "New name", Text = payee.Name };
-        name.Loaded += (_, _) => name.SelectAll();
-        var note = new TextBlock { Text = "This renames the payee on every entry. If another payee already has the new name, the two are merged.", TextWrapping = TextWrapping.Wrap };
-        if (await Dialogs.Form(XamlRoot, $"Merge/Rename {payee.Name}", "Rename", () =>
+        Payee[] others;
+        try { others = [.. _file.Payees("").Where(p => p.Id != payee.Id)]; } // the page's own list may be a search
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+
+        var name = new AutoSuggestBox { Header = "Rename to, or merge into", Text = suggested ?? payee.Name, QueryIcon = new SymbolIcon(Symbol.Find) };
+        name.Loaded += (_, _) => InnerBox(name)?.SelectAll();
+        Typeahead.Add(name, q => Suggestions.For(others.Select(p => p.Name), q));
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        Payee? into = null;
+        Dialog dialog = null!;
+        void Show()
         {
+            var text = name.Text.Trim();
+            // Capitals don't matter, except to tell apart two payees that differ only by them.
+            into = text == payee.Name ? null : others.FirstOrDefault(p => p.Name == text) ?? others.FirstOrDefault(p => p.Name.Equals(text, StringComparison.OrdinalIgnoreCase));
+            dialog.PrimaryButtonText = into is null ? "Rename" : "Merge";
+            dialog.IsPrimaryButtonEnabled = text.Length > 0 && text != payee.Name;
+            note.Text = !dialog.IsPrimaryButtonEnabled ? "Type a new name, or search for another payee to merge into."
+                : into is null ? $"Renames {payee.Name} to {text} on every entry."
+                : $"Merges into {into.Name}. Every {payee.Name} entry will show {into.Name}, which keeps its own autofill amount and category.";
+        }
+        dialog = Dialogs.FormDialog(XamlRoot, $"Merge/Rename {payee.Name}", "Rename", () =>
+        {
+            // TextChanged comes a moment after typing, so the button may not have caught up.
+            var shown = into;
+            Show();
             if (name.Text.Trim().Length == 0) return "Enter a name.";
-            _file.MergePayee(payee.Id, name.Text);
+            if (shown?.Id != into?.Id) return "Check the note above, then choose the button again.";
+            _file.MergePayee(payee.Id, into?.Name ?? name.Text);
             return null;
-        }, name, note)) Changed();
+        }, name, note);
+        name.TextChanged += (_, _) => Show();
+        Show();
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Changed();
+    }
+
+    static TextBox? InnerBox(DependencyObject o)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+        {
+            var c = VisualTreeHelper.GetChild(o, i);
+            if ((c as TextBox ?? InnerBox(c)) is { } box) return box;
+        }
+        return null;
+    }
+
+    /// Payees that look like the same one written twice, whatever the search. The one used last is kept. Picking a pair only
+    /// opens Merge/Rename filled in (Chris, 2026-12-02).
+    void MergesMenu_Opening(object sender, object e)
+    {
+        MergesMenu.Items.Clear();
+        try
+        {
+            var all = _file.Payees("").OrderByDescending(p => p.LastUsedOn).ToList();
+            foreach (var (from, into) in PayeeMatch.Find(all.Select(p => p.Name)))
+            {
+                var item = new MenuFlyoutItem { Text = $"{from}  →  {into}" };
+                AutomationProperties.SetName(item, $"Merge {from} into {into}");
+                item.Click += (_, _) => Merge(all.First(p => p.Name == from), into);
+                MergesMenu.Items.Add(item);
+            }
+        }
+        catch (LedgerException ex) { _ = Dialogs.Error(XamlRoot, ex); }
+        if (MergesMenu.Items.Count == 0) MergesMenu.Items.Add(new MenuFlyoutItem { Text = "No payees look alike", IsEnabled = false });
     }
 
     async void Delete_Click(object sender, RoutedEventArgs e)

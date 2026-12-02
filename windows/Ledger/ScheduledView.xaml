@@ -6,108 +6,150 @@
     <!-- Wireframes 7 and 8: what schedules entered in a month, and every schedule. Replaces the register. -->
     <UserControl.Resources>
         <DataTemplate x:Key="MonthTemplate" x:DataType="local:ScheduleItem">
-            <Grid ColumnSpacing="8" Padding="12,6">
+            <Grid ColumnSpacing="8" Padding="16,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Date}" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Detail}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" Text="{x:Bind Payment}" TextAlignment="Right" />
-                <TextBlock Grid.Column="4" Text="{x:Bind Amount}" TextAlignment="Right" />
+                <TextBlock Text="{x:Bind Status}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Account}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="{x:Bind Type}" />
+                <TextBlock Grid.Column="4" Text="{x:Bind Method}" />
+                <TextBlock Grid.Column="5" Text="{x:Bind Date}" TextAlignment="Right" />
+                <TextBlock Grid.Column="6" Text="{x:Bind Payment}" TextAlignment="Right" />
+                <TextBlock Grid.Column="7" Text="{x:Bind Deposit}" TextAlignment="Right" />
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="AllTemplate" x:DataType="local:ScheduleItem">
-            <Grid ColumnSpacing="8" Padding="12,6">
+            <Grid ColumnSpacing="8" Padding="16,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="4*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Detail}" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Frequency}" />
-                <TextBlock Grid.Column="3" Text="{x:Bind Date}" />
-                <TextBlock Grid.Column="4" Text="{x:Bind Amount}" TextAlignment="Right" />
+                <TextBlock Text="{x:Bind Status}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="{x:Bind Type}" />
+                <TextBlock Grid.Column="4" Text="{x:Bind Method}" />
+                <TextBlock Grid.Column="5" Text="{x:Bind Frequency}" />
+                <TextBlock Grid.Column="6" Text="{x:Bind Date}" TextAlignment="Right" />
+                <TextBlock Grid.Column="7" Text="{x:Bind Payment}" TextAlignment="Right" />
+                <TextBlock Grid.Column="8" Text="{x:Bind Deposit}" TextAlignment="Right" />
             </Grid>
         </DataTemplate>
-        <Style x:Key="Row" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Padding" Value="0" />
-        </Style>
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,*">
         <Grid ColumnDefinitions="Auto,*,Auto" Padding="16,8" ColumnSpacing="16">
             <TextBlock Text="Scheduled" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
             <SelectorBar x:Name="Tabs" Grid.Column="1" SelectionChanged="Tabs_SelectionChanged">
-                <SelectorBarItem x:Name="MonthTab" Text="This Month" IsSelected="True" />
-                <SelectorBarItem x:Name="AllTab" Text="All" />
+                <SelectorBarItem x:Name="MonthTab" Text="This Month" />
+                <SelectorBarItem x:Name="AllTab" Text="All" IsSelected="True" />
             </SelectorBar>
-            <Button Grid.Column="2" Content="New Schedule…" Click="New_Click" />
+            <Button Grid.Column="2" Content="New Schedule…" Style="{StaticResource AccentButtonStyle}" Click="New_Click" />
         </Grid>
 
-        <Grid x:Name="MonthPage" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto">
+        <Grid x:Name="MonthPage" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto" Visibility="Collapsed">
             <StackPanel Orientation="Horizontal" Spacing="8" Padding="16,0,16,8">
-                <Button Click="Previous_Click" AutomationProperties.Name="Previous Month" ToolTipService.ToolTip="Previous Month">
+                <Button Click="Previous_Click" VerticalAlignment="Stretch" AutomationProperties.Name="Previous Month" ToolTipService.ToolTip="Previous Month">
                     <FontIcon Glyph="&#xE76B;" FontSize="12" />
                 </Button>
-                <TextBlock x:Name="MonthText" Style="{StaticResource BodyStrongTextBlockStyle}" MinWidth="140" TextAlignment="Center" VerticalAlignment="Center" />
-                <Button Click="Next_Click" AutomationProperties.Name="Next Month" ToolTipService.ToolTip="Next Month">
+                <DropDownButton x:Name="MonthButton" MinWidth="168" FontWeight="SemiBold" ToolTipService.ToolTip="Choose Month">
+                    <DropDownButton.Flyout>
+                        <Flyout x:Name="MonthFlyout" Placement="Bottom" Opening="MonthFlyout_Opening">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Button Click="PreviousYear_Click" AutomationProperties.Name="Previous Year" ToolTipService.ToolTip="Previous Year">
+                                        <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                                    </Button>
+                                    <TextBlock x:Name="YearText" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" Click="NextYear_Click" AutomationProperties.Name="Next Year" ToolTipService.ToolTip="Next Year">
+                                        <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                                    </Button>
+                                </Grid>
+                                <Grid x:Name="MonthGrid" ColumnDefinitions="64,64,64,64" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="4" RowSpacing="4" />
+                            </StackPanel>
+                        </Flyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <Button Click="Next_Click" VerticalAlignment="Stretch" AutomationProperties.Name="Next Month" ToolTipService.ToolTip="Next Month">
                     <FontIcon Glyph="&#xE76C;" FontSize="12" />
                 </Button>
             </StackPanel>
-            <Grid Grid.Row="1" ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Date" />
-                <TextBlock Grid.Column="1" Text="Name" />
-                <TextBlock Grid.Column="2" Text="Account" />
-                <TextBlock Grid.Column="3" Text="Payment" TextAlignment="Right" />
-                <TextBlock Grid.Column="4" Text="Deposit" TextAlignment="Right" />
+                <TextBlock Text="Status" />
+                <TextBlock Grid.Column="1" Text="Pay To/Receive From" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="Account" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="Type" />
+                <TextBlock Grid.Column="4" Text="Method" />
+                <TextBlock Grid.Column="5" Text="Date" TextAlignment="Right" />
+                <TextBlock Grid.Column="6" Text="Payment" TextAlignment="Right" />
+                <TextBlock Grid.Column="7" Text="Deposit" TextAlignment="Right" />
             </Grid>
             <Grid Grid.Row="2">
-                <ListView x:Name="MonthList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource MonthTemplate}" ItemContainerStyle="{StaticResource Row}"
-                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+                <ListView x:Name="MonthList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource MonthTemplate}" ItemContainerStyle="{StaticResource ListRow}"
+                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" ContextRequested="List_ContextRequested" />
             </Grid>
-            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="16,8">
-                <TextBlock Text="Payments" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="PaymentsText" FontWeight="SemiBold" Margin="0,0,16,0" />
-                <TextBlock Text="Deposits" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="DepositsText" FontWeight="SemiBold" />
-            </StackPanel>
+            <Border Grid.Row="3" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <TextBlock Text="Payments" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="PaymentsText" FontWeight="SemiBold" Margin="0,0,16,0" />
+                    <TextBlock Text="Deposits" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="DepositsText" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
         </Grid>
 
-        <Grid x:Name="AllPage" Grid.Row="1" RowDefinitions="Auto,*" Visibility="Collapsed">
-            <Grid ColumnSpacing="8" Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Grid x:Name="AllPage" Grid.Row="1" RowDefinitions="Auto,*">
+            <Grid ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="4*" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickDate}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Name" />
-                <TextBlock Grid.Column="1" Text="Type" />
-                <TextBlock Grid.Column="2" Text="Frequency" />
-                <TextBlock Grid.Column="3" Text="Next Due" />
-                <TextBlock Grid.Column="4" Text="Amount" TextAlignment="Right" />
+                <TextBlock Text="Status" />
+                <TextBlock Grid.Column="1" Text="Name" />
+                <TextBlock Grid.Column="2" Text="Pay To/Receive From" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="Type" />
+                <TextBlock Grid.Column="4" Text="Method" />
+                <TextBlock Grid.Column="5" Text="Frequency" />
+                <TextBlock Grid.Column="6" Text="Next Due" TextAlignment="Right" />
+                <TextBlock Grid.Column="7" Text="Payment" TextAlignment="Right" />
+                <TextBlock Grid.Column="8" Text="Deposit" TextAlignment="Right" />
             </Grid>
             <Grid Grid.Row="1">
-                <ListView x:Name="AllList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource AllTemplate}" ItemContainerStyle="{StaticResource Row}"
-                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+                <ListView x:Name="AllList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource AllTemplate}" ItemContainerStyle="{StaticResource ListRow}"
+                          DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" ContextRequested="List_ContextRequested" />
             </Grid>
         </Grid>
     </Grid>

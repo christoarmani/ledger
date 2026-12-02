@@ -58,7 +58,10 @@ sealed partial class ReconcileStartDialog : Dialog
             Fill(s.ServiceCharge, s.StatementDate, _scAmount, _scDate, _scCategory);
         }
         foreach (var b in new[] { _scCategory, _intCategory })
-            b.TextChanged += (box, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = _names.Suggest(box.Text, _accountId); };
+        {
+            Typeahead.Add(b, q => _names.Suggest(q, _accountId));
+            CategoryArrow.Add(b, () => _names.All(transfers: false)); // these lines can't be transfers
+        }
 
         _optional.Children.Add(Row("Interest earned (optional)", _intAmount, _intDate, _intCategory));
         _optional.Children.Add(Row("Service charge (optional)", _scAmount, _scDate, _scCategory));
