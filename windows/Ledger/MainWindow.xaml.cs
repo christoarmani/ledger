@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
         ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
+        ShowBalanceItem.IsChecked = Prefs.ShowEndingBalance;
         Cols.Use(Prefs.TextSize);
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
 
@@ -366,6 +367,13 @@ public sealed partial class MainWindow : Window
         Prefs.ShowClosedAccounts = ShowClosedItem.IsChecked;
         Prefs.Save();
         Refresh();
+    }
+
+    void ShowBalance_Click(object sender, RoutedEventArgs e)
+    {
+        Prefs.ShowEndingBalance = ShowBalanceItem.IsChecked;
+        Prefs.Save();
+        (Main.Content as AccountView)?.ShowBalance(Prefs.ShowEndingBalance);
     }
 
     /// Saved per computer; rebuilds the register at the new size.

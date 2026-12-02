@@ -65,9 +65,11 @@ public class PrefsTests
         var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
         try
         {
-            new Prefs { LastFile = @"C:\x\Dad.ldg", TextSize = TextSize.Large, ShowClosedAccounts = true }.Save(path);
+            new Prefs { LastFile = @"C:\x\Dad.ldg", TextSize = TextSize.Large, ShowClosedAccounts = true, ShowEndingBalance = false }.Save(path);
             var p = Prefs.Load(path);
-            Assert.Equal((@"C:\x\Dad.ldg", TextSize.Large, true), (p.LastFile, p.TextSize, p.ShowClosedAccounts));
+            Assert.Equal((@"C:\x\Dad.ldg", TextSize.Large, true, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance));
+            File.WriteAllText(path, "{}"); // saved before the setting existed
+            Assert.True(Prefs.Load(path).ShowEndingBalance);
             File.WriteAllText(path, "{ not json");
             Assert.Null(Prefs.Load(path).LastFile);
             Assert.Null(Prefs.Load(path + ".missing").LastFile);
