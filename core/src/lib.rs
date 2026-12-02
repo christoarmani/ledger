@@ -1,5 +1,6 @@
 //! Ledger core: money rules, file format, QIF import and backups.
 pub mod ffi;
+pub mod import;
 pub mod ledger;
 pub mod money;
 pub mod payees;
