@@ -139,6 +139,7 @@ Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/
 - [ ] Open on All. Double-click on This Month edits the schedule that made the entry (`scheduleOf(txn:)`); it jumped to the register before.
 - [ ] Right-click on both tabs: Edit and Go to Transaction. On All it uses `scheduleLastEntries(id:)` (a Group lists its entries; off when
   there are none).
+- [ ] Right-click on All also has Delete, which asks like the editor's. New Schedule is the main button.
 - [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
 - When done, remove "the Mac is still to do" from the Scheduled section of `docs/SPEC.md`.
 

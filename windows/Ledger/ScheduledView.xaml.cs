@@ -139,6 +139,13 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         }
         else go = made.Length == 1 ? GoItem("Go to Transaction", made[0]) : new MenuFlyoutItem { Text = "Go to Transaction", IsEnabled = false };
         var menu = new MenuFlyout { Items = { edit, go } };
+        // Not on This Month, where a row is an entry and Delete would look like it deletes that.
+        if (item.Entry is null)
+        {
+            var delete = new MenuFlyoutItem { Text = "Delete" };
+            delete.Click += (_, _) => Delete(item);
+            menu.Items.Add(delete);
+        }
         if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
         else menu.ShowAt((FrameworkElement)e.OriginalSource);
     }
@@ -148,6 +155,18 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         var i = new MenuFlyoutItem { Text = text };
         i.Click += (_, _) => _goTo(t.AccountId, t.Id);
         return i;
+    }
+
+    /// Asks like Delete Schedule… in the editor.
+    async void Delete(ScheduleItem item)
+    {
+        if (!await Dialogs.Confirm(XamlRoot, $"Delete “{item.Name}”?", "Entries it already made stay in the registers.", "Delete")) return;
+        var index = AllList.SelectedIndex;
+        try { File.DeleteSchedule(item.Id); }
+        catch (LedgerException e) { await Dialogs.Error(XamlRoot, e); }
+        _changed();
+        Reload();
+        Rows.Return(AllList, index);
     }
 
     void New_Click(object sender, RoutedEventArgs e) => Edit(null);
