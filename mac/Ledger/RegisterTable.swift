@@ -15,7 +15,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
     let reg: RegisterState
     let version: Int          // changes whenever rows or editing change, so SwiftUI calls updateNSView
     let edit: () -> Edit
-    let menu: (RegisterRow) -> [(String, () -> Void)]
+    let menu: (RegisterLine) -> [(String, () -> Void)]
     static var rowHeight: CGFloat { 40 }
     static var editHeight: CGFloat { 64 }
 
@@ -40,7 +40,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         table.menu?.delegate = context.coordinator
         table.onReturn = { [weak table, reg] in
             guard let table, table.selectedRow >= 0, table.selectedRow < reg.shown.count, reg.canOpenAnother else { return }
-            reg.beginEdit(reg.shown[table.selectedRow].txn.id)
+            reg.beginEdit(reg.shown[table.selectedRow].id)
         }
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -80,7 +80,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         var isNew: Bool { reg.editing == RegisterState.newRow }
         var editingIndex: Int? {
             guard let id = reg.editing else { return nil }
-            return isNew ? reg.shown.count : reg.shown.firstIndex { $0.txn.id == id }
+            return isNew ? reg.shown.count : reg.shown.firstIndex { $0.id == id }
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { reg.shown.count + (isNew ? 1 : 0) }
@@ -95,13 +95,13 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
             let id = NSUserInterfaceItemIdentifier("read")
             let view = tableView.makeView(withIdentifier: id, owner: nil) as? NSHostingView<AnyView>
                 ?? { let v = NSHostingView(rootView: AnyView(EmptyView())); v.identifier = id; return v }()
-            view.rootView = AnyView(ReadRow(row: r, category: reg.categoryText(r.txn)).padding(.horizontal, 8))
+            view.rootView = AnyView(ReadRow(row: r).padding(.horizontal, 8))
             return view
         }
 
         @objc func doubleClicked() {
             guard let t = table, t.clickedRow >= 0, t.clickedRow < reg.shown.count, reg.canOpenAnother else { return }
-            reg.beginEdit(reg.shown[t.clickedRow].txn.id)
+            reg.beginEdit(reg.shown[t.clickedRow].id)
         }
 
         // Right-click menu, built for the clicked row.

@@ -6,7 +6,8 @@ final class RegisterState {
     static let newRow: Int64 = -1
 
     let accountId: Int64
-    private(set) var rows: [RegisterRow] = []
+    private(set) var rows: [RegisterLine] = []
+    private var file: LedgerFile?
     /// Category full names by id, and transfer names ("[Savings]") by account id.
     private(set) var categoryNames: [Int64: String] = [:]
     private(set) var transferNames: [Int64: String] = [:]
@@ -17,13 +18,14 @@ final class RegisterState {
     var draft = Draft()
     /// Bumped whenever the table must reload.
     private(set) var version = 0
-    var shown: [RegisterRow] = []
+    var shown: [RegisterLine] = []
     var nextCheck: String?
 
     init(accountId: Int64) { self.accountId = accountId }
 
     func load(_ file: LedgerFile) throws {
-        rows = try file.register(accountId: accountId)
+        self.file = file
+        rows = try file.registerLines(accountId: accountId)
         let cats = try file.categories(search: "", filter: .all)
         categoryNames = [:]; transferNames = [:]; categoryIds = [:]; transferIds = [:]
         for c in cats {
@@ -37,30 +39,23 @@ final class RegisterState {
     func applyFilter() {
         let f = filter.trimmingCharacters(in: .whitespaces).lowercased()
         shown = f.isEmpty ? rows : rows.filter { r in
-            [r.txn.payee, r.txn.memo, r.txn.chkNo, categoryText(r.txn), Format.money(abs(r.txn.amountCents))]
+            [r.payee, r.memo, r.chkNo, r.category, Format.money(abs(r.amountCents))]
                 .contains { $0.lowercased().contains(f) }
         }
         version += 1
     }
 
-    /// Line 2's first column: the category, "[Account]" for a transfer, or "--Split--".
-    func categoryText(_ t: Txn) -> String {
-        if t.splits.count > 1 { return "--Split--" }
-        guard let s = t.splits.first else { return "" }
-        if let a = s.transferAccountId { return transferNames[a] ?? "[?]" }
-        return s.categoryId.flatMap { categoryNames[$0] } ?? ""
-    }
-
     func beginEdit(_ id: Int64) {
-        guard let t = rows.first(where: { $0.txn.id == id })?.txn else { return }
-        draft = Draft(t, category: categoryText(t))
+        // Rows carry no split lines; the full entry is fetched for the one row being edited.
+        guard let line = rows.first(where: { $0.id == id }), let t = try? file?.transaction(id: id) else { return }
+        draft = Draft(t, category: line.category)
         editing = id
         version += 1
     }
 
     func beginNew() {
         draft = Draft()
-        draft.date = rows.last.map { Format.date($0.txn.date) } ?? Format.today()
+        draft.date = rows.last.map { Format.date($0.date) } ?? Format.today()
         editing = Self.newRow
         version += 1
     }
@@ -146,11 +141,10 @@ extension Cleared {
 }
 
 struct ReadRow: View {
-    let row: RegisterRow
-    let category: String
+    let row: RegisterLine
 
     var body: some View {
-        let t = row.txn
+        let t = row
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(Format.date(t.date)).frame(width: Col.date, alignment: .leading)
@@ -164,7 +158,7 @@ struct ReadRow: View {
             }
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
-                Text(category).foregroundStyle(.secondary).lineLimit(1).frame(width: Col.category, alignment: .leading)
+                Text(t.category).foregroundStyle(.secondary).lineLimit(1).frame(width: Col.category, alignment: .leading)
                 Text(t.memo).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.callout)
@@ -316,9 +310,9 @@ struct RegisterView: View {
         }
     }
 
-    private func menu(_ row: RegisterRow) -> [(String, () -> Void)] {
+    private func menu(_ row: RegisterLine) -> [(String, () -> Void)] {
         guard let file = model.file else { return [] }
-        let t = row.txn
+        let t = row
         return [
             ("Edit", { reg.beginEdit(t.id) }),
             (t.isVoid ? "Unvoid" : "Void", { attempt({ try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) }) }),
