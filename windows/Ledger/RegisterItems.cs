@@ -28,6 +28,7 @@ public static class Cols
     public static GridLength Clr => W(36);
     public static GridLength Balance => W(108);
     public static GridLength Category => W(240);
+    public static GridLength Short => W(56); // one short word: Paused, Income
     // Reconcile's two lists are side by side and have no text boxes, so these only fit the text: 12/31/2026, 12345, 1,234,567.89.
     public static GridLength TickDate => W(76);
     public static GridLength TickChk => W(44);

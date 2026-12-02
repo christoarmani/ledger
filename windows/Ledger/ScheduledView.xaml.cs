@@ -1,6 +1,7 @@
 using System.Globalization;
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using uniffi.ledger_core;
@@ -16,17 +17,20 @@ public sealed class ScheduleItem
     /// This Month only: the entry.
     internal Txn? Entry { get; init; }
     public string Date { get; init; } = "";
-    public string Name { get; init; } = "";
-    /// Account on This Month, Type on All.
-    public string Detail { get; init; } = "";
-    /// Status, Payee, Method and Frequency are for All only.
+    /// Paid or Received on This Month, Active or Paused on All.
     public string Status { get; init; } = "";
     public string Payee { get; init; } = "";
+    public string Type { get; init; } = "";
     public string Method { get; init; } = "";
+    /// All only.
+    public string Name { get; init; } = "";
     public string Frequency { get; init; } = "";
-    public string Payment { get; init; } = "";
-    /// Deposit on This Month, Amount on All.
-    public string Amount { get; init; } = "";
+    /// This Month only.
+    public string Account { get; init; } = "";
+    /// One of these is filled in, by the sign; on All a Group goes by its total.
+    internal long Cents { get; init; }
+    public string Payment => Cents < 0 ? Format.Money(-Cents) : "";
+    public string Deposit => Cents > 0 ? Format.Money(Cents) : "";
 }
 
 /// Wireframes 7 and 8, like ScheduledView in mac/Ledger/Scheduled.swift, but opening on All (Chris, 2026-12-02).
@@ -58,35 +62,45 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         {
             var names = File.Accounts().ToDictionary(a => a.Id, a => a.Name);
             var m = File.SchedulesThisMonth(_month.Year, (uint)_month.Month);
-            MonthText.Text = _month.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
-            MonthList.ItemsSource = m.Transactions.Select(t => new ScheduleItem
+            MonthButton.Content = _month.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
+            _schedules = File.Schedules();
+            var kinds = _schedules.ToDictionary(s => s.Id, s => s.Input.Kind);
+            MonthList.ItemsSource = m.Transactions.Select(t =>
             {
-                Entry = t,
-                Date = Format.Date(t.Date),
-                Name = t.Payee,
-                Detail = names.GetValueOrDefault(t.AccountId, ""),
-                Payment = t.AmountCents < 0 ? Format.Money(-t.AmountCents) : "",
-                Amount = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "",
+                var kind = File.ScheduleOf(t.Id) is { } id ? kinds.GetValueOrDefault(id, "") : "";
+                return new ScheduleItem
+                {
+                    Entry = t,
+                    Status = t.AmountCents > 0 ? "Received" : "Paid",
+                    Date = Format.Date(t.Date),
+                    Payee = t.Payee,
+                    Type = TypeOf(kind),
+                    Method = MethodOf(kind),
+                    Account = names.GetValueOrDefault(t.AccountId, ""),
+                    Cents = t.AmountCents,
+                };
             }).ToList();
             PaymentsText.Text = Format.Money(-m.PaymentsCents);
             DepositsText.Text = Format.Money(m.DepositsCents);
 
-            _schedules = File.Schedules();
             AllList.ItemsSource = _schedules.Select(s => new ScheduleItem
             {
                 Id = s.Id,
                 Name = s.Input.Name,
-                Detail = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(s.Input.Kind),
+                Type = TypeOf(s.Input.Kind),
                 Frequency = ScheduleEditor.FrequencyName(s.Input.Frequency),
                 Status = s.Input.Active ? "Active" : "Paused",
                 Payee = PayeeOf(s.Input),
-                Method = s.Input.Kind switch { "bill" => "Payment", "income" => "Deposit", _ => "Transaction" },
+                Method = MethodOf(s.Input.Kind),
                 Date = Format.Date(s.Input.NextDue),
-                Amount = Format.Money(s.AmountCents),
+                Cents = s.AmountCents,
             }).ToList();
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
     }
+
+    static string TypeOf(string kind) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(kind);
+    static string MethodOf(string kind) => kind switch { "bill" => "Payment", "income" => "Deposit", "group" => "Transaction", _ => "" };
 
     /// The payee, or how many when a Group has several.
     static string PayeeOf(ScheduleInput s)
@@ -105,6 +119,31 @@ public sealed partial class ScheduledView : UserControl, IFilePage
 
     void Previous_Click(object sender, RoutedEventArgs e) { _month = _month.AddMonths(-1); Reload(); }
     void Next_Click(object sender, RoutedEventArgs e) { _month = _month.AddMonths(1); Reload(); }
+
+    /// The year the month picker shows; picking a month is what moves the page.
+    int _pickYear;
+
+    void MonthFlyout_Opening(object sender, object e) => ShowYear(_month.Year);
+    void PreviousYear_Click(object sender, RoutedEventArgs e) => ShowYear(_pickYear - 1);
+    void NextYear_Click(object sender, RoutedEventArgs e) => ShowYear(_pickYear + 1);
+
+    void ShowYear(int year)
+    {
+        _pickYear = Math.Clamp(year, 1900, 2999);
+        YearText.Text = _pickYear.ToString(CultureInfo.InvariantCulture);
+        MonthGrid.Children.Clear();
+        for (var i = 0; i < 12; i++)
+        {
+            var month = new DateOnly(_pickYear, i + 1, 1);
+            var b = new Button { Content = month.ToString("MMM", CultureInfo.CurrentCulture), HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(b, month.ToString("MMMM yyyy", CultureInfo.CurrentCulture));
+            if (month == _month) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            b.Click += (_, _) => { MonthFlyout.Hide(); _month = month; Reload(); };
+            Grid.SetRow(b, i / 4);
+            Grid.SetColumn(b, i % 4);
+            MonthGrid.Children.Add(b);
+        }
+    }
 
     /// The row an event came from: the row itself when it came from the keyboard, something inside it from the mouse.
     static ScheduleItem? RowOf(object source) =>
