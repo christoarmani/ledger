@@ -1,0 +1,255 @@
+use chrono::NaiveDate;
+use ledger_core::categories::CategoryFilter;
+use ledger_core::schedules::{Frequency, ScheduleInput, ScheduleLine};
+use ledger_core::*;
+
+fn ymd(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+}
+
+fn setup() -> (tempfile::TempDir, Ledger, i64, i64) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut l = Ledger::create(dir.path().join("S.ldg")).unwrap();
+    let chk = l.create_account("Checking", AccountKind::Checking).unwrap();
+    let sav = l.create_account("Savings", AccountKind::Savings).unwrap();
+    (dir, l, chk, sav)
+}
+
+fn entry(acc: i64, date: NaiveDate, payee: &str, splits: Vec<SplitInput>) -> TxnInput {
+    TxnInput { account_id: acc, date, chk_no: String::new(), payee: payee.into(), memo: String::new(), cleared: Cleared::None, splits }
+}
+
+fn amt(c: i64) -> SplitInput {
+    SplitInput { amount_cents: c, ..Default::default() }
+}
+
+fn bill(acc: i64, next_due: NaiveDate, anchor: u32) -> ScheduleInput {
+    ScheduleInput {
+        name: "Rent".into(),
+        kind: "bill".into(),
+        frequency: Frequency::Monthly,
+        anchor_day: anchor,
+        next_due,
+        active: true,
+        lines: vec![ScheduleLine { account_id: acc, payee: "Landlord".into(), chk_no: String::new(), memo: String::new(), splits: vec![amt(-120_000)] }],
+    }
+}
+
+// ---- 9a schedules ----
+
+#[test]
+fn schedule_catch_up_and_second_run_does_nothing() {
+    let (_d, mut l, chk, _) = setup();
+    let id = l.create_schedule(&bill(chk, ymd(2026, 9, 1), 1)).unwrap();
+    // App wasn't opened in October: on Nov 15 both Sep, Oct and Nov are entered.
+    assert_eq!(l.run_due_schedules(ymd(2026, 11, 15)).unwrap(), 3);
+    assert_eq!(l.run_due_schedules(ymd(2026, 11, 15)).unwrap(), 0);
+    assert_eq!(l.schedule(id).unwrap().input.next_due, ymd(2026, 12, 1));
+    assert_eq!(l.ending_balance(chk).unwrap(), -360_000);
+    let m = l.schedules_this_month(2026, 10).unwrap();
+    assert_eq!((m.transactions.len(), m.payments_cents, m.deposits_cents), (1, -120_000, 0));
+    // The whole run is one undo op.
+    l.undo().unwrap(); // the second run made no op, so this undoes the first
+    assert_eq!(l.ending_balance(chk).unwrap(), 0);
+    assert_eq!(l.schedule(id).unwrap().input.next_due, ymd(2026, 9, 1));
+}
+
+#[test]
+fn month_end_rule() {
+    use ledger_core::schedules::advance;
+    assert_eq!(advance(ymd(2026, 1, 31), Frequency::Monthly, 31), ymd(2026, 2, 28));
+    assert_eq!(advance(ymd(2028, 1, 31), Frequency::Monthly, 31), ymd(2028, 2, 29));
+    assert_eq!(advance(ymd(2026, 2, 28), Frequency::Monthly, 31), ymd(2026, 3, 31));
+    assert_eq!(advance(ymd(2026, 11, 30), Frequency::Quarterly, 31), ymd(2027, 2, 28));
+    assert_eq!(advance(ymd(2026, 12, 25), Frequency::Biweekly, 25), ymd(2027, 1, 8));
+    let (_d, mut l, chk, _) = setup();
+    l.create_schedule(&bill(chk, ymd(2026, 1, 31), 31)).unwrap();
+    l.run_due_schedules(ymd(2026, 3, 31)).unwrap();
+    let dates: Vec<_> = l.register(chk).unwrap().into_iter().map(|r| r.txn.date).collect();
+    assert_eq!(dates, [ymd(2026, 1, 31), ymd(2026, 2, 28), ymd(2026, 3, 31)]);
+}
+
+#[test]
+fn group_schedule_makes_13_transfers_with_mirrors() {
+    let (_d, mut l, chk, _) = setup();
+    let targets: Vec<i64> = (1..=13).map(|i| l.create_account(&format!("Envelope {i}"), AccountKind::Savings).unwrap()).collect();
+    let lines = targets
+        .iter()
+        .map(|t| ScheduleLine {
+            account_id: chk,
+            payee: "Monthly savings".into(),
+            chk_no: "TXFR".into(),
+            memo: String::new(),
+            splits: vec![SplitInput { transfer_account_id: Some(*t), amount_cents: -1_000, ..Default::default() }],
+        })
+        .collect();
+    l.create_schedule(&ScheduleInput { name: "Envelopes".into(), kind: "group".into(), frequency: Frequency::Monthly, anchor_day: 4, next_due: ymd(2026, 11, 4), active: true, lines })
+        .unwrap();
+    assert_eq!(l.run_due_schedules(ymd(2026, 11, 4)).unwrap(), 13);
+    for t in &targets {
+        assert_eq!(l.ending_balance(*t).unwrap(), 1_000);
+    }
+    assert_eq!(l.ending_balance(chk).unwrap(), -13_000);
+    assert_eq!(l.check_consistency().unwrap().unmatched_transfers, 0);
+    assert_eq!(l.run_due_schedules(ymd(2026, 11, 4)).unwrap(), 0);
+}
+
+// ---- 9b payees ----
+
+#[test]
+fn payees_memorized_on_save_and_defaults() {
+    let (_d, mut l, chk, _) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Grocer", vec![SplitInput { category_id: Some(food), amount_cents: -4_000, ..Default::default() }])).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 9), "Grocer", vec![SplitInput { category_id: Some(food), amount_cents: -5_500, ..Default::default() }])).unwrap();
+    let p = l.payee_defaults("Grocer").unwrap().unwrap();
+    assert_eq!((p.amount_cents, p.category_id, p.is_split), (Some(-5_500), Some(food), false));
+    l.add_transaction(&entry(chk, ymd(2026, 1, 10), "Big Box", vec![amt(-100), amt(-200)])).unwrap();
+    let s = l.payee_defaults("Big Box").unwrap().unwrap();
+    assert_eq!((s.amount_cents, s.category_id, s.is_split), (Some(-300), None, true));
+}
+
+#[test]
+fn merge_keeps_transaction_counts() {
+    let (_d, mut l, chk, _) = setup();
+    for (i, p) in ["Shell", "SHELL OIL", "Shell", "Other"].iter().enumerate() {
+        l.add_transaction(&entry(chk, ymd(2026, 1, i as u32 + 1), p, vec![amt(-100)])).unwrap();
+    }
+    let before = l.register(chk).unwrap().len();
+    let src = l.payee_defaults("SHELL OIL").unwrap().unwrap().id;
+    l.merge_payee(src, "Shell").unwrap();
+    let reg = l.register(chk).unwrap();
+    assert_eq!(reg.len(), before);
+    assert_eq!(reg.iter().filter(|r| r.txn.payee == "Shell").count(), 3);
+    assert!(l.payee_defaults("SHELL OIL").unwrap().is_none());
+    assert_eq!(l.payees("").unwrap().len(), 2);
+    // Rename to a new name.
+    let other = l.payee_defaults("Other").unwrap().unwrap().id;
+    l.merge_payee(other, "Another").unwrap();
+    assert_eq!(l.payee_defaults("Another").unwrap().unwrap().id, other);
+    assert_eq!(l.search("Another", None).unwrap().len(), 1);
+}
+
+#[test]
+fn auto_delete_respects_window_and_keeps_transaction_text() {
+    let (_d, mut l, chk, _) = setup();
+    l.add_transaction(&entry(chk, ymd(2024, 1, 5), "Old Shop", vec![amt(-100)])).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 6, 5), "Recent Shop", vec![amt(-100)])).unwrap();
+    let today = ymd(2026, 12, 1);
+    assert_eq!(l.apply_payee_auto_delete(today).unwrap(), 0, "off by default");
+    l.set_setting("payees.auto_delete_months", Some("12")).unwrap();
+    assert_eq!(l.apply_payee_auto_delete(today).unwrap(), 1);
+    assert!(l.payee_defaults("Old Shop").unwrap().is_none());
+    assert!(l.payee_defaults("Recent Shop").unwrap().is_some());
+    let reg = l.register(chk).unwrap();
+    assert_eq!(reg[0].txn.payee, "Old Shop", "transaction keeps its payee text");
+    // Deleting a memorized payee by hand doesn't touch transactions either.
+    let id = l.payee_defaults("Recent Shop").unwrap().unwrap().id;
+    l.delete_payee(id).unwrap();
+    assert_eq!(l.register(chk).unwrap()[1].txn.payee, "Recent Shop");
+}
+
+// ---- 9c categories ----
+
+#[test]
+fn categories_nest_three_levels_and_delete_with_replacement() {
+    let (_d, mut l, chk, _) = setup();
+    let auto = l.create_category(None, "Auto", false, "").unwrap();
+    let fuel = l.create_category(Some(auto), "Fuel", false, "").unwrap();
+    let prem = l.create_category(Some(fuel), "Premium", false, "").unwrap();
+    assert!(l.create_category(Some(prem), "Too deep", false, "").is_err());
+    let misc = l.create_category(None, "Misc", false, "").unwrap();
+    let pay = l.create_category(None, "Salary", true, "").unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Gas", vec![SplitInput { category_id: Some(prem), amount_cents: -3_000, ..Default::default() }])).unwrap();
+    assert!(l.delete_category(prem, None).is_err(), "in use needs a replacement");
+    assert!(l.delete_category(fuel, Some(misc)).is_err(), "has subcategories");
+    l.delete_category(prem, Some(misc)).unwrap();
+    assert_eq!(l.register(chk).unwrap()[0].txn.splits[0].category_id, Some(misc));
+    assert_eq!(l.payee_defaults("Gas").unwrap().unwrap().category_id, Some(misc));
+    let names: Vec<_> = l.categories("", CategoryFilter::Expense).unwrap().into_iter().map(|c| c.full_name).collect();
+    assert_eq!(names, ["Auto", "Auto:Fuel", "Misc"]);
+    assert_eq!(l.categories("sal", CategoryFilter::All).unwrap()[0].id, pay);
+    let xf: Vec<_> = l.categories("", CategoryFilter::Transfer).unwrap().into_iter().map(|c| c.full_name).collect();
+    assert_eq!(xf, ["[Checking]", "[Savings]"]);
+    l.undo().unwrap(); // undo the delete
+    assert_eq!(l.register(chk).unwrap()[0].txn.splits[0].category_id, Some(prem));
+}
+
+// ---- 9d search ----
+
+#[test]
+fn search_finds_transfer_with_register_position() {
+    let (_d, mut l, chk, sav) = setup();
+    for day in 1..=5 {
+        l.add_transaction(&entry(chk, ymd(2026, 1, day), "Coffee", vec![amt(-450)])).unwrap();
+    }
+    l.transfer_money(chk, sav, 25_000, ymd(2026, 1, 3), "college fund").unwrap();
+    let hits = l.search("college", None).unwrap();
+    assert_eq!(hits.len(), 2, "both sides");
+    let c = hits.iter().find(|h| h.txn.account_id == chk).unwrap();
+    assert_eq!(c.register_position, l.register_position(c.txn.id).unwrap().1);
+    assert_eq!(c.register_position, 3);
+    assert_eq!(l.search("250.00", Some(sav)).unwrap().len(), 1);
+    assert_eq!(l.search("4.50", None).unwrap().len(), 5);
+    assert_eq!(l.search("TXFR", None).unwrap().len(), 2);
+}
+
+// ---- 9e CSV ----
+
+#[test]
+fn csv_export_rows_sum_and_quoting() {
+    let (d, mut l, chk, sav) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Opening", vec![amt(100_000)])).unwrap();
+    l.add_transaction(&entry(
+        chk,
+        ymd(2026, 1, 2),
+        "Smith, \"Bob\" & Co",
+        vec![SplitInput { category_id: Some(food), amount_cents: -4_820, memo: "line, one".into(), ..Default::default() }, amt(-180)],
+    ))
+    .unwrap();
+    l.transfer_money(chk, sav, 1_000, ymd(2026, 1, 3), "").unwrap();
+    let path = d.path().join("out.csv");
+    let n = l.export_csv(&path, Some(chk), ymd(2026, 1, 1), ymd(2026, 12, 31)).unwrap();
+    let split_count: usize = l.register(chk).unwrap().iter().map(|r| r.txn.splits.len()).sum();
+    assert_eq!(n, split_count);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut sum = 0i64;
+    let mut found_payee = false;
+    for rec in parse_csv(&text).into_iter().skip(1) {
+        sum += Money::parse(&rec[6]).unwrap().0;
+        found_payee |= rec[3] == "Smith, \"Bob\" & Co";
+    }
+    assert_eq!(sum, l.ending_balance(chk).unwrap());
+    assert!(found_payee, "payee with comma and quotes round-trips");
+    assert!(text.contains("1/2/2026,Checking,,\"Smith, \"\"Bob\"\" & Co\",Food,\"line, one\",-48.20,"));
+    assert!(text.contains(",[Savings],"));
+}
+
+/// Minimal RFC 4180 reader for the test.
+fn parse_csv(s: &str) -> Vec<Vec<String>> {
+    let mut rows = vec![];
+    let mut row = vec![];
+    let mut f = String::new();
+    let mut q = false;
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        match (q, c) {
+            (true, '"') if it.peek() == Some(&'"') => {
+                f.push('"');
+                it.next();
+            }
+            (true, '"') => q = false,
+            (true, c) => f.push(c),
+            (false, '"') => q = true,
+            (false, ',') => row.push(std::mem::take(&mut f)),
+            (false, '\r') => {}
+            (false, '\n') => {
+                row.push(std::mem::take(&mut f));
+                rows.push(std::mem::take(&mut row));
+            }
+            (false, c) => f.push(c),
+        }
+    }
+    rows
+}

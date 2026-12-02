@@ -1,8 +1,137 @@
-//! Memorized payees (filled in by step 9b).
+//! Memorized payees: the autofill list only. Transactions keep their own payee text.
 
-use crate::ledger::{Result, Tx};
+use crate::ledger::{invalid, Error, Ledger, Result, Tx};
+use crate::register::load_txn;
+use chrono::{Months, NaiveDate};
+use rusqlite::{params, OptionalExtension};
 
-/// Save hook: memorizes the transaction's payee. Empty until step 9b.
-pub(crate) fn memorize(_t: &mut Tx, _txn_id: i64) -> Result<()> {
-    Ok(())
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Payee {
+    pub id: i64,
+    pub name: String,
+    pub amount_cents: Option<i64>,
+    pub category_id: Option<i64>,
+    pub is_split: bool,
+    pub last_used_on: Option<NaiveDate>,
+}
+
+const COLS: &str = "id, name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on";
+
+fn row(r: &rusqlite::Row) -> rusqlite::Result<Payee> {
+    Ok(Payee { id: r.get(0)?, name: r.get(1)?, amount_cents: r.get(2)?, category_id: r.get(3)?, is_split: r.get(4)?, last_used_on: r.get(5)? })
+}
+
+/// Save hook: memorizes the transaction's payee and its latest amount and category (total only if split).
+pub(crate) fn memorize(t: &mut Tx, txn_id: i64) -> Result<()> {
+    let x = load_txn(t.conn(), txn_id)?;
+    let name = x.payee.trim();
+    if name.is_empty() || x.void {
+        return Ok(());
+    }
+    let split = x.splits.len() > 1;
+    let cat = if split { None } else { x.splits[0].category_id };
+    let existing: Option<(i64, Option<NaiveDate>)> =
+        t.conn().query_row("SELECT id, last_used_on FROM payees WHERE name = ?1", [name], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    match existing {
+        // An older entry edited later doesn't overwrite newer defaults.
+        Some((_, Some(last))) if last > x.date => Ok(()),
+        Some((id, _)) => t.change(
+            "payees",
+            id,
+            "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = ?4, last_used_on = ?5 WHERE id = ?1",
+            params![id, x.amount_cents, cat, split, x.date],
+        ),
+        None => t
+            .insert(
+                "payees",
+                "INSERT INTO payees (name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![name, x.amount_cents, cat, split, x.date],
+            )
+            .map(|_| ()),
+    }
+}
+
+impl Ledger {
+    /// Register autofill: the memorized amount and category for a payee name.
+    pub fn payee_defaults(&self, name: &str) -> Result<Option<Payee>> {
+        Ok(self.conn.query_row(&format!("SELECT {COLS} FROM payees WHERE name = ?1"), [name.trim()], row).optional()?)
+    }
+
+    /// The memorized list, optionally filtered by a search string (case-insensitive, contains).
+    pub fn payees(&self, search: &str) -> Result<Vec<Payee>> {
+        let mut st = self.conn.prepare(&format!("SELECT {COLS} FROM payees WHERE instr(lower(name), lower(?1)) > 0 ORDER BY name COLLATE NOCASE"))?;
+        let v = st.query_map([search.trim()], row)?.collect::<rusqlite::Result<_>>()?;
+        Ok(v)
+    }
+
+    /// Edit the remembered amount and category.
+    pub fn edit_payee(&mut self, id: i64, amount_cents: Option<i64>, category_id: Option<i64>) -> Result<()> {
+        self.mutate(|t| {
+            t.change(
+                "payees",
+                id,
+                "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = 0 WHERE id = ?1",
+                params![id, amount_cents, category_id],
+            )
+        })
+    }
+
+    /// Removes the memorized entry only. Transactions keep their payee text.
+    pub fn delete_payee(&mut self, id: i64) -> Result<()> {
+        self.mutate(|t| t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id]))
+    }
+
+    /// Merge/Rename: rewrites the payee text on every matching transaction and schedule line to `new_name`,
+    /// then drops `id` from the list. If `new_name` isn't memorized yet, `id` is simply renamed.
+    pub fn merge_payee(&mut self, id: i64, new_name: &str) -> Result<()> {
+        let new_name = new_name.trim().to_string();
+        if new_name.is_empty() {
+            return invalid("name is empty");
+        }
+        self.mutate(|t| {
+            let old: String = t.conn().query_row("SELECT name FROM payees WHERE id = ?1", [id], |r| r.get(0)).optional()?.ok_or(Error::NotFound)?;
+            if old == new_name {
+                return Ok(());
+            }
+            for (tbl, sql) in [("transactions", "SELECT id FROM transactions WHERE payee = ?1"), ("schedule_lines", "SELECT id FROM schedule_lines WHERE payee = ?1")] {
+                let ids: Vec<i64> = {
+                    let mut st = t.conn().prepare(sql)?;
+                    let v = st.query_map([&old], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                    v
+                };
+                for rid in ids {
+                    t.change(tbl, rid, &format!("UPDATE {tbl} SET payee = ?2 WHERE id = ?1"), params![rid, new_name])?;
+                }
+            }
+            let target: Option<i64> = t.conn().query_row("SELECT id FROM payees WHERE name = ?1", [&new_name], |r| r.get(0)).optional()?;
+            match target {
+                Some(_) => t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id]),
+                None => t.change("payees", id, "UPDATE payees SET name = ?2 WHERE id = ?1", params![id, new_name]),
+            }
+        })
+    }
+
+    /// Applies the payees.auto_delete_months setting (0/unset = off). Removes memorized payees unused for
+    /// that long and with no transactions in the window. Transactions are never changed. Returns how many.
+    pub fn apply_payee_auto_delete(&mut self, today: NaiveDate) -> Result<usize> {
+        let months: u32 = self.setting("payees.auto_delete_months")?.and_then(|s| s.parse().ok()).unwrap_or(0);
+        if months == 0 {
+            return Ok(0);
+        }
+        let cutoff = today.checked_sub_months(Months::new(months)).ok_or_else(|| Error::Invalid("bad date".into()))?;
+        self.mutate(|t| {
+            let ids: Vec<i64> = {
+                let mut st = t.conn().prepare(
+                    "SELECT p.id FROM payees p WHERE ifnull(p.last_used_on, '') < ?1
+                     AND NOT EXISTS (SELECT 1 FROM transactions x WHERE x.payee = p.name AND x.date >= ?1)",
+                )?;
+                let v = st.query_map([cutoff], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                v
+            };
+            for id in &ids {
+                t.change("payees", *id, "DELETE FROM payees WHERE id = ?1", [id])?;
+            }
+            Ok(ids.len())
+        })
+    }
 }
