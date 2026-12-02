@@ -20,6 +20,8 @@ public sealed partial class EditRow : UserControl
     internal bool PayeeHighlighted;
     /// The payee as Tab leaves it, until the box shows it.
     internal string? PayeePick;
+    /// Completes the category, as leaving its box does.
+    internal Action? FinishCategory;
     Cleared _cleared = Cleared.None;
     SplitInput[]? _kept;
 
@@ -85,6 +87,7 @@ public sealed partial class EditRow : UserControl
         if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
+            FinishCategory?.Invoke();
             Save?.Invoke();
         }
         else if (e.Key == VirtualKey.Escape && !PayeeBox.IsSuggestionListOpen && !CategoryBox.IsSuggestionListOpen)

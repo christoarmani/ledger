@@ -231,7 +231,7 @@ public sealed partial class AccountView : UserControl
             row.PaymentBox.Focus(FocusState.Keyboard);
         };
         row.PayeeBox.LostFocus += (_, _) => { PayeeDone(row); row.PayeePick = null; };
-        Typeahead.Add(row.CategoryBox, q => _names?.Suggest(q, AccountId), parts: true);
+        row.FinishCategory = Typeahead.Add(row.CategoryBox, q => _names?.Suggest(q, AccountId), parts: true);
         CategoryArrow.Add(row.CategoryBox, () => _names?.All(AccountId) ?? []);
         return row;
     }

@@ -17,7 +17,8 @@ static class Typeahead
     /// takes it. Backspace, Delete and Esc go back to what was typed.
     /// `parts` is for categories: leaving also takes a subcategory or account that starts with the text.
     /// `leaving` is called with the final text on Tab, before focus leaves, for a box that does more with the name.
-    internal static void Add(AutoSuggestBox box, Func<string, List<string>?> suggest, bool complete = true, bool parts = false, Action<string>? leaving = null)
+    /// Returns what leaving the box does to its text, for a row that takes Enter before the box gets it.
+    internal static Action Add(AutoSuggestBox box, Func<string, List<string>?> suggest, bool complete = true, bool parts = false, Action<string>? leaving = null)
     {
         TextBox? inner = null;
         // `typed` is what the user typed; `filled` is what the box was given instead, or null.
@@ -65,15 +66,17 @@ static class Typeahead
             if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = suggest(box.Text == filled ? typed : box.Text);
         };
         box.GotFocus += (_, _) => (entered, escaped, key) = (box.Text, false, VirtualKey.None);
-        box.LostFocus += (_, _) =>
+        void Finish()
         {
             if (Final(box.Text) is var name && name != box.Text) box.Text = name;
-        };
+        }
+        box.LostFocus += (_, _) => Finish();
         box.PreviewKeyDown += (_, e) =>
         {
             if (e.Key is VirtualKey.Shift or VirtualKey.Control) return;
             key = e.Key;
             escaped = key == VirtualKey.Escape || escaped && key == VirtualKey.Tab;
+            if (key == VirtualKey.Enter) Finish(); // before a dialog's main button reads it
             if (key is not (VirtualKey.Escape or VirtualKey.Tab)) return;
             var text = inner?.Text ?? box.Text;
             if (key == VirtualKey.Escape)
@@ -89,6 +92,7 @@ static class Typeahead
             // The box itself goes back to its own idea of what was typed on these keys, so the text is put in once it has.
             box.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => box.Text = text);
         };
+        return Finish;
     }
 
     internal static TextBox? InnerBox(DependencyObject o)

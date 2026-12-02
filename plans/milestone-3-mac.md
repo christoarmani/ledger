@@ -145,7 +145,7 @@ Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/
 - [ ] The month between the arrows opens a picker: year arrows and twelve months; picking one goes there.
 - [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
 - [ ] Editor: Pay To/Receive From (was Payee) and the category arrow.
-- [ ] Every category and payee box, the schedule dialog's payee included, completes like Quicken (SPEC, "Category and payee boxes complete"): list order and rules in `LedgerKit/Suggestions.cs`, the box in `Typeahead.cs`. Merge/Rename only lists.
+- [ ] Every category and payee box, the schedule dialog's payee included, completes like Quicken (SPEC, "Category and payee boxes complete"): list order and rules in `LedgerKit/Suggestions.cs`, the box in `Typeahead.cs`. Enter completes a category before it saves. Merge/Rename only lists.
 - When done, remove "the Mac is still to do" from the Scheduled section of `docs/SPEC.md`.
 
 ### M3.13 Closing a changed entry, from Windows — to do
