@@ -167,6 +167,42 @@ public class CoreTests
     }
 
     /// Step 4: the reconcile calls the ticking page makes.
+    /// What the Settings page does: set a folder, back up, see a problem, restore.
+    [Fact]
+    public void BackupAndRestore()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            f.CreateAccount("Checking", AccountKind.Checking);
+            var first = Directory.CreateDirectory(Path.Combine(dir, "first")).FullName;
+            var second = Directory.CreateDirectory(Path.Combine(dir, "second")).FullName;
+            f.SetSetting("backup.folder", first);
+            Assert.True(f.DailyBackupIfDue("2026-12-02"));
+            Assert.Equal("2026-12-02", f.BackupStatus("2026-12-02").LastSuccess);
+
+            // Another folder the same day gets its own backup once the last date is cleared.
+            f.SetSetting("backup.folder", second);
+            Assert.False(f.DailyBackupIfDue("2026-12-02"));
+            f.SetSetting("backup.last_auto_date", null);
+            Assert.True(f.DailyBackupIfDue("2026-12-02"));
+            var backup = Path.Combine(second, "Test 2026-12-02.ldg");
+            Assert.True(File.Exists(backup));
+
+            f.SetSetting("backup.folder", Path.Combine(dir, "missing"));
+            Assert.ThrowsAny<LedgerException>(() => f.DailyBackupIfDue("2026-12-05"));
+            var status = f.BackupStatus("2026-12-05");
+            Assert.Equal((true, "Backup folder not reachable"), (status.Warning, status.LastError));
+
+            f.CreateAccount("Savings", AccountKind.Savings);
+            f.Restore(backup);
+            Assert.Equal(["Checking"], f.Accounts().Select(a => a.Name));
+            Assert.Single(Directory.GetFiles(dir, "Test before-restore *.ldg"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void SearchAllAccounts()
     {

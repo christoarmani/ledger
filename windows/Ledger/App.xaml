@@ -29,9 +29,6 @@
             <Style x:Key="SecondaryCaption" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
-            <Style x:Key="WarningIcon" TargetType="FontIcon">
-                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
-            </Style>
             <!-- The stock template, cut down to what the register, Categories, Payees and Scheduled use. The stock hover and selection fill is 4 px in from the sides
                  and 2 px from the top and bottom, and that can't be set; here it is 5 px all round, like the edit row. -->
             <Style x:Key="ListRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">

@@ -8,7 +8,6 @@ static class TextStyles
     internal static readonly Style Negative = Get("NegativeText");
     internal static readonly Style Secondary = Get("SecondaryText");
     internal static readonly Style SecondaryCaption = Get("SecondaryCaption");
-    internal static readonly Style WarningIcon = Get("WarningIcon");
 
     static Style Get(string key) => (Style)Application.Current.Resources[key];
 }

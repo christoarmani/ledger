@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -179,7 +179,13 @@ About 50 ms on the demo file.
 
 ### 8. Backup settings (screen 15) and the backup indicator
 - Settings page: daily switch, folder picker, Back Up Now (save dialog), Restore… (explains the before-restore copy).
-- Sidebar line from `backup_status`; warning style and reason after 3 days.
+- Sidebar warning from `backup_status`, only when backups need attention (see SPEC).
+
+Built 2026-12-02 (`SettingsView`, File menu): follows the Mac (M3.9), plus the wireframe's daily switch. The core backs up daily
+whenever `backup.folder` is set, so off clears the folder; turning it on again on the same visit uses that folder, otherwise it
+asks for one. A newly set folder is backed up to at once, even if another folder had today's backup (the app clears
+`backup.last_auto_date`), so a problem shows straight away. The page is laid out in cards like Windows 11 Settings (Chris, 2026-12-02). It says Last automatic backup, because the core doesn't record
+Back Up Now. The sidebar warning shows the last date and the reason. After a restore, due schedules are entered again.
 
 ### 9. Import wizard and CSV export (screens 14, 16) — after step 6
 - Import: pick QIF, pick the new `.ldg` path (synced-folder warning), run `import_qif`, then the balance check table;
