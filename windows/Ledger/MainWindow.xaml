@@ -60,7 +60,11 @@
             <NavigationView.FooterMenuItems>
                 <!-- In the footer, so they stay in view while a long list of accounts scrolls. -->
                 <NavigationViewItem Content="Scheduled" Tag="scheduled" Icon="Calendar" />
-                <NavigationViewItem Content="Payees" Tag="payees" Icon="People" />
+                <NavigationViewItem Content="Payees" Tag="payees">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE779;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Categories" Tag="categories" Icon="List" />
                 <NavigationViewItemSeparator />
                 <NavigationViewItem x:Name="BackupItem" SelectsOnInvoked="False" IsTabStop="False">
