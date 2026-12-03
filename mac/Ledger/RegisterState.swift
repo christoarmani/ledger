@@ -8,7 +8,8 @@ final class RegisterState {
 
     let accountId: Int64
     private(set) var rows: [RegisterLine] = []
-    private var file: LedgerFile?
+    /// Weak: the app owns it, and an old register kept around by its table would keep a closed file open.
+    private weak var file: LedgerFile?
     /// Category full names by id, and transfer names ("[Savings]") by account id.
     private(set) var categoryNames: [Int64: String] = [:]
     private(set) var transferNames: [Int64: String] = [:]

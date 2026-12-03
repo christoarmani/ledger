@@ -55,6 +55,7 @@ UserDefaults.standard.removeObject(forKey: DateStyle.key)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     let file = try LedgerFile.create(path: dir.appending(path: "checks.ldg").path)
+    defer { withExtendedLifetime(file) {} }  // the register holds it weakly
     let checking = try file.createAccount(name: "Checking", kind: .checking)
     let savings = try file.createAccount(name: "Savings", kind: .savings)
     let food = try file.createCategory(parentId: nil, name: "Food", income: false, description: "")

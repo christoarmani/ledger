@@ -64,9 +64,9 @@ final class AppModel {
     /// A sleeping NAS can take a minute to answer, so it is woken off the main thread first; the file's own lock is free meanwhile.
     func backupIfDue() {
         guard let file, let today = Format.iso(Format.today()), let folder = try? file.setting(key: "backup.folder") else { return }
-        Task {
+        Task { [weak file] in  // or a file closed meanwhile would stay open until the NAS answers
             await Task.detached { _ = FileManager.default.fileExists(atPath: folder) }.value
-            guard self.file === file else { return }  // closed while waiting
+            guard let file, self.file === file else { return }
             // Nothing to show when it had already run today.
             do { if try file.dailyBackupIfDue(today: today) { changed() } } catch { changed() }
         }
@@ -150,6 +150,8 @@ final class AppModel {
     }
 
     func close() {
+        closeEntry = nil  // these hold the last register, and it holds the file
+        beforeUndo = nil
         file = nil  // dropping the last reference closes the SQLite file
         UserDefaults.standard.removeObject(forKey: Self.lastFileKey)
     }
