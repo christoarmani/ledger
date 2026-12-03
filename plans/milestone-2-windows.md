@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) done 2026-12-02, 0.1.0 published; updating from GitHub to be checked with the next release.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) done 2026-12-02, 0.1.0 and 0.1.1 published; a real install and updating from GitHub still to be checked.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -211,9 +211,14 @@ deletes `%LOCALAPPDATA%\<id>` and the preferences are in `%LOCALAPPDATA%\Ledger`
 `dotnet publish` leaves out the `.xbf` and `.pri` files. Checked on Chris's PC with a separately named test build and a local
 feed: install 0.0.1, update to 0.0.2, uninstall.
 
-**Released (2026-12-02):** `win-v0.1.0` (commit `b758e11`), after a dry run of the workflow. The published installer, run silently,
-works on Chris's PC; it replaced the hand-copied install, which is deleted. Still to check: updating from GitHub (needs a 0.1.1),
-a clean user account, and the unknown-publisher warning on a browser download. Best done before step 11.
+Help → Check for Updates… (2026-12-02, first in 0.1.2) checks by hand: it says when there's nothing newer, when the check
+failed, and when the copy wasn't installed. Checked with the same separately named test build.
+
+**Released (2026-12-02):** `win-v0.1.0` (commit `b758e11`), after a dry run of the workflow. `win-v0.1.1` has the same Windows code and is
+for testing the update. The hand-copied install is deleted. Claude ran the published installer from the Claude desktop app, and
+Windows redirected it into that app's private storage (`AppData\Local\Packages\Claude_…\LocalCache`), so it doesn't count as an
+install: Chris has to run the installer himself, from a browser download. The update bar for 0.1.1 did appear there. Still to
+check: a real install with its unknown-publisher warning, Restart Now from GitHub, and a clean user account. Best done before step 11.
 
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side

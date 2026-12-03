@@ -121,5 +121,5 @@ Reports, PDF import, bank downloads, bill pay, investments, loans, multi-currenc
 ## Repo, releases, data safety
 - One public GitHub repo (`christoarmani/ledger`), folders `core/ windows/ mac/ linux/ docs/ plans/`. Commit identity: `christoarmani <christoarmani@users.noreply.github.com>`.
 - **No real financial data in git, ever.** QIF exports, `.ldg` files and backups live in `private/` (gitignored). Tests use made-up fixtures.
-- Pushing a version tag → GitHub Actions builds installers → GitHub Release. Apps check for updates on launch: Velopack (Windows), Sparkle (Mac). Unsigned on Windows ("unknown publisher" accepted).
+- Pushing a version tag → GitHub Actions builds installers → GitHub Release. Apps check for updates on launch: Velopack (Windows), Sparkle (Mac). Check for Updates… in the menus checks by hand and says what it found (Windows: Help, Chris, 2026-12-02). Unsigned on Windows ("unknown publisher" accepted).
 - Windows development/testing on Chris's Windows PC with Claude Code installed there.
