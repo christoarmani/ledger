@@ -86,7 +86,7 @@ public sealed partial class MainWindow : Window
             root.Loaded += (_, _) => loaded.TrySetResult();
             await loaded.Task;
         }
-        _ = CheckForUpdate();
+        _ = CheckForUpdate(asked: false);
         if (Prefs.LastFile is not { } last) { ShowWelcome(null); return; }
         if (!File.Exists(last)) { ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file."); return; }
         try { await Use(LedgerFile.Open(last)); }
@@ -676,27 +676,58 @@ public sealed partial class MainWindow : Window
     }
 
     async void About_Click(object sender, RoutedEventArgs e) =>
-        await Dialogs.Message(Root, "About Ledger", $"Ledger for Windows {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}\nCore {LedgerCoreMethods.CoreVersion()}");
+        await Dialogs.Message(Root, "About Ledger", $"Ledger for Windows {AppVersion}\nCore {LedgerCoreMethods.CoreVersion()}");
 
     // ---- Updates ----
 
+    static string? AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
+
     UpdateManager? _updates;
     UpdateInfo? _update;
+    Task<UpdateInfo?>? _check;
 
-    /// Downloads a newer release from GitHub in the background, then offers to restart. A copy that Velopack didn't install
-    /// (a development build) never checks, and being offline is not a problem worth showing: the next launch tries again.
-    async Task CheckForUpdate()
+    async void CheckUpdates_Click(object sender, RoutedEventArgs e) => await CheckForUpdate(asked: true);
+
+    /// Finds and downloads a newer release from GitHub, then offers to restart. At launch it says nothing unless there is one:
+    /// being offline isn't worth showing, and the next launch tries again. Help > Check for Updates says what happened.
+    async Task CheckForUpdate(bool asked)
     {
-        try
+        if (asked)
         {
-            _updates = new UpdateManager(new GithubSource("https://github.com/christoarmani/ledger", null, false));
-            if (!_updates.IsInstalled || await _updates.CheckForUpdatesAsync() is not { } update) return;
-            await _updates.DownloadUpdatesAsync(update);
-            _update = update;
-            UpdateBar.Title = $"Ledger {update.TargetFullRelease.Version} is ready to install.";
+            CheckUpdatesItem.IsEnabled = false;
+            RestartButton.Visibility = Visibility.Collapsed;
+            UpdateBar.Title = "Checking for updates…";
             UpdateBar.IsOpen = true;
         }
-        catch (Exception) { }
+        string? message = null;
+        try
+        {
+            // Asked while the check at launch is still running: wait for that one.
+            if (_check is null or { IsCompleted: true }) _check = FindUpdate();
+            _update = await _check;
+            if (_update is null) message = $"You have the latest version, {AppVersion}.";
+        }
+        catch (Exception)
+        {
+            message = _updates is { IsInstalled: false } ? "This copy wasn't put here by the installer, so it can't update itself."
+                : "Couldn't check for updates. Check your internet connection, then try again.";
+        }
+        CheckUpdatesItem.IsEnabled = true;
+        // An update found earlier is still on offer if this check failed.
+        UpdateBar.IsOpen = _update is not null;
+        RestartButton.Visibility = Visibility.Visible;
+        if (_update is not null) UpdateBar.Title = $"Ledger {_update.TargetFullRelease.Version} is ready to install.";
+        if (asked && message is not null) await Dialogs.Message(Root, "Check for Updates", message);
+    }
+
+    /// A copy that Velopack didn't install (a development build) never checks.
+    async Task<UpdateInfo?> FindUpdate()
+    {
+        _updates ??= new UpdateManager(new GithubSource("https://github.com/christoarmani/ledger", null, false));
+        if (!_updates.IsInstalled) throw new InvalidOperationException("not installed");
+        var update = await _updates.CheckForUpdatesAsync();
+        if (update is not null) await _updates.DownloadUpdatesAsync(update);
+        return update;
     }
 
     /// The updater waits for the normal close, which closes the file, then installs and starts the new version.
