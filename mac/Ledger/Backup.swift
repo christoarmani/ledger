@@ -85,6 +85,7 @@ struct ImportCheckView: View {
     let model: AppModel
     let report: ImportReport
     @State private var typed: [String: String] = [:]
+    @State private var confirmCancel = false
 
     private var accounts: [AccountReport] { report.accounts.filter { !$0.placeholder } }
     private func off(_ a: AccountReport) -> Int64? {
@@ -137,13 +138,22 @@ struct ImportCheckView: View {
             HStack {
                 Text("\(matched) of \(accounts.count) match").foregroundStyle(.secondary)
                 Spacer()
-                Button("Cancel", role: .cancel) { model.cancelImport() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) {
+                    if typed.values.contains(where: { !$0.isEmpty }) { confirmCancel = true } else { model.cancelImport() }
+                }
+                .keyboardShortcut(.cancelAction)
                 Button("Done") { model.finishImport() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(matched != accounts.count)
             }
             .padding(20)
+        }
+        .confirmationDialog("Cancel this import?", isPresented: $confirmCancel) {
+            Button("Cancel Import", role: .destructive) { model.cancelImport() }
+            Button("Keep Checking", role: .cancel) {}
+        } message: {
+            Text("The imported file and the balances you typed are removed. Your Quicken export isn’t changed.")
         }
     }
 }
