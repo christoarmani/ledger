@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) done 2026-12-02, 0.1.0 and 0.1.1 published; a real install and updating from GitHub still to be checked.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) done 2026-12-02, 0.1.0 to 0.1.2 published; installed on Chris's PC and updating from GitHub works, a clean user account still to be checked.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -217,8 +217,10 @@ failed, and when the copy wasn't installed. Checked with the same separately nam
 **Released (2026-12-02):** `win-v0.1.0` (commit `b758e11`), after a dry run of the workflow. `win-v0.1.1` has the same Windows code and is
 for testing the update. The hand-copied install is deleted. Claude ran the published installer from the Claude desktop app, and
 Windows redirected it into that app's private storage (`AppData\Local\Packages\Claude_…\LocalCache`), so it doesn't count as an
-install: Chris has to run the installer himself, from a browser download. The update bar for 0.1.1 did appear there. Still to
-check: a real install with its unknown-publisher warning, Restart Now from GitHub, and a clean user account. Best done before step 11.
+install. Restart Now did take that copy from 0.1.0 to 0.1.1 from GitHub. `win-v0.1.2` adds Check for Updates; Chris installed it
+from a browser download and it is in the real `%LOCALAPPDATA%\LedgerApp`, with the Start menu and desktop shortcuts pointing there. Windows showed
+the expected unknown-publisher warning. Still to check: an update of the real install (next release) and a clean user account.
+Best done before step 11, where Dad will probably see the same warning.
 
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side
