@@ -234,6 +234,10 @@ struct ScheduleEditor: View {
         var payee = ""
         var category = ""
         var amount = ""
+        /// Not shown in the editor; kept as they were.
+        var chkNo = ""
+        var memo = ""
+        var splitMemo = ""
         /// A line read from the file with more than one split; kept as is (the editor shows its total).
         var keptSplits: [SplitInput]?
     }
@@ -345,7 +349,8 @@ struct ScheduleEditor: View {
         nextDue = Format.date(s.input.nextDue); active = s.input.active
         lines = s.input.lines.map { l in
             let total = l.splits.reduce(0) { $0 + $1.amountCents }
-            var line = Line(account: l.accountId, payee: l.payee, amount: Format.money(s.input.kind == "group" ? total : abs(total)))
+            var line = Line(account: l.accountId, payee: l.payee, amount: Format.money(s.input.kind == "group" ? total : abs(total)),
+                            chkNo: l.chkNo, memo: l.memo, splitMemo: l.splits.first?.memo ?? "")
             if l.splits.count == 1, let sp = l.splits.first {
                 line.category = sp.transferAccountId.flatMap { maps.1[$0] } ?? sp.categoryId.flatMap { maps.0[$0] } ?? ""
             } else {
@@ -380,12 +385,12 @@ struct ScheduleEditor: View {
         var out: [ScheduleLine] = []
         for l in lines where !(l.payee.isEmpty && l.amount.isEmpty && l.category.isEmpty) {
             if let kept = l.keptSplits {
-                out.append(ScheduleLine(accountId: l.account, payee: l.payee, chkNo: "", memo: "", splits: kept)); continue
+                out.append(ScheduleLine(accountId: l.account, payee: l.payee, chkNo: l.chkNo, memo: l.memo, splits: kept)); continue
             }
             guard var cents = parseMoney(text: l.amount), cents != 0 else { error = "Enter an amount for \(l.payee.isEmpty ? "each line" : l.payee)."; return }
             // Bill amounts are payments and Income amounts deposits, whatever sign was typed; Group lines keep their sign.
             if kind == "bill" { cents = -abs(cents) } else if kind == "income" { cents = abs(cents) }
-            var split = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: cents, memo: "")
+            var split = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: cents, memo: l.splitMemo)
             let cat = l.category.trimmingCharacters(in: .whitespaces)
             if cat.hasPrefix("[") {
                 guard let a = maps.3[cat.lowercased()] else { error = "There's no account named \(cat)."; return }
@@ -394,11 +399,12 @@ struct ScheduleEditor: View {
                 guard let c = maps.2[cat.lowercased()] else { error = "There's no category named \(cat)."; return }
                 split.categoryId = c
             }
-            out.append(ScheduleLine(accountId: l.account, payee: l.payee, chkNo: "", memo: "", splits: [split]))
+            out.append(ScheduleLine(accountId: l.account, payee: l.payee, chkNo: l.chkNo, memo: l.memo, splits: [split]))
         }
         guard !out.isEmpty else { error = "Add at least one line."; return }
         // anchor_day: the due date's day, so "the 31st" stays the last day in short months.
-        let day = UInt32(due.suffix(2)) ?? 1
+        // An unchanged due date keeps the saved day: the 31st may be sitting on 2/28.
+        let day = schedule.flatMap { $0.input.nextDue == due ? $0.input.anchorDay : nil } ?? UInt32(due.suffix(2)) ?? 1
         let input = ScheduleInput(name: n, kind: kind, frequency: frequency, anchorDay: day, nextDue: due, active: active, lines: out)
         guard let file = model.file else { return }
         do {
