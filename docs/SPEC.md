@@ -37,7 +37,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Accounts
 - Types: Checking, Savings, Credit Card, Cash.
-- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Account Type changes it, and Move Accounts… changes several at once as one undo step (Chris, 2026-12-02; Windows, the Mac is still to do); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Windows: Scheduled, Payees and Categories stay pinned at the bottom while the accounts scroll.
+- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Account Type changes it, and Move Accounts… changes several at once as one undo step (Chris, 2026-12-02); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Windows: Scheduled, Payees and Categories stay pinned at the bottom while the accounts scroll.
 
 ### Register (two-line)
 - Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance
@@ -56,7 +56,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Transfers
 - Category written as `[Account Name]`. Creates a linked entry in the other account; edits/deletes stay in sync.
 - Splits may contain transfer lines.
-- Transfer Money dialog: from, to, amount, date, memo. From is the account on screen and can't be changed; To leaves it out. To starts as the account last used from that From account (`transfer.to.<from id>` in the file's settings) (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Transfer Money dialog: from, to, amount, date, memo. From is the account on screen and can't be changed; To leaves it out. To starts as the account last used from that From account (`transfer.to.<from id>` in the file's settings) (Chris, 2026-12-02).
 
 ### Reconcile (prominent, top-level)
 1. Details: ending statement date, prior balance, ending balance; optional interest earned (+date, category) and service charge (+date, category), interest first, each dated the statement date unless changed, with the category used last time (this account's, else any account's) (Chris, 2026-12-02).
@@ -104,7 +104,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Text size
 - View → Text Size: Small / Medium / Large. Applies to the register and lists. Remembered per computer.
 - View → Show Ending Balance: shows or hides the bar under the register. On by default; remembered per computer.
-- View → Show Reconciled Dates: shows or hides the last reconcile date under each account in the sidebar. On by default; remembered per computer (Chris, 2026-12-02; Windows, the Mac is still to do).
+- View → Show Reconciled Dates: shows or hides the last reconcile date under each account in the sidebar. On by default; remembered per computer (Chris, 2026-12-02).
 
 ### Date format
 - View → Date Format: M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02).

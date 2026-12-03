@@ -1,5 +1,16 @@
 import SwiftUI
 
+extension AccountKind {
+    /// The order and names of the Type menus.
+    static let all: [AccountKind] = [.checking, .savings, .credit, .cash]
+    var title: String {
+        switch self { case .checking: "Checking"; case .savings: "Savings"; case .credit: "Credit Card"; case .cash: "Cash" }
+    }
+}
+
+/// View > Show Reconciled Dates.
+let showReconciledKey = "showReconciledDates"
+
 /// Wireframe 1: sidebar of accounts, register on the right (the register arrives in M3.3).
 struct MainView: View {
     @Bindable var model: AppModel
@@ -10,6 +21,7 @@ struct MainView: View {
     @State private var highlighted: Int64?
     @State private var newAccount = false
     @State private var transfer = false
+    @State private var moving = false
     /// Shown at the bottom of the sidebar only when backups have a problem (Chris, 2026-12-02: stock Label).
     @State private var backupProblem: String?
     @AppStorage(DateStyle.key) private var dateStyle = 0
@@ -21,6 +33,12 @@ struct MainView: View {
     private static let groups: [(String, Set<AccountKind>)] = [
         ("Spending", [.checking, .cash]), ("Savings", [.savings]), ("Credit", [.credit]),
     ]
+
+    /// Transfers go from the account on screen, so it must be open, with another open one to send to.
+    private var canTransfer: Bool {
+        let open = model.accounts.filter { !$0.closed }
+        return open.count >= 2 && open.contains { $0.id == selection }
+    }
 
     /// Going to another page closes the entry being edited, asking first if it was changed. After the click is done with,
     /// because the question is modal.
@@ -74,6 +92,14 @@ struct MainView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
             .contextMenu(forSelectionType: Int64.self) { ids in
                 if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
+                    // The type decides which group the account is listed in.
+                    Picker("Account Type", selection: Binding(get: { a.kind }, set: { k in
+                        if k != a.kind { model.run { try $0.setAccountKind(ids: [id], kind: k) } }
+                    })) {
+                        ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    Button("Move Accounts…") { moving = true }
                     Button(a.closed ? "Reopen Account" : "Close Account") {
                         model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
                     }
@@ -108,12 +134,15 @@ struct MainView: View {
         .onChange(of: model.jump) { _, j in if let j { selection = j.accountId } }
         .sheet(isPresented: $model.exporting) { ExportSheet(model: model) }
         .sheet(isPresented: $newAccount) { NewAccountSheet(model: model) }
-        .sheet(isPresented: $transfer) { TransferMoneySheet(model: model, fromAccount: selection) }
+        .sheet(isPresented: $moving) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }) }
+        .sheet(isPresented: $transfer) {
+            if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from) }
+        }
         .toolbar {
             ToolbarItem {
                 Button("Transfer Money…", systemImage: "arrow.left.arrow.right") { transfer = true }
                     .help("Transfer Money")
-                    .disabled(model.accounts.filter { !$0.closed }.count < 2)
+                    .disabled(!canTransfer)
             }
         }
     }
@@ -123,13 +152,14 @@ struct AccountRow: View {
     let account: Account
     let balance: Int64
     @AppStorage(DateStyle.key) private var dateStyle = 0
+    @AppStorage(showReconciledKey) private var showReconciled = true
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name)
                 let _ = dateStyle
-                if let d = account.lastReconciledOn {
+                if showReconciled, let d = account.lastReconciledOn {
                     Text("Reconciled \(Format.date(d))").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -156,10 +186,7 @@ struct NewAccountSheet: View {
             Form {
                 TextField("Name", text: $name)
                 Picker("Type", selection: $kind) {
-                    Text("Checking").tag(AccountKind.checking)
-                    Text("Savings").tag(AccountKind.savings)
-                    Text("Credit Card").tag(AccountKind.credit)
-                    Text("Cash").tag(AccountKind.cash)
+                    ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
                 }
             }
             .formStyle(.grouped)
@@ -180,5 +207,65 @@ struct NewAccountSheet: View {
         }
         .frame(width: 480)
         .navigationTitle("New Account")
+    }
+}
+
+/// Changes the type of several accounts at once, as one undo step, so a whole import can be sorted into groups.
+struct MoveAccountsSheet: View {
+    let model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    struct Item: Identifiable { let account: Account; var ticked = false; var id: Int64 { account.id } }
+    @State private var items: [Item]
+    @State private var kind = AccountKind.savings
+
+    init(model: AppModel, accounts: [Account]) {
+        self.model = model
+        _items = State(initialValue: accounts.map { Item(account: $0) })
+    }
+
+    private var ticked: [Int64] { items.filter(\.ticked).map(\.id) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Move Accounts").font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], 20)
+            Form {
+                Section {
+                    Picker("Move to", selection: $kind) {
+                        ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Select All", sources: $items, isOn: \.ticked)
+                }
+                // Under a heading for each type, in the sidebar's order.
+                ForEach([AccountKind.checking, .cash, .savings, .credit], id: \.self) { k in
+                    if items.contains(where: { $0.account.kind == k }) {
+                        Section(k.title) {
+                            ForEach($items) { $i in
+                                if i.account.kind == k {
+                                    Toggle(i.account.closed ? "\(i.account.name) (closed)" : i.account.name, isOn: $i.ticked)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .toggleStyle(.checkbox)
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Move") {
+                    model.run { try $0.setAccountKind(ids: ticked, kind: kind) }
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .disabled(ticked.isEmpty)
+            }
+            .padding(20)
+        }
+        .frame(width: 480)
     }
 }

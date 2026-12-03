@@ -21,6 +21,7 @@ struct LedgerApp: App {
     @State private var restoreAsk: String?
     @AppStorage(TextSize.key) private var textSize = 1
     @AppStorage(DateStyle.key) private var dateStyle = 0
+    @AppStorage(showReconciledKey) private var showReconciled = true
 
     init() {
         // SPEC: check on every launch, not only when Sparkle's daily interval has passed. Silent unless there's an update.
@@ -76,6 +77,7 @@ struct LedgerApp: App {
                 })) {
                     ForEach(DateStyle.allCases, id: \.rawValue) { Text($0.hint).tag($0.rawValue) }
                 }
+                Toggle("Show Reconciled Dates", isOn: $showReconciled)
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") {

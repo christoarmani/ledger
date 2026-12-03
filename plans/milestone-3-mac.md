@@ -181,6 +181,12 @@ Chris asked for this while using the Windows app (2026-12-02). See `Format` in `
 - For the UI pass with Chris: Scheduled scrolls sideways at the 900-wide window; the first Esc in a box closes only the suggestion list;
   picking a payee from the list doesn't jump to Payment; New Schedule and New Category are plain toolbar plus buttons.
 
+### M3.16 Account types, Transfer Money and reconciled dates, from Windows — done 2026-12-02
+- [x] Right-click an account: Account Type, and Move Accounts… (several at once, one undo step; `setAccountKind`).
+- [x] Transfer Money: From is the account on screen, To leaves it out and starts as the one last used (`transfer.to.<from id>`).
+  The button is off on Scheduled, Payees and Categories and for a closed account.
+- [x] View → Show Reconciled Dates (on by default, per computer).
+
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
 - M3.3: each item in "Needs Chris's OK" above.
