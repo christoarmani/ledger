@@ -45,9 +45,9 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Clr cycles blank → c (cleared) → R (reconciled).
 - Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
 - Void keeps the entry at $0.00 marked VOID.
-- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02). A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
+- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02). On Windows so do New, Open, Import, Restore, Transfer Money, Reconcile, voiding or deleting another entry, and changing the text size. Cancel leaves everything as it was. Undo asks its own question (see Messages). When the date changes overnight nothing is asked: the register is read again once the entry is done. A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
 - Row edits save on Enter (or a Save button on the row). Everything else saves immediately. Edit → Undo reverses the last change.
-- **Reconciled entries are guarded.** Changing the amount, date or account of an R entry, or deleting or voiding it, asks first: "This entry is reconciled. Changing it will change your reconciled balance." Payee, category and memo edits don't ask.
+- **Reconciled entries are guarded.** Changing the amount, date or account of an R entry, or deleting or voiding it, asks first: "This entry is reconciled. Changing it will change your reconciled balance." Payee, category and memo edits don't ask, unless the category change takes a transfer away from an account where its other side is reconciled (that entry would be deleted).
 
 ### Split editor
 - Opens when the Category field is set to split. One line per split: Category · Memo · Amount. A line can be a transfer (`[Account Name]`).
@@ -93,10 +93,10 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - In-register filter, plus search across all accounts (payee, memo, amount, Chk #) with jump to transaction.
 
 ### Backup
-- Back Up Now: save dialog.
+- Back Up Now: save dialog. Saving over the open file is refused. Suggested name: `Backup 2026-11-27.ldg`, which the automatic clean-up never deletes.
 - Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Dad 2026-11-27.ldg`. If the app stays open overnight, the backup also runs when the date changes.
 - The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date of the last one is in the backup settings. Clicking the warning opens the backup settings. (Chris, 2026-12-02)
-- Restore: pick a backup; current file is copied aside first so the restore can be undone.
+- Restore: pick a backup; current file is copied aside first so the restore can be undone. Each restore makes its own copy and never overwrites an earlier one (`Dad before-restore 2026-11-27 141530.ldg`).
 
 ### Export
 - File → Export → CSV: all transactions, or one account, for a date range. One row per split line (date, account, Chk #, payee, category, memo, amount, Clr). Opens in Excel or Numbers. This covers tax time until reports exist, and means the data is never locked in.
@@ -120,8 +120,9 @@ One scrolling page of rows like Windows 11 Settings, in five groups:
 
 ### Messages (Windows; Chris, 2026-12-03)
 - **Inline:** typing mistakes show next to the field, with nothing to dismiss. On the register's edit row the cursor goes to the field.
-- **Bar** above the page, closing by itself after 10 seconds (not while the mouse or keyboard is in it): Backed up and Exported, with Show in Folder; deleted entries, payees, categories and schedules, with Undo and no question first. The Undo goes away as soon as anything else changes, because Undo reverses only the latest change. It asks first if it would lose a half-typed entry.
+- **Bar** above the page, closing by itself after 10 seconds (not while the mouse or keyboard is in it): Backed up and Exported, with Show in Folder; deleted entries, payees, categories and schedules, with Undo and no question first. The Undo goes away as soon as anything else changes, because Undo reverses only the latest change. It asks first if it would lose a half-typed entry, and so do Edit → Undo and Ctrl+Z.
 - **Dialog:** only for what Undo can't fix or a real choice: the reconciled-entry guard, restore, stop importing, a synced folder, a reconcile difference, Save / Don't Save / Cancel, the replacement for a category in use, input forms, and errors. An error's title says what failed ("Couldn't restore") and the text is the core's message.
+- **Unexpected errors** don't close the app: it says “Something went wrong”, one message at a time, and writes the error's type, message and stack to `%LOCALAPPDATA%\Ledger\errors.log`, with nothing from the file or the entry.
 - **Capitals:** buttons, menu items, tabs and the titles of dialogs named after them use Title Case (Back Up Now…). Row labels, field labels, column headings and messages use sentence case (Back up now).
 
 ## Mac register (decided 2026-11-30)

@@ -44,7 +44,7 @@ fn pruning_keeps_30_and_leaves_others_alone() {
         let day = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap() + chrono::Days::new(i - 1);
         std::fs::write(folder.join(format!("Dad {day}.ldg")), b"x").unwrap();
     }
-    for other in ["Dad 2025-01-01 copy.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+    for other in ["Dad 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
         std::fs::write(folder.join(other), b"x").unwrap();
     }
     l.daily_backup_if_due(d(27)).unwrap();
@@ -53,7 +53,7 @@ fn pruning_keeps_30_and_leaves_others_alone() {
     assert_eq!(ours, 30);
     assert!(names.contains(&"Dad 2026-11-27.ldg".to_string()));
     assert!(!names.contains(&"Dad 2025-01-01.ldg".to_string()), "oldest pruned");
-    for other in ["Dad 2025-01-01 copy.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+    for other in ["Dad 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
         assert!(names.contains(&other.to_string()), "{other} kept");
     }
 }
@@ -101,4 +101,36 @@ fn corrupt_backup_is_refused_and_original_untouched() {
     assert_eq!(l.accounts().unwrap().len(), 1, "still open and usable");
     drop(l);
     assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn backup_onto_the_open_file_is_refused() {
+    let (dir, l, folder) = setup();
+    for same in [dir.path().join("Dad.ldg"), folder.join("..").join("Dad.ldg")] {
+        assert!(matches!(l.backup_to(&same), Err(Error::Invalid(_))), "{}", same.display());
+    }
+    assert!(!dir.path().join("Dad.ldg-partial").exists());
+    assert_eq!(l.accounts().unwrap().len(), 1, "still open and usable");
+    // The same name in another folder is fine.
+    l.backup_to(&folder.join("Dad.ldg")).unwrap();
+}
+
+#[test]
+fn restores_in_a_row_each_keep_their_own_copy() {
+    let (dir, mut l, folder) = setup();
+    let backup = folder.join("manual.ldg");
+    l.backup_to(&backup).unwrap();
+    for name in ["First", "Second", "Third"] {
+        l.create_account(name, AccountKind::Savings).unwrap();
+        l.restore(&backup).unwrap();
+    }
+    drop(l);
+    let mut kept: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("Dad before-restore "))
+        .map(|p| Ledger::open(p).unwrap().accounts().unwrap().last().unwrap().name.clone())
+        .collect();
+    kept.sort();
+    assert_eq!(kept, ["First", "Second", "Third"]);
 }

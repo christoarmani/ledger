@@ -30,6 +30,8 @@ public sealed partial class MainWindow : Window
     DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
     readonly DispatcherQueueTimer _dateTimer;
     long? _dragId;
+    /// The date changed, and the page on screen hasn't been read again since.
+    bool _pageIsOld;
     Prefs Prefs => App.Current!.Prefs;
     XamlRoot Root => Content.XamlRoot;
 
@@ -43,7 +45,7 @@ public sealed partial class MainWindow : Window
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
         ShowPrefs();
-        Notice.Attach(NoticeBar, UndoFromNotice, resize =>
+        Notice.Attach(NoticeBar, () => Undo_Click(this, new RoutedEventArgs()), resize =>
         {
             if (Main.Content is AccountView view) view.KeepEnd(resize);
             else resize();
@@ -74,10 +76,16 @@ public sealed partial class MainWindow : Window
         _dateTimer.Tick += async (_, _) =>
         {
             var now = DateOnly.FromDateTime(DateTime.Today);
-            if (now == _today || _file is null) return;
-            _today = now;
-            await RunDailyTasks();
-            Refresh();
+            if (_file is null) return;
+            if (now != _today)
+            {
+                _today = now;
+                await RunDailyTasks();
+                _pageIsOld = true;
+                Refresh(reloadView: false);
+            }
+            // Nobody asked to leave the page, so a half-typed entry or an open dialog isn't disturbed: the page is read again after it.
+            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
         };
         _dateTimer.Start();
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
@@ -180,7 +188,7 @@ public sealed partial class MainWindow : Window
 
     async void NewFile_Click(object sender, RoutedEventArgs e)
     {
-        if (await PickNewFile("Create New File", "Create") is not { } path) return;
+        if (!await MayLeave() || await PickNewFile("Create New File", "Create") is not { } path) return;
         try { await Use(LedgerFile.Create(path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't create the file", ex); }
     }
@@ -261,6 +269,7 @@ public sealed partial class MainWindow : Window
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
+        if (!await MayLeave()) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
@@ -275,7 +284,8 @@ public sealed partial class MainWindow : Window
         if (_file is null) return;
         var picker = new FileSavePicker(AppWindow.Id)
         {
-            SuggestedFileName = $"{Path.GetFileNameWithoutExtension(_file.Path())} {Format.Iso(DateOnly.FromDateTime(DateTime.Today))}",
+            // Not the automatic backup's name: those are cleaned up after 30.
+            SuggestedFileName = $"Backup {Format.Iso(DateOnly.FromDateTime(DateTime.Today))}",
             DefaultFileExtension = ".ldg",
             CommitButtonText = "Back Up",
         };
@@ -416,7 +426,7 @@ public sealed partial class MainWindow : Window
         _reselecting = true;
         if (keep is not null) Nav.SelectedItem = keep;
         _reselecting = false;
-        if (keep is null) { Main.Content = null; _shown = null; }
+        if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; }
         else if (reloadView) ShowPage(keep.Tag, force: true);
     }
 
@@ -457,6 +467,12 @@ public sealed partial class MainWindow : Window
             type.Click += (_, _) => { if (kind != a.Kind) Mutate("Couldn't change the account type", f => f.SetAccountKind([a.Id], kind)); };
             types.Items.Add(type);
         }
+        // A click checks the new type even if the change is then cancelled. All off first, as in ShowPrefs.
+        menu.Opening += (_, _) =>
+        {
+            foreach (var t in types.Items.Cast<RadioMenuFlyoutItem>()) t.IsChecked = false;
+            types.Items.Cast<RadioMenuFlyoutItem>().ElementAt(Array.FindIndex(AccountTypes, t => t.Kind == a.Kind)).IsChecked = true;
+        };
         menu.Items.Add(types);
         menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
         menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
@@ -502,16 +518,21 @@ public sealed partial class MainWindow : Window
         _reselecting = true;
         Nav.SelectedItem = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, _shown));
         _reselecting = false;
-        (Main.Content as AccountView)?.FocusEdit();
     }
 
-    /// Asks about a half-typed entry before the register is replaced. False to stay.
-    async Task<bool> MayLeave() => Main.Content is not AccountView view || await view.MayClose();
+    /// Asks about a half-typed entry before the register is replaced. False to stay, with the cursor back in the entry.
+    async Task<bool> MayLeave()
+    {
+        if (Main.Content is not AccountView view || await view.MayClose()) return true;
+        if (!Dialog.IsOpen) view.FocusEdit(); // open: a second X while being asked
+        return false;
+    }
 
     void ShowPage(object tag, bool force = false)
     {
         if (_file is null || (!force && Equals(tag, _shown))) return;
         _shown = tag;
+        _pageIsOld = false;
         var file = _file;
         Main.Content = tag switch
         {
@@ -616,7 +637,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// Runs one change against the file, shows a core error under `failed` if it fails, then refreshes, which rebuilds the register.
-    /// Undo doesn't ask about a half-typed entry: saving it would make it the change that is undone.
+    /// Undo asks its own question about a half-typed entry: saving it would make it the change that is undone.
     async void Mutate(string failed, Action<LedgerFile> change, bool ask = true)
     {
         if (_file is null || ask && !await MayLeave()) return;
@@ -633,17 +654,13 @@ public sealed partial class MainWindow : Window
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
     }
 
-    void Undo_Click(object sender, RoutedEventArgs e)
+    /// From the menu, Ctrl+Z and the bar. It would throw away a half-typed entry, so it asks first.
+    async void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (_file?.CanUndo() == true) Mutate("Couldn't undo", f => f.Undo(), ask: false);
-    }
-
-    /// Undo on the bar is easy to reach while typing the next entry, which it would throw away.
-    async void UndoFromNotice()
-    {
+        if (Dialog.IsOpen || _file?.CanUndo() != true) return;
         if (Main.Content is AccountView { IsChanged: true } view
             && !await Dialogs.Confirm(Root, "Undo and lose this entry?", "The entry you're typing hasn't been saved.", "Undo")) { view.FocusEdit(); return; }
-        Undo_Click(this, new RoutedEventArgs());
+        Mutate("Couldn't undo", f => f.Undo(), ask: false);
     }
 
     void Exit_Click(object sender, RoutedEventArgs e)
@@ -665,7 +682,6 @@ public sealed partial class MainWindow : Window
     {
         BringToFront(); // a minimized window can be closed from the taskbar
         if (await leave) Close();
-        else if (!Dialog.IsOpen) (Main.Content as AccountView)?.FocusEdit(); // open: a second X while being asked
     }
 
     /// Text size is in the View menu and in Settings; both show what Prefs has.
@@ -700,8 +716,10 @@ public sealed partial class MainWindow : Window
     }
 
     /// Saved per computer; rebuilds the register at the new size. Settings has no list, so it stays as it is.
-    internal void SetTextSize(TextSize size)
+    internal async void SetTextSize(TextSize size)
     {
+        if (size == Prefs.TextSize) return;
+        if (!await MayLeave()) { ShowPrefs(); return; } // the click has already checked the new size
         Prefs.TextSize = size;
         Prefs.Save();
         ShowPrefs();
@@ -730,7 +748,7 @@ public sealed partial class MainWindow : Window
         if (_file is null) return false;
         if (Main.Content is not SettingsView)
         {
-            if (!await MayLeave()) { (Main.Content as AccountView)?.FocusEdit(); return false; }
+            if (!await MayLeave()) return false;
             _reselecting = true;
             Nav.SelectedItem = SettingsItem;
             _reselecting = false;
@@ -749,7 +767,7 @@ public sealed partial class MainWindow : Window
 
     // ---- Updates ----
 
-    static string? AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
+    internal static string? AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
 
     UpdateManager? _updates;
     UpdateInfo? _update;
