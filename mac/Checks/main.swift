@@ -26,6 +26,9 @@ for (a, b) in [("City Water", "City Power"), ("City", "City Water"), ("Move 1", 
 }
 check(PayeeMatch.find(["City Water", "Book Nook", "city water", "City Watr"]).map { "\($0.from)>\($0.into)" } == ["city water>City Water", "City Watr>City Water"], "find")
 
+// mac/check.sh also runs this with a German region and a Buddhist calendar.
+for (c, t) in [(1250, "12.50"), (-123456, "-1,234.56"), (0, "0.00"), (5, "0.05")] as [(Int64, String)] { check(Format.money(c) == t, "money \(t)") }
+
 for (style, shown) in [(DateStyle.short, "3/7/2026"), (.padded, "03/07/2026"), (.yearFirst, "2026/03/07")] {
     UserDefaults.standard.set(style.rawValue, forKey: DateStyle.key)
     check(Format.date("2026-03-07") == shown, "shown \(shown)")

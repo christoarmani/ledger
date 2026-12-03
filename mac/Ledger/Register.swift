@@ -281,8 +281,8 @@ struct EditRow: View {
     func shiftDate(_ k: String) {
         let base = Format.parseDate(reg.draft.date) ?? Date()
         let new: Date = switch k {
-        case "+", "=": Calendar.current.date(byAdding: .day, value: 1, to: base)!
-        case "-": Calendar.current.date(byAdding: .day, value: -1, to: base)!
+        case "+", "=": Format.calendar.date(byAdding: .day, value: 1, to: base)!
+        case "-": Format.calendar.date(byAdding: .day, value: -1, to: base)!
         default: Date()
         }
         reg.draft.date = Format.date(new)

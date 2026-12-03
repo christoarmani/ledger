@@ -5,7 +5,7 @@ struct ScheduledView: View {
     let model: AppModel
     private enum Tab { case month, all }
     @State private var tab = Tab.all
-    @State private var month = Calendar.current.dateComponents([.year, .month], from: Date())
+    @State private var month = Format.calendar.dateComponents([.year, .month], from: Date())
     @State private var entered: MonthSchedules?
     @State private var schedules: [Schedule] = []
     @State private var editing: Schedule?
@@ -18,7 +18,7 @@ struct ScheduledView: View {
     @State private var pickYear = 2026
 
     private var monthTitle: String {
-        Calendar.current.date(from: month).map { $0.formatted(.dateTime.month(.wide).year()) } ?? ""
+        "\(Format.calendar.monthSymbols[(month.month ?? 1) - 1]) \(String(month.year ?? 0))"
     }
     private func accountName(_ id: Int64) -> String { model.accounts.first { $0.id == id }?.name ?? "" }
 
@@ -69,9 +69,9 @@ struct ScheduledView: View {
                                 month = DateComponents(year: pickYear, month: m)
                                 pickingMonth = false
                             } label: {
-                                Text(Calendar.current.shortMonthSymbols[m - 1]).frame(maxWidth: .infinity)
+                                Text(Format.calendar.shortMonthSymbols[m - 1]).frame(maxWidth: .infinity)
                             }
-                            .accessibilityLabel("\(Calendar.current.monthSymbols[m - 1]) \(String(pickYear))")
+                            .accessibilityLabel("\(Format.calendar.monthSymbols[m - 1]) \(String(pickYear))")
                             .tint(current ? .accentColor : nil)
                             .accessibilityAddTraits(current ? .isSelected : [])
                         }
@@ -187,8 +187,8 @@ struct ScheduledView: View {
     }
 
     private func shift(_ by: Int) {
-        guard let d = Calendar.current.date(from: month), let n = Calendar.current.date(byAdding: .month, value: by, to: d) else { return }
-        month = Calendar.current.dateComponents([.year, .month], from: n)
+        guard let d = Format.calendar.date(from: month), let n = Format.calendar.date(byAdding: .month, value: by, to: d) else { return }
+        month = Format.calendar.dateComponents([.year, .month], from: n)
     }
 
     private func reload() {

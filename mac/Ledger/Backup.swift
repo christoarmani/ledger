@@ -151,8 +151,8 @@ struct ExportSheet: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var account: Int64?
-    @State private var from = Format.date("\(Calendar.current.component(.year, from: Date()))-01-01")
-    @State private var to = Format.date("\(Calendar.current.component(.year, from: Date()))-12-31")
+    @State private var from = Format.date("\(Format.calendar.component(.year, from: Date()))-01-01")
+    @State private var to = Format.date("\(Format.calendar.component(.year, from: Date()))-12-31")
     @State private var error: String?
 
     var body: some View {
