@@ -1,0 +1,46 @@
+name: Windows release
+# A win-vX.Y.Z tag builds and publishes. A manual run is a dry run: it builds the installer but publishes nothing.
+# Unsigned ("unknown publisher" accepted, docs/SPEC.md).
+on:
+  push:
+    tags: ['win-v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'win-v0.0.1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: |
+          [[ "$TAG" =~ ^win-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like win-v1.2.3"; exit 1; }
+          echo "VERSION=${TAG#win-v}" >> "$GITHUB_ENV"
+          cargo test -p ledger_core
+          dotnet test windows/Ledger.Tests
+      - name: Build the installer
+        run: |
+          dotnet tool install vpk --version 1.2.161 --tool-path vpk-tool
+          # Not dotnet publish: it leaves out the .xbf and .pri files, and the app can't start without them.
+          dotnet build windows/Ledger/Ledger.csproj -c Release -r win-x64 --self-contained true -p:Version="$VERSION"
+          APP=windows/Ledger/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64
+          test -f "$APP/Ledger.pri" && test -f "$APP/coreclr.dll"
+          # Not "Ledger": Velopack owns %LOCALAPPDATA%\<packId> and deletes it on uninstall, and the app keeps its
+          # preferences in %LOCALAPPDATA%\Ledger. Never change the id, or installed copies stop finding updates.
+          vpk-tool/vpk pack --packId LedgerApp --packTitle Ledger --packAuthors christoarmani --packVersion "$VERSION" --packDir "$APP" --mainExe Ledger.exe --outputDir dist
+          ls -l dist
+      - name: Publish
+        if: github.ref_type == 'tag' && github.event_name == 'push'
+        run: gh release create "$TAG" dist/*.nupkg dist/*.exe dist/releases.win.json --latest=false --title "Ledger for Windows $VERSION" --generate-notes
