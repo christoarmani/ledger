@@ -103,7 +103,7 @@ final class AppModel {
         let panel = NSSavePanel()
         panel.title = "Back Up Now"
         // Not the automatic backup's name: those are cleaned up after 30.
-        panel.nameFieldStringValue = "\(fileName) backup \(Format.iso(Format.today()) ?? "")"
+        panel.nameFieldStringValue = "Backup \(Format.iso(Format.today()) ?? "")"
         panel.allowedContentTypes = [Self.ldgType]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try file.backupTo(path: url.path) } catch { alert = Self.message(error) }
