@@ -122,6 +122,7 @@ One scrolling page of rows like Windows 11 Settings, in five groups:
 - **Inline:** typing mistakes show next to the field, with nothing to dismiss. On the register's edit row the cursor goes to the field.
 - **Bar** above the page, closing by itself after 10 seconds (not while the mouse or keyboard is in it): Backed up and Exported, with Show in Folder; deleted entries, payees, categories and schedules, with Undo and no question first. The Undo goes away as soon as anything else changes, because Undo reverses only the latest change. It asks first if it would lose a half-typed entry, and so do Edit → Undo and Ctrl+Z.
 - **Dialog:** only for what Undo can't fix or a real choice: the reconciled-entry guard, restore, stop importing, a synced folder, a reconcile difference, Save / Don't Save / Cancel, the replacement for a category in use, input forms, and errors. An error's title says what failed ("Couldn't restore") and the text is the core's message.
+- **Unexpected errors** don't close the app: it says “Something went wrong”, one message at a time, and writes the error's type, message and stack to `%LOCALAPPDATA%\Ledger\errors.log`, with nothing from the file or the entry.
 - **Capitals:** buttons, menu items, tabs and the titles of dialogs named after them use Title Case (Back Up Now…). Row labels, field labels, column headings and messages use sentence case (Back up now).
 
 ## Mac register (decided 2026-11-30)

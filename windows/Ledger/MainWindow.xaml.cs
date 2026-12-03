@@ -766,7 +766,7 @@ public sealed partial class MainWindow : Window
 
     // ---- Updates ----
 
-    static string? AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
+    internal static string? AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
 
     UpdateManager? _updates;
     UpdateInfo? _update;

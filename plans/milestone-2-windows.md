@@ -240,6 +240,10 @@ Built 2026-12-03 on `ui/settings-and-feedback`; the rules are in SPEC (Settings,
 the register). The split editor counts as half-typed while it is open. Not covered: Windows sign-out or restart, which the app agrees
 to without asking.
 
+**Step 6 (2026-12-03):** `App.xaml.cs` handles unexpected errors in every build (`ErrorLog` and `ErrorGate` in `LedgerKit`), instead of
+the Debug-only log from step 4. Async handlers' errors never reach `UnhandledException`, so `UiContext` in `Program.cs` catches them.
+An error thrown straight into a `DispatcherQueue` callback or timer, before the window is up, on another thread, or inside Windows' own code still closes the app.
+
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side
   for a few weeks, compare balances account by account, then retire Quicken. No second import.
