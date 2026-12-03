@@ -89,7 +89,15 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
-            <ContentControl x:Name="Main" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <Grid RowDefinitions="Auto,*">
+                <!-- Notice in Dialogs.cs: what just worked, with Undo or Show in Folder. -->
+                <InfoBar x:Name="NoticeBar" Severity="Success">
+                    <InfoBar.ActionButton>
+                        <Button />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <ContentControl x:Name="Main" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </Grid>
         </NavigationView>
     </Grid>
 </Window>

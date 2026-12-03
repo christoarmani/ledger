@@ -70,7 +70,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
                 if (i.IsChecked) AutoDeleteButton.Content = i.Text;
             }
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the payees", e); }
     }
 
     void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Reload();
@@ -141,7 +141,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
     {
         Payee[] others;
         try { others = [.. _file.Payees("").Where(p => p.Id != payee.Id)]; } // the page's own list may be a search
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't read the payees", ex); return; }
 
         var name = new AutoSuggestBox { Header = "Rename to, or merge into", Text = suggested ?? payee.Name, QueryIcon = new SymbolIcon(Symbol.Find) };
         name.Loaded += (_, _) => Typeahead.InnerBox(name)?.SelectAll();
@@ -191,30 +191,32 @@ public sealed partial class PayeesView : UserControl, IFilePage
                 MergesMenu.Items.Add(item);
             }
         }
-        catch (LedgerException ex) { _ = Dialogs.Error(XamlRoot, ex); }
+        catch (LedgerException ex) { _ = Dialogs.Error(XamlRoot, "Couldn't look for possible merges", ex); }
         if (MergesMenu.Items.Count == 0) MergesMenu.Items.Add(new MenuFlyoutItem { Text = "No payees look alike", IsEnabled = false });
     }
 
     async void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } payee) return;
-        if (!await Dialogs.Confirm(XamlRoot, $"Delete “{payee.Name}”?", "It's removed from the autofill list. Register entries keep this payee.", "Delete")) return;
         try { _file.DeletePayee(payee.Id); }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, $"Couldn't delete “{payee.Name}”", ex); Changed(); return; }
         Changed();
+        Notice.Deleted($"“{payee.Name}”", "Register entries keep this payee.");
     }
 
     /// As on the Mac, payees are only auto-deleted here, when a time is picked.
     async void AutoDelete_Click(object sender, RoutedEventArgs e)
     {
         var months = (string)((FrameworkElement)sender).Tag;
+        uint deleted = 0;
         try
         {
             _file.SetSetting("payees.auto_delete_months", months == "0" ? null : months);
-            if (months != "0") _file.ApplyPayeeAutoDelete(Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
+            if (months != "0") deleted = _file.ApplyPayeeAutoDelete(Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
         }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); }
         Changed();
+        if (deleted > 0) Notice.Deleted($"{deleted:#,0} unused {(deleted == 1 ? "payee" : "payees")}", "Register entries keep them.");
     }
 
     void Changed()

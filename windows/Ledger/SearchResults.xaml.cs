@@ -51,7 +51,7 @@ public sealed partial class SearchResults : UserControl
             // The core stops at 1000, newest first.
             CountText.Text = hits.Length switch { 0 => "Nothing found", >= 1000 => "Newest 1,000 shown", var n => $"{n} found" };
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't search", e); }
     }
 
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

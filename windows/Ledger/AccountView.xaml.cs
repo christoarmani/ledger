@@ -64,11 +64,14 @@ public sealed partial class AccountView : UserControl
         };
     }
 
-    /// View → Show Ending Balance. Keeps a half-typed entry, and keeps the new row in view when the bar comes back.
-    internal void ShowBalance(bool show)
+    /// View → Show Ending Balance. Keeps a half-typed entry.
+    internal void ShowBalance(bool show) => KeepEnd(() => BalanceBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed);
+
+    /// Runs something that changes the register's height, and keeps the new row in view if it was.
+    internal void KeepEnd(Action resize)
     {
         var atEnd = _edit is { IsNew: true } && List.ItemsPanelRoot is ItemsStackPanel p && p.LastVisibleIndex == _items.Count - 1;
-        BalanceBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        resize();
         if (!atEnd) return;
         List.UpdateLayout();
         List.ScrollIntoView(_edit);
@@ -92,7 +95,7 @@ public sealed partial class AccountView : UserControl
             BalanceText.Text = Format.Money(balance);
             BalanceText.Style = balance < 0 ? TextStyles.Negative : null;
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); return; }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this account", e); return; }
         Show(showId);
         ShowFound();
         Log($"register: {_rows.Length} rows shown in {sw.ElapsedMilliseconds} ms");
@@ -153,7 +156,7 @@ public sealed partial class AccountView : UserControl
             if (!await MayClose())
             {
                 FilterBox.Text = _filter;
-                if (_edit == open) open.Row.FocusDate();
+                if (_edit == open) open.Row.FocusRow();
                 return;
             }
             Show(focusNewRow: false);
@@ -214,14 +217,17 @@ public sealed partial class AccountView : UserControl
         };
     }
 
-    internal void FocusEdit() => _edit?.Row.FocusDate();
+    /// Something is typed that hasn't been saved.
+    internal bool IsChanged => _edit is { Row.Changed: true };
+
+    internal void FocusEdit() => _edit?.Row.FocusRow();
 
     /// Opens a saved entry for editing in place. The row being edited closes first; a blank new row is dropped.
     async void BeginEdit(long id)
     {
         if (_edit is { } open && !await MayClose(id))
         {
-            if (_edit == open) open.Row.FocusDate();
+            if (_edit == open) open.Row.FocusRow();
             return;
         }
         var index = _items.IndexOf(_items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id)!);
@@ -229,7 +235,7 @@ public sealed partial class AccountView : UserControl
         // Rows carry no split lines; the full entry is fetched for the one row being edited.
         Txn t;
         try { t = _file.Transaction(id); }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); return; }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't open this entry", e); return; }
         if (_edit is { IsNew: false }) _items[_items.IndexOf(_edit)] = Read(_rows.First(r => r.Id == _edit.Id));
         else if (_edit is not null) { _items.Remove(_edit); index = _items.IndexOf(_items.OfType<ReadItem>().First(i => i.Id == id)); }
         var row = MakeEditRow();
@@ -286,8 +292,8 @@ public sealed partial class AccountView : UserControl
 
     static void FocusWhenLoaded(EditRow row)
     {
-        if (row.IsLoaded) row.FocusDate();
-        else row.Loaded += (_, _) => row.FocusDate();
+        if (row.IsLoaded) row.FocusRow();
+        else row.Loaded += (_, _) => row.FocusRow();
     }
 
     /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: fill its amount
@@ -327,14 +333,19 @@ public sealed partial class AccountView : UserControl
         var row = edit.Row;
         // Enter on an untouched new row saves nothing. A date or Clr alone isn't an entry; a split has "--Split--" as its category.
         if (edit.IsNew && row.IsBlank) return false;
-        string? problem = null;
-        var input = Input(row, edit.Id, ref problem);
-        if (input is null) { await Dialogs.Message(XamlRoot, "Can't save this entry", problem!); return false; }
-        var saved = await Attempt(allow =>
+        row.ClearProblem();
+        void Problem(string text, Control? box)
+        {
+            row.ShowProblem(text, box);
+            List.UpdateLayout();
+            List.ScrollIntoView(edit);
+        }
+        if (Input(row, Problem) is not { } input) return false;
+        var saved = await Attempt("Couldn't save this entry", allow =>
         {
             if (edit.IsNew) _file.AddTransaction(input);
             else _file.EditTransaction(edit.Id, input, allow);
-        });
+        }, refused => Problem(refused, null));
         if (!saved) return false;
         if (edit.IsNew) _lastNewDate = input.Date;
         _sidebarChanged();
@@ -342,42 +353,41 @@ public sealed partial class AccountView : UserControl
         return true;
     }
 
-    /// The core input for the edit row, or null with `problem` saying what's wrong.
-    TxnInput? Input(EditRow row, long id, ref string? problem)
+    /// The core input for the edit row, or null after showing what's wrong and in which field.
+    TxnInput? Input(EditRow row, Action<string, Control?> show)
     {
+        TxnInput? Wrong(string text, Control box) { show(text, box); return null; }
         var today = DateOnly.FromDateTime(DateTime.Today);
-        if (Format.ParseDate(row.DateBox.Text, today) is not { } date) { problem = $"Enter the date as {Format.DateHint}."; return null; }
+        if (Format.ParseDate(row.DateBox.Text, today) is not { } date) return Wrong($"Enter the date as {Format.DateHint}.", row.DateBox);
         long? Amount(string s) => s.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(s);
-        if (Amount(row.PaymentBox.Text) is not { } pay || Amount(row.DepositBox.Text) is not { } dep)
-        {
-            problem = "Enter the amount as a number, like 12.50.";
-            return null;
-        }
+        const string number = "Enter the amount as a number, like 12.50.";
+        if (Amount(row.PaymentBox.Text) is not { } pay) return Wrong(number, row.PaymentBox);
+        if (Amount(row.DepositBox.Text) is not { } dep) return Wrong(number, row.DepositBox);
         // 0.00 is fine when typed. A split entry's amount comes from its lines.
         if (row.KeptSplits is null && row.PaymentBox.Text.Trim().Length == 0 && row.DepositBox.Text.Trim().Length == 0)
-        {
-            problem = "Enter a payment or deposit amount. Use 0.00 for an entry with no amount.";
-            return null;
-        }
+            return Wrong("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", row.PaymentBox);
         SplitInput[] splits;
         // A split entry's lines are changed in the split editor; here only the other fields change.
         if (row.KeptSplits is { } kept) splits = kept;
-        else if (_names!.Parse(row.CategoryBox.Text, out problem) is { } ids) splits = [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")];
-        else return null;
+        else if (_names!.Parse(row.CategoryBox.Text, out var problem) is { } ids) splits = [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")];
+        else return Wrong(problem!, row.CategoryBox);
         return new TxnInput(AccountId, Format.Iso(date), row.ChkBox.Text.Trim(), row.PayeeBox.Text.Trim(), row.MemoBox.Text, row.Cleared, splits);
     }
 
-    /// Runs a change. If the core refuses because the entry is reconciled, asks, then retries with permission.
-    async Task<bool> Attempt(Action<bool> change)
+    /// Runs a change. If the core refuses because the entry is reconciled, asks, then retries with permission. `refused` shows
+    /// what the core found wrong with the entry; without it, and for anything else that fails, there's a dialog.
+    async Task<bool> Attempt(string failed, Action<bool> change, Action<string>? refused = null)
     {
-        try { change(false); return true; }
-        catch (LedgerException.Reconciled)
+        for (var allow = false; ; allow = true)
         {
-            if (!await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return false;
-            try { change(true); return true; }
-            catch (LedgerException e) { await Dialogs.Error(XamlRoot, e); return false; }
+            try { change(allow); return true; }
+            catch (LedgerException.Reconciled) when (!allow)
+            {
+                if (!await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return false;
+            }
+            catch (LedgerException.Invalid e) when (refused is not null) { refused(e.Message); return false; }
+            catch (LedgerException e) { await Dialogs.Error(XamlRoot, failed, e); return false; }
         }
-        catch (LedgerException e) { await Dialogs.Error(XamlRoot, e); return false; }
     }
 
     // ---- Split… and Transfer Money ----
@@ -417,7 +427,7 @@ public sealed partial class AccountView : UserControl
                 if (!start.Started) { Reload(); return; } // Update Balance
             }
         }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't start the reconcile", ex); return; }
         Content = new ReconcileView(_file, AccountId, NameText.Text, _sidebarChanged, () => { Content = _register; Reload(); });
     }
 
@@ -429,7 +439,7 @@ public sealed partial class AccountView : UserControl
             dialog = new TransferMoneyDialog(XamlRoot, _file, AccountId);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.Made is null) return;
         }
-        catch (Exception ex) { Log($"transfer: {ex}"); await Dialogs.Error(XamlRoot, ex); return; }
+        catch (Exception ex) { Log($"transfer: {ex}"); await Dialogs.Error(XamlRoot, "Couldn't transfer the money", ex); return; }
         _sidebarChanged();
         Reload();
     }
@@ -454,8 +464,12 @@ public sealed partial class AccountView : UserControl
         var menu = new MenuFlyout();
         void Add(string text, Action click) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => click(); menu.Items.Add(i); }
         Add("Edit", () => BeginEdit(t.Id));
-        Add(t.IsVoid ? "Unvoid" : "Void", () => Change(allow => _file.SetVoid(t.Id, !t.IsVoid, allow), t.Id));
-        Add("Delete", () => Change(allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)));
+        Add(t.IsVoid ? "Unvoid" : "Void", async () => await Change(t.IsVoid ? "Couldn't unvoid this entry" : "Couldn't void this entry", allow => _file.SetVoid(t.Id, !t.IsVoid, allow), t.Id));
+        Add("Delete", async () =>
+        {
+            if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
+                Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
+        });
         menu.ShowAt(el, e.GetPosition(el));
         e.Handled = true;
     }
@@ -468,11 +482,12 @@ public sealed partial class AccountView : UserControl
         return i > 0 ? ids[i - 1] : i + 1 < ids.Count ? ids[i + 1] : null;
     }
 
-    async void Change(Action<bool> change, long? showId)
+    async Task<bool> Change(string failed, Action<bool> change, long? showId)
     {
-        if (!await Attempt(change)) return;
+        if (!await Attempt(failed, change)) return false;
         _sidebarChanged();
         Reload(showId);
+        return true;
     }
 
     /// The Clr column: blank → c → R → blank. Taking an R off asks first. Doesn't move the balance, so the row is updated in place.
@@ -486,7 +501,7 @@ public sealed partial class AccountView : UserControl
         if (t.Cleared == Cleared.Reconciled &&
             !await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return;
         try { _file.SetCleared(t.Id, next); }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't change Clr", ex); return; }
         _rows[i] = t with { Cleared = next };
         var at = _items.IndexOf(item);
         if (at >= 0) _items[at] = Read(_rows[i]);

@@ -69,7 +69,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
                 List.ScrollIntoView(keep);
             }
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the categories", e); }
     }
 
     /// Each category followed by its subcategories. One whose parent was filtered out starts at the left by its full name.
@@ -147,7 +147,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         if (sender is not CheckBox { DataContext: CategoryItem item } box || Row(item) is not { } c) return;
         var hidden = box.IsChecked == true;
         try { _file.EditCategory(c.Id, c.Name, c.Kind == "income", c.Description, hidden); }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); Reload(); return; }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, hidden ? $"Couldn't hide “{c.FullName}”" : $"Couldn't unhide “{c.FullName}”", ex); Reload(); return; }
         item.Hidden = hidden;
         _all[Array.IndexOf(_all, c)] = c with { Hidden = hidden };
         _changed();
@@ -180,17 +180,25 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         }, fields)) Changed();
     }
 
-    /// The core refuses to delete a category in use without a replacement.
+    /// The core refuses to delete a category in use without a replacement, so only then is there something to ask.
     async void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } category) return;
-        var others = _all.Where(c => c.Id != category.Id).ToArray();
-        var replacement = new ComboBox { Header = "Replace with", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = others.Select(c => c.FullName).Prepend("None (only if unused)").ToList(), SelectedIndex = 0 };
-        if (await Dialogs.Form(XamlRoot, $"Delete {category.FullName}", "Delete", () =>
+        try { _file.DeleteCategory(category.Id, null); }
+        catch (LedgerException.Invalid) when (!_all.Any(c => c.ParentId == category.Id))
         {
-            _file.DeleteCategory(category.Id, replacement.SelectedIndex > 0 ? others[replacement.SelectedIndex - 1].Id : null);
-            return null;
-        }, replacement)) Changed();
+            var others = _all.Where(c => c.Id != category.Id).ToArray();
+            var replacement = new ComboBox { Header = "Replace with", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = others.Select(c => c.FullName).ToList() };
+            if (!await Dialogs.Form(XamlRoot, $"Delete “{category.FullName}”", "Delete", () =>
+            {
+                if (replacement.SelectedIndex < 0) return "Choose a category.";
+                _file.DeleteCategory(category.Id, others[replacement.SelectedIndex].Id);
+                return null;
+            }, new TextBlock { Text = "This category is in use. Its entries, schedules and payees get the one you choose.", TextWrapping = TextWrapping.Wrap }, replacement)) return;
+        }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, $"Couldn't delete “{category.FullName}”", ex); return; }
+        Changed();
+        Notice.Deleted($"“{category.FullName}”");
     }
 
     void Changed()

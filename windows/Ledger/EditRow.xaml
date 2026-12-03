@@ -23,6 +23,7 @@
         <Grid.RowDefinitions>
             <RowDefinition />
             <RowDefinition />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <TextBox x:Name="DateBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" PlaceholderText="Date" TabIndex="1"
                  BeforeTextChanging="DateBox_BeforeTextChanging" />
@@ -50,5 +51,8 @@
         </Grid>
         <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="4" Margin="0,0,-11,0"
                  PlaceholderText="Memo" TabIndex="7" />
+        <!-- Why the row can't be saved, under the field it's about. -->
+        <TextBlock x:Name="Problem" Grid.Row="2" Style="{StaticResource NegativeText}" TextWrapping="Wrap" Visibility="Collapsed"
+                   AutomationProperties.LiveSetting="Assertive" />
     </Grid>
 </UserControl>

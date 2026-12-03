@@ -367,6 +367,9 @@ public class CoreTests
             Assert.ThrowsAny<LedgerException>(() => f.DeleteCategory(fuel, null)); // in use
             f.DeleteCategory(fuel, other);
             Assert.All(f.RegisterLines(chk).Where(r => r.Payee != "To savings"), r => Assert.Equal("Zebra Other", r.Category));
+            f.Undo(); // the bar offers this instead of asking first
+            Assert.Equal(3, f.RegisterLines(chk).Count(r => r.Category == "Zebra Auto:Fuel"));
+            f.DeleteCategory(fuel, other);
             f.DeleteCategory(auto, null);
             Assert.Equal("Zebra Other", f.Categories("", CategoryFilter.Expense).Single().FullName);
 
@@ -398,6 +401,10 @@ public class CoreTests
             Assert.Equal(26, f.RegisterLines(sav).Length);
             Assert.Equal("2027-01-04", f.Schedules().Single().Input.NextDue);
 
+            f.DeleteSchedule(id);
+            f.Undo(); // the bar offers this instead of asking first
+            Assert.Equal((13, "2027-01-04"), (f.Schedules().Single().Input.Lines.Length, f.Schedules().Single().Input.NextDue));
+            Assert.Equal(id, f.ScheduleOf(december.Transactions[0].Id));
             f.DeleteSchedule(id); // its entries stay
             Assert.Empty(f.Schedules());
             Assert.Equal(26, f.RegisterLines(chk).Length);

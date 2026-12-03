@@ -40,13 +40,14 @@ public sealed partial class MainWindow : Window
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
-        ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
-        ShowBalanceItem.IsChecked = Prefs.ShowEndingBalance;
-        ShowReconciledItem.IsChecked = Prefs.ShowReconciledDates;
         Cols.Use(Prefs.TextSize);
-        (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
         Format.DateStyle = Prefs.DateStyle;
-        CheckDateFormat();
+        ShowPrefs();
+        Notice.Attach(NoticeBar, UndoFromNotice, resize =>
+        {
+            if (Main.Content is AccountView view) view.KeepEnd(resize);
+            else resize();
+        });
 
         ((FrameworkElement)Content).Loaded += (_, _) =>
         {
@@ -181,7 +182,7 @@ public sealed partial class MainWindow : Window
     {
         if (await PickNewFile("Create New File", "Create") is not { } path) return;
         try { await Use(LedgerFile.Create(path)); }
-        catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't create the file", ex); }
     }
 
     /// Where to put a new file, after the synced-folder warning. Never an existing file.
@@ -212,7 +213,7 @@ public sealed partial class MainWindow : Window
     bool _importing;
 
     /// The new file replaces the open one only after the balance check. Cancel deletes it.
-    async void Import_Click(object sender, RoutedEventArgs e)
+    internal async void Import_Click(object sender, RoutedEventArgs e)
     {
         if (_importing || !await MayLeave()) return;
         _importing = true;
@@ -228,7 +229,7 @@ public sealed partial class MainWindow : Window
         if (await PickNewFile("Save Your New Ledger File", "Save") is not { } path) return;
         ImportResult imported;
         try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(DateOnly.FromDateTime(DateTime.Today)))); }
-        catch (Exception ex) { await Dialogs.Error(Root, ex); return; } // any kind: the export can hold anything
+        catch (Exception ex) { await Dialogs.Error(Root, "Couldn't import this export", ex); return; } // any kind: the export can hold anything
 
         var check = new ImportCheckDialog(Root, imported.Report);
         while (await check.ShowAsync() != ContentDialogResult.Primary)
@@ -236,7 +237,7 @@ public sealed partial class MainWindow : Window
             if (check.AnythingTyped && !await Dialogs.Confirm(Root, "Stop importing?", $"The new file {Path.GetFileName(path)} will be deleted. Your Quicken export isn't changed.", "Stop Importing", "Keep Checking")) continue;
             imported.File.Dispose(); // closes it, so it can be deleted
             try { File.Delete(path); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Dialogs.Error(Root, ex); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Dialogs.Error(Root, "Couldn't delete the new file", ex); }
             return;
         }
         await AskClosedAccounts(imported);
@@ -255,7 +256,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 400 });
         if (!await Dialogs.Ask(Root, "Which accounts are closed?", panel, "Done", "Skip")) return;
         try { foreach (var b in boxes.Where(b => b.IsChecked == true)) imported.File.SetAccountClosed((long)b.Tag, true); }
-        catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't close the accounts", ex); }
     }
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
@@ -266,10 +267,10 @@ public sealed partial class MainWindow : Window
         if (IsOpenFile(result.Path)) return;
         if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
         try { await Use(LedgerFile.Open(result.Path)); }
-        catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't open this file", ex); }
     }
 
-    async void BackUp_Click(object sender, RoutedEventArgs e)
+    internal async void BackUp_Click(object sender, RoutedEventArgs e)
     {
         if (_file is null) return;
         var picker = new FileSavePicker(AppWindow.Id)
@@ -286,12 +287,12 @@ public sealed partial class MainWindow : Window
             return;
         }
         try { _file.BackupTo(result.Path); }
-        catch (LedgerException ex) { await Dialogs.Error(Root, ex); return; }
-        await Dialogs.Message(Root, "Backed up", $"Saved as {result.Path}.");
+        catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't back up", ex); return; }
+        Notice.Saved("Backed up", $"Saved as {result.Path}.", result.Path);
     }
 
-    /// Wireframe 16: one row per split line. The form comes back when the save dialog is cancelled or the export fails.
-    async void Export_Click(object sender, RoutedEventArgs e)
+    /// Wireframe 16: one row per split line. The form comes back when the save dialog is cancelled, and says why when the export fails.
+    internal async void Export_Click(object sender, RoutedEventArgs e)
     {
         if (_file is not { } file) return;
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -303,12 +304,15 @@ public sealed partial class MainWindow : Window
         var from = new TextBox { Header = "From", Text = Format.Date(new DateOnly(today.Year, 1, 1)) };
         var to = new TextBox { Header = "To", Text = Format.Date(new DateOnly(today.Year, 12, 31)) };
         DateOnly first = default, last = default;
+        var failed = new TextBlock { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        void Failed(string text) => (failed.Text, failed.Visibility) = (text, Visibility.Visible);
         var form = Dialogs.FormDialog(Root, "Export CSV", "Export…", () =>
         {
+            failed.Visibility = Visibility.Collapsed;
             if (Format.ParseDate(from.Text, today) is not { } f || Format.ParseDate(to.Text, today) is not { } t) return $"Enter the dates as {Format.DateHint}.";
             (first, last) = (f, t);
             return f > t ? "The From date is after the To date." : null;
-        }, account, from, to);
+        }, account, from, to, failed);
         while (await form.ShowAsync() == ContentDialogResult.Primary)
         {
             var one = account.SelectedIndex > 0 ? accounts[account.SelectedIndex - 1] : null;
@@ -321,19 +325,19 @@ public sealed partial class MainWindow : Window
             };
             picker.FileTypeChoices.Add("CSV file", [".csv"]);
             if (await picker.PickSaveFileAsync() is not { } result) continue;
-            if (IsOpenFile(result.Path)) { await Dialogs.Message(Root, "Pick another name", "That's the file you have open."); continue; }
+            if (IsOpenFile(result.Path)) { Failed("That's the file you have open. Pick another name."); continue; }
             try
             {
                 var rows = file.ExportCsv(result.Path, one?.Id, Format.Iso(first), Format.Iso(last));
-                await Dialogs.Message(Root, "Exported", $"{rows:#,0} {(rows == 1 ? "row" : "rows")} saved as {result.Path}.");
+                Notice.Saved("Exported", $"{rows:#,0} {(rows == 1 ? "row" : "rows")} saved as {result.Path}.", result.Path);
                 return;
             }
-            catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+            catch (LedgerException ex) { Failed($"Couldn't export. {ex.Message}"); }
         }
     }
 
     /// The core copies the current file aside first. Entries due since the backup are then made again.
-    async void Restore_Click(object sender, RoutedEventArgs e)
+    internal async void Restore_Click(object sender, RoutedEventArgs e)
     {
         if (_file is null || !await MayLeave()) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Restore" };
@@ -349,7 +353,7 @@ public sealed partial class MainWindow : Window
         if (!await Dialogs.Confirm(Root, $"Restore from “{Path.GetFileName(result.Path)}”?",
             $"This replaces everything in {name}. Your current file is copied beside it first (“{name} before-restore …”), so you can go back to it.", "Restore")) return;
         try { _file.Restore(result.Path); }
-        catch (LedgerException ex) { await Dialogs.Error(Root, ex); Refresh(); return; }
+        catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't restore", ex); Refresh(); return; }
         _jumpedTo = null;
         Main.Content = null; // nothing on screen is from this file any more
         await RunDailyTasks();
@@ -374,7 +378,7 @@ public sealed partial class MainWindow : Window
         {
             _file.RunDueSchedules(today);
         }
-        catch (LedgerException e) { await Dialogs.Error(Root, e); }
+        catch (LedgerException e) { await Dialogs.Error(Root, "Couldn't enter the due schedules", e); }
         // A failed backup is recorded by the core and shown in the sidebar; it never blocks.
         try { _file.DailyBackupIfDue(today); } catch (LedgerException) { }
     }
@@ -385,6 +389,7 @@ public sealed partial class MainWindow : Window
     /// area; the register passes false after its own changes, since it reloads itself and keeps its place.
     void Refresh(bool reloadView = true)
     {
+        Notice.FileChanged();
         UpdateMenus();
         if (_file is null) return;
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
@@ -449,12 +454,12 @@ public sealed partial class MainWindow : Window
         foreach (var (text, kind) in AccountTypes)
         {
             var type = new RadioMenuFlyoutItem { Text = text, GroupName = $"AccountType{a.Id}", IsChecked = kind == a.Kind };
-            type.Click += (_, _) => { if (kind != a.Kind) Mutate(f => f.SetAccountKind([a.Id], kind)); };
+            type.Click += (_, _) => { if (kind != a.Kind) Mutate("Couldn't change the account type", f => f.SetAccountKind([a.Id], kind)); };
             types.Items.Add(type);
         }
         menu.Items.Add(types);
         menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
-        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(f => f.SetAccountClosed(a.Id, !a.Closed))));
+        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
         item.ContextFlyout = menu;
@@ -475,17 +480,20 @@ public sealed partial class MainWindow : Window
         _dragId = null;
         var ids = _file.Accounts().Select(a => a.Id).Where(id => id != moving).ToList();
         ids.Insert(ids.IndexOf(targetId), moving);
-        Mutate(f => f.ReorderAccounts(ids.ToArray()));
+        Mutate("Couldn't move the account", f => f.ReorderAccounts(ids.ToArray()));
     }
 
     // Rebuilding the sidebar clears and restores the selection; that alone must not rebuild the main area.
     bool _reselecting;
     object? _shown;
 
-    void Nav_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    async void Nav_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (args.InvokedItemContainer == BackupItem) Nav.SelectedItem = SettingsItem;
+        if (args.InvokedItemContainer == BackupItem) await OpenSettings("Backup");
     }
+
+    /// Settings → Lists.
+    internal void Open(string page) => Nav.SelectedItem = Nav.FooterMenuItems.OfType<NavigationViewItem>().First(i => Equals(i.Tag, page));
 
     async void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
@@ -511,7 +519,7 @@ public sealed partial class MainWindow : Window
             "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
             "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
             "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
-            "settings" => Keep(file, () => new SettingsView(file, () => Refresh(reloadView: false), () => BackUp_Click(this, new RoutedEventArgs()), () => Restore_Click(this, new RoutedEventArgs()))),
+            "settings" => Keep(file, () => new SettingsView(file, this)),
             _ => null,
         };
     }
@@ -550,9 +558,9 @@ public sealed partial class MainWindow : Window
         if (_file is null) return;
         Account[] accounts;
         try { accounts = [.. _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed)]; }
-        catch (LedgerException ex) { await Dialogs.Error(Root, ex); return; }
+        catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't read the accounts", ex); return; }
         var boxes = new List<CheckBox>();
-        var all = new CheckBox { Content = "Select All" };
+        var all = new CheckBox { Content = "Select all" };
         all.Click += (_, _) => { var on = all.IsChecked == true; foreach (var b in boxes) b.IsChecked = on; };
         // Under a heading for each type, in the sidebar's order.
         var list = new StackPanel();
@@ -578,36 +586,42 @@ public sealed partial class MainWindow : Window
         long[] Ticked() => [.. boxes.Where(b => b.IsChecked == true).Select(b => (long)b.Tag)];
         if (!await Dialogs.Form(Root, "Move Accounts", "Move", () => Ticked().Length == 0 ? "Tick the accounts to move." : null,
             all, new ScrollViewer { Content = list, MaxHeight = 320 }, to)) return;
-        Mutate(f => f.SetAccountKind(Ticked(), AccountTypes[to.SelectedIndex].Kind));
+        Mutate("Couldn't move the accounts", f => f.SetAccountKind(Ticked(), AccountTypes[to.SelectedIndex].Kind));
     }
 
     async void NewAccount_Click(object sender, RoutedEventArgs e)
     {
-        if (_file is null) return;
+        if (_file is not { } file || !await MayLeave()) return;
         var name = new TextBox { Header = "Name" };
         var kind = new ComboBox { Header = "Type", ItemsSource = AccountTypes.Select(t => t.Text).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var panel = new StackPanel { Spacing = 12, MinWidth = 300 };
-        panel.Children.Add(name);
-        panel.Children.Add(kind);
-        if (!await Dialogs.Ask(Root, "New Account", panel, "Create")) return;
-        var k = AccountTypes[kind.SelectedIndex].Kind;
-        Mutate(f => f.CreateAccount(name.Text.Trim(), k));
+        if (await Dialogs.Form(Root, "New Account", "Create", () =>
+        {
+            if (name.Text.Trim().Length == 0) return "Enter a name.";
+            file.CreateAccount(name.Text, AccountTypes[kind.SelectedIndex].Kind);
+            return null;
+        }, name, kind)) Refresh();
     }
 
     async void RenameAccount(Account a)
     {
-        var name = new TextBox { Header = "Name", Text = a.Name, MinWidth = 300 };
+        if (_file is not { } file || !await MayLeave()) return;
+        var name = new TextBox { Header = "Name", Text = a.Name };
         name.Loaded += (_, _) => name.SelectAll();
-        if (await Dialogs.Ask(Root, "Rename Account", name, "Rename")) Mutate(f => f.RenameAccount(a.Id, name.Text.Trim()));
+        if (await Dialogs.Form(Root, "Rename Account", "Rename", () =>
+        {
+            if (name.Text.Trim().Length == 0) return "Enter a name.";
+            file.RenameAccount(a.Id, name.Text);
+            return null;
+        }, name)) Refresh();
     }
 
-    /// Runs one change against the file, shows a core error if it fails, then refreshes, which rebuilds the register.
+    /// Runs one change against the file, shows a core error under `failed` if it fails, then refreshes, which rebuilds the register.
     /// Undo doesn't ask about a half-typed entry: saving it would make it the change that is undone.
-    async void Mutate(Action<LedgerFile> change, bool ask = true)
+    async void Mutate(string failed, Action<LedgerFile> change, bool ask = true)
     {
         if (_file is null || ask && !await MayLeave()) return;
         try { change(_file); }
-        catch (LedgerException e) { await Dialogs.Error(Root, e); }
+        catch (LedgerException e) { await Dialogs.Error(Root, failed, e); }
         Refresh();
     }
 
@@ -621,7 +635,15 @@ public sealed partial class MainWindow : Window
 
     void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (_file?.CanUndo() == true) Mutate(f => f.Undo(), ask: false);
+        if (_file?.CanUndo() == true) Mutate("Couldn't undo", f => f.Undo(), ask: false);
+    }
+
+    /// Undo on the bar is easy to reach while typing the next entry, which it would throw away.
+    async void UndoFromNotice()
+    {
+        if (Main.Content is AccountView { IsChanged: true } view
+            && !await Dialogs.Confirm(Root, "Undo and lose this entry?", "The entry you're typing hasn't been saved.", "Undo")) { view.FocusEdit(); return; }
+        Undo_Click(this, new RoutedEventArgs());
     }
 
     void Exit_Click(object sender, RoutedEventArgs e)
@@ -646,57 +668,101 @@ public sealed partial class MainWindow : Window
         else if (!Dialog.IsOpen) (Main.Content as AccountView)?.FocusEdit(); // open: a second X while being asked
     }
 
-    void ShowClosed_Click(object sender, RoutedEventArgs e)
+    /// Each preference is in the View menu and in Settings; both show what Prefs has.
+    void ShowPrefs()
     {
-        Prefs.ShowClosedAccounts = ShowClosedItem.IsChecked;
+        ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
+        ShowBalanceItem.IsChecked = Prefs.ShowEndingBalance;
+        ShowReconciledItem.IsChecked = Prefs.ShowReconciledDates;
+        // All off first: checking one that was checked before, and lost it to another by a click, does nothing.
+        foreach (var item in new[] { SizeSmall, SizeMedium, SizeLarge, DateShort, DatePadded, DateYearFirst }) item.IsChecked = false;
+        (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
+        (Prefs.DateStyle switch { DateStyle.Padded => DatePadded, DateStyle.YearFirst => DateYearFirst, _ => DateShort }).IsChecked = true;
+        (Main.Content as SettingsView)?.ShowPrefs();
+    }
+
+    void ShowClosed_Click(object sender, RoutedEventArgs e) => SetShowClosed(ShowClosedItem.IsChecked);
+    void ShowReconciled_Click(object sender, RoutedEventArgs e) => SetShowReconciled(ShowReconciledItem.IsChecked);
+    void ShowBalance_Click(object sender, RoutedEventArgs e) => SetShowBalance(ShowBalanceItem.IsChecked);
+    void TextSize_Click(object sender, RoutedEventArgs e) => SetTextSize(Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag));
+    void DateFormat_Click(object sender, RoutedEventArgs e) => SetDateStyle(Enum.Parse<DateStyle>((string)((FrameworkElement)sender).Tag));
+
+    internal void SetShowClosed(bool show)
+    {
+        Prefs.ShowClosedAccounts = show;
         Prefs.Save();
+        ShowPrefs();
         Refresh();
     }
 
-    void ShowReconciled_Click(object sender, RoutedEventArgs e)
+    internal void SetShowReconciled(bool show)
     {
-        Prefs.ShowReconciledDates = ShowReconciledItem.IsChecked;
+        Prefs.ShowReconciledDates = show;
         Prefs.Save();
+        ShowPrefs();
         Refresh(reloadView: false);
     }
 
-    void ShowBalance_Click(object sender, RoutedEventArgs e)
+    internal void SetShowBalance(bool show)
     {
-        Prefs.ShowEndingBalance = ShowBalanceItem.IsChecked;
+        Prefs.ShowEndingBalance = show;
         Prefs.Save();
-        (Main.Content as AccountView)?.ShowBalance(Prefs.ShowEndingBalance);
+        ShowPrefs();
+        (Main.Content as AccountView)?.ShowBalance(show);
     }
 
-    /// Saved per computer; rebuilds the register at the new size.
-    void TextSize_Click(object sender, RoutedEventArgs e)
+    /// Saved per computer; rebuilds the register at the new size. Settings has no list, so it stays as it is.
+    internal void SetTextSize(TextSize size)
     {
-        Prefs.TextSize = Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag);
+        Prefs.TextSize = size;
         Prefs.Save();
-        Cols.Use(Prefs.TextSize);
+        ShowPrefs();
+        Cols.Use(size);
         SetMinimumSize();
-        Main.Content = _shown is null ? Main.Content : null; // column widths are read once, so nothing on screen is kept
-        if (_shown is { } tag) ShowPage(tag, force: true);
+        if (_shown is not { } tag || Main.Content is SettingsView) return;
+        Main.Content = null; // column widths are read once, so nothing on screen is kept
+        ShowPage(tag, force: true);
     }
-
-    void CheckDateFormat() =>
-        (Prefs.DateStyle switch { DateStyle.Padded => DatePadded, DateStyle.YearFirst => DateYearFirst, _ => DateShort }).IsChecked = true;
 
     /// Saved per computer; rebuilds the sidebar and the page with the new dates.
-    async void DateFormat_Click(object sender, RoutedEventArgs e)
+    internal async void SetDateStyle(DateStyle style)
     {
-        var style = Enum.Parse<DateStyle>((string)((FrameworkElement)sender).Tag);
         if (style == Prefs.DateStyle) return;
         // The rebuild would drop a half-typed entry.
-        if (!await MayLeave()) { CheckDateFormat(); return; }
+        if (!await MayLeave()) { ShowPrefs(); return; }
         Prefs.DateStyle = Format.DateStyle = style;
         Prefs.Save();
+        ShowPrefs();
         if (_file is null) return;
-        Main.Content = null;
+        if (Main.Content is not SettingsView) Main.Content = null;
         Refresh();
     }
 
-    async void About_Click(object sender, RoutedEventArgs e) =>
-        await Dialogs.Message(Root, "About Ledger", $"Ledger for Windows {AppVersion}\nCore {LedgerCoreMethods.CoreVersion()}");
+    /// Settings changed something the sidebar shows.
+    internal void RefreshSidebar() => Refresh(reloadView: false);
+
+    /// Opens Settings at one of its groups. False when there's no open file, which Settings needs, or a half-typed entry is kept.
+    async Task<bool> OpenSettings(string group)
+    {
+        if (_file is null) return false;
+        if (Main.Content is not SettingsView)
+        {
+            if (!await MayLeave()) { (Main.Content as AccountView)?.FocusEdit(); return false; }
+            _reselecting = true;
+            Nav.SelectedItem = SettingsItem;
+            _reselecting = false;
+            ShowPage(SettingsItem.Tag);
+        }
+        (Main.Content as SettingsView)?.ShowGroup(group);
+        return true;
+    }
+
+    internal static string Versions => $"Version {AppVersion}, core {LedgerCoreMethods.CoreVersion()}";
+
+    async void About_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await OpenSettings("About") && _file is null) Notice.Show("Ledger for Windows", Versions);
+    }
 
     // ---- Updates ----
 
@@ -706,38 +772,49 @@ public sealed partial class MainWindow : Window
     UpdateInfo? _update;
     Task<UpdateInfo?>? _check;
 
-    async void CheckUpdates_Click(object sender, RoutedEventArgs e) => await CheckForUpdate(asked: true);
+    /// What Settings → About says about updates.
+    internal (string Text, bool Checking, bool Ready) UpdateState { get; private set; } = ("Ledger also checks when it starts", false, false);
 
-    /// Finds and downloads a newer release from GitHub, then offers to restart. At launch it says nothing unless there is one:
-    /// being offline isn't worth showing, and the next launch tries again. Help > Check for Updates says what happened.
-    async Task CheckForUpdate(bool asked)
+    void ShowUpdate(string text, bool checking = false)
     {
-        if (asked)
+        UpdateState = (text, checking, _update is not null);
+        CheckUpdatesItem.IsEnabled = !checking;
+        (Main.Content as SettingsView)?.ShowUpdate();
+    }
+
+    async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (await OpenSettings("About")) await CheckForUpdate(asked: true);
+        else if (_file is null)
         {
-            CheckUpdatesItem.IsEnabled = false;
-            RestartButton.Visibility = Visibility.Collapsed;
-            UpdateBar.Title = "Checking for updates…";
-            UpdateBar.IsOpen = true;
+            await CheckForUpdate(asked: true);
+            if (_update is null) Notice.Show("Check for updates", UpdateState.Text);
         }
-        string? message = null;
+    }
+
+    /// Finds and downloads a newer release from GitHub, then offers to restart. At launch a failure isn't worth showing: the
+    /// next launch tries again. When asked, Settings → About says what happened.
+    internal async Task CheckForUpdate(bool asked)
+    {
+        var before = UpdateState.Text;
+        ShowUpdate("Checking for updates…", checking: true);
+        string? problem = null;
         try
         {
             // Asked while the check at launch is still running: wait for that one.
             if (_check is null or { IsCompleted: true }) _check = FindUpdate();
             _update = await _check;
-            if (_update is null) message = $"You have the latest version, {AppVersion}.";
         }
         catch (Exception)
         {
-            message = _updates is { IsInstalled: false } ? "This copy wasn't put here by the installer, so it can't update itself."
+            problem = _updates is { IsInstalled: false } ? "This copy wasn't put here by the installer, so it can't update itself."
                 : "Couldn't check for updates. Check your internet connection, then try again.";
         }
-        CheckUpdatesItem.IsEnabled = true;
         // An update found earlier is still on offer if this check failed.
-        UpdateBar.IsOpen = _update is not null;
-        RestartButton.Visibility = Visibility.Visible;
-        if (_update is not null) UpdateBar.Title = $"Ledger {_update.TargetFullRelease.Version} is ready to install.";
-        if (asked && message is not null) await Dialogs.Message(Root, "Check for Updates", message);
+        var ready = _update is null ? null : $"Ledger {_update.TargetFullRelease.Version} is ready to install.";
+        UpdateBar.IsOpen = ready is not null;
+        UpdateBar.Title = ready ?? "";
+        ShowUpdate(ready ?? (problem is null ? $"You have the latest version, {AppVersion}." : asked ? problem : before));
     }
 
     /// A copy that Velopack didn't install (a development build) never checks.
@@ -751,11 +828,11 @@ public sealed partial class MainWindow : Window
     }
 
     /// The updater waits for the normal close, which closes the file, then installs and starts the new version.
-    async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
+    internal async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_update is null || _importing || !await MayLeave()) return;
         try { _updates!.WaitExitThenApplyUpdates(_update, silent: false, restart: true); }
-        catch (Exception ex) { await Dialogs.Error(Root, ex); return; }
+        catch (Exception ex) { await Dialogs.Error(Root, "Couldn't start the update", ex); return; }
         Close();
     }
 

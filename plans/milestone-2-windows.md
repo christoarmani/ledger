@@ -184,7 +184,7 @@ About 50 ms on the demo file.
 Built 2026-12-02 (`SettingsView`, File menu): follows the Mac (M3.9), plus the wireframe's daily switch. The core backs up daily
 whenever `backup.folder` is set, so off clears the folder; turning it on again on the same visit uses that folder, otherwise it
 asks for one. A newly set folder is backed up to at once, even if another folder had today's backup (the app clears
-`backup.last_auto_date`), so a problem shows straight away. The page is laid out in cards like Windows 11 Settings (Chris, 2026-12-02). It says Last automatic backup, because the core doesn't record
+`backup.last_auto_date`), so a problem shows straight away. The page is laid out in cards like Windows 11 Settings (Chris, 2026-12-02); 10a added the other groups. It says Last automatic backup, because the core doesn't record
 Back Up Now. The sidebar warning shows the last date and the reason. After a restore, due schedules are entered again.
 
 ### 9. Import wizard and CSV export (screens 14, 16) — after step 6
@@ -211,7 +211,7 @@ deletes `%LOCALAPPDATA%\<id>` and the preferences are in `%LOCALAPPDATA%\Ledger`
 `dotnet publish` leaves out the `.xbf` and `.pri` files. Checked on Chris's PC with a separately named test build and a local
 feed: install 0.0.1, update to 0.0.2, uninstall.
 
-Help → Check for Updates… (2026-12-02, first in 0.1.2) checks by hand: it says when there's nothing newer, when the check
+Help → Check for Updates… (2026-12-02, first in 0.1.2) checks by hand; since 10a the result is in Settings → About. It says when there's nothing newer, when the check
 failed, and when the copy wasn't installed. Checked with the same separately named test build.
 
 **Released (2026-12-02):** `win-v0.1.0` (commit `b758e11`), after a dry run of the workflow. `win-v0.1.1` has the same Windows code and is
@@ -221,6 +221,14 @@ install. Restart Now did take that copy from 0.1.0 to 0.1.1 from GitHub. `win-v0
 from a browser download and it is in the real `%LOCALAPPDATA%\LedgerApp`, with the Start menu and desktop shortcuts pointing there. Windows showed
 the expected unknown-publisher warning. Still to check: an update of the real install (next release) and a clean user account.
 Best done before step 11, where Dad will probably see the same warning.
+
+### 10a. Settings page and messages (asked for by Chris)
+Built 2026-12-03 on `ui/settings-and-feedback`; the rules are in SPEC (Settings, Messages). The sidebar is unchanged.
+- `SettingsView` has Display, Lists, Backup, This file and About. It calls the same `MainWindow` methods as the menus.
+- `Notice` in `Dialogs.cs` is the bar, and the only one for messages (the update bar is separate). `Notice.Deleted` must come after the page's refresh, because any refresh takes an Undo away.
+- Deleting a category asks only when it is in use. Delete Schedule works the same in the editor and on the page: at once, with Undo.
+- `Dialogs.Error` takes a title that says what failed. New Account and Rename Account now show mistakes in the form.
+- Column headings changed to sentence case ("Last used", "Next due", "Pay to/receive from").
 
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side
