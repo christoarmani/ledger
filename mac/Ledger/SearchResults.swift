@@ -32,7 +32,8 @@ struct SearchResults: View {
             }
         }
         .task(id: "\(model.revision) \(query)") {
-            guard let file = model.file else { return }
+            // Waits for a pause in typing; the next key cancels this one.
+            guard (try? await Task.sleep(for: .milliseconds(200))) != nil, let file = model.file else { return }
             do { hits = try file.search(query: query, accountId: nil) } catch { model.alert = AppModel.message(error) }
         }
     }

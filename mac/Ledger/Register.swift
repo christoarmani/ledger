@@ -31,6 +31,8 @@ final class RegisterState {
     private(set) var version = 0
     var shown: [RegisterLine] = []
     var nextCheck: String?
+    /// The model's revision the rows are from.
+    var loadedRevision = -1
 
     init(accountId: Int64) { self.accountId = accountId }
 
@@ -334,7 +336,7 @@ struct RegisterView: View {
             } message: {
                 if let why = saveBlocked { Text(why) }
             }
-            .task(id: model.revision) { reload() }
+            .task(id: model.revision) { if reg.loadedRevision != model.revision { reload() } }  // a save has reloaded already
             .task(id: model.jump) { takeJump() }
             .sheet(isPresented: $splitting) { SplitEditor(reg: reg, onDone: applySplit) }
             .sheet(isPresented: $reconciling) {
@@ -396,7 +398,7 @@ struct RegisterView: View {
         let t = Date()
         defer { print(String(format: "register: %d rows loaded in %.0f ms", reg.rows.count, Date().timeIntervalSince(t) * 1000)) }
         #endif
-        do { try reg.load(file) } catch { model.alert = AppModel.message(error) }
+        do { try reg.load(file); reg.loadedRevision = model.revision } catch { model.alert = AppModel.message(error) }
     }
 
     /// Runs a change; a Reconciled refusal asks first, other errors show an alert.

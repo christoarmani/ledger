@@ -56,7 +56,13 @@ struct PayeesView: View {
             .padding(12)
         }
         .searchable(text: $search, prompt: "Search payees")
-        .task(id: "\(model.revision) \(search)") { reload() }
+        .task(id: model.revision) { await reload() }
+        .task(id: "\(model.revision) \(search)") {
+            // Waits for a pause in typing; the next key cancels this one.
+            if !search.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+            guard !Task.isCancelled, let file = model.file else { return }
+            do { payees = try file.payees(search: search) } catch { model.alert = AppModel.message(error) }
+        }
         .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames, boxNames: boxNames) }
         .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0.payee, suggested: $0.into) }
         .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -90,18 +96,20 @@ struct PayeesView: View {
         }
     }
 
-    private func reload() {
+    /// Everything but the list itself, which also follows the search.
+    private func reload() async {
         guard let file = model.file else { return }
         do {
-            payees = try file.payees(search: search)
-            // The one used last is kept.
-            let all = try file.payees(search: "").sorted { ($0.lastUsedOn ?? "") > ($1.lastUsedOn ?? "") }
-            merges = PayeeMatch.find(all.map(\.name)).compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
             boxNames = try BoxNames(file)
             let maps = try RegisterState.categoryMaps(file)
             categoryNames = maps.0
             transferNames = maps.1
             autoDelete = Int(try file.setting(key: "payees.auto_delete_months") ?? "") ?? 0
+            // The one used last is kept. Compares every payee with every other, so off the main thread.
+            let all = try file.payees(search: "").sorted { ($0.lastUsedOn ?? "") > ($1.lastUsedOn ?? "") }
+            let found = await Task.detached { PayeeMatch.find(all.map(\.name)) }.value
+            guard !Task.isCancelled else { return }
+            merges = found.compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
         } catch {
             model.alert = AppModel.message(error)
         }

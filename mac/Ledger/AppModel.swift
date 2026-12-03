@@ -61,9 +61,15 @@ final class AppModel {
     }
 
     /// The daily automatic backup, when a folder is set. A failure is kept in the file and shown in Settings.
+    /// A sleeping NAS can take a minute to answer, so it is woken off the main thread first; the file's own lock is free meanwhile.
     func backupIfDue() {
-        guard let file, let today = Format.iso(Format.today()) else { return }
-        _ = try? file.dailyBackupIfDue(today: today)
+        guard let file, let today = Format.iso(Format.today()), let folder = try? file.setting(key: "backup.folder") else { return }
+        Task {
+            await Task.detached { _ = FileManager.default.fileExists(atPath: folder) }.value
+            guard self.file === file else { return }  // closed while waiting
+            // Nothing to show when it had already run today.
+            do { if try file.dailyBackupIfDue(today: today) { changed() } } catch { changed() }
+        }
     }
 
     // MARK: Import
