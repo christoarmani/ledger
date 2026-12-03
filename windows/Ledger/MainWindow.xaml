@@ -61,6 +61,7 @@
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.FooterMenuItems>
                 <!-- In the footer, so they stay in view while a long list of accounts scrolls. -->
+                <NavigationViewItemSeparator />
                 <NavigationViewItem Content="Scheduled" Tag="scheduled" Icon="Calendar" />
                 <NavigationViewItem Content="Payees" Tag="payees">
                     <NavigationViewItem.Icon>
