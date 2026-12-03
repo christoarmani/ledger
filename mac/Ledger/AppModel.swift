@@ -72,12 +72,15 @@ final class AppModel {
     struct PendingImport { let file: LedgerFile; let report: ImportReport; let path: String }
     private(set) var pendingImport: PendingImport?
 
-    func importFromQuicken() {
+    func chooseQuickenExport() -> String? {
         let qif = NSOpenPanel()
         qif.title = "Choose the Quicken Export (QIF)"
         qif.allowedContentTypes = [UTType(filenameExtension: "qif") ?? .data]
-        guard qif.runModal() == .OK, let qifPath = qif.url?.path,
-              let out = choosePathForNewFile(), let today = Format.iso(Format.today()) else { return }
+        return qif.runModal() == .OK ? qif.url?.path : nil
+    }
+
+    func importFromQuicken(_ qifPath: String, to out: String) {
+        guard let today = Format.iso(Format.today()) else { return }
         do {
             let r = try importQif(qifPath: qifPath, outPath: out, detailsPath: nil, today: today)
             pendingImport = PendingImport(file: r.file, report: r.report, path: out)
@@ -197,7 +200,9 @@ final class AppModel {
 
     /// Non-nil when the path is inside a folder that a sync service manages.
     static func syncService(for path: String) -> String? {
-        if path.contains("/Library/Mobile Documents/") { return "iCloud Drive" }
+        // Documents and Desktop can be in iCloud too, without it showing in the path. A new file isn't there yet, so ask about its folder.
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        if path.contains("/Library/Mobile Documents/") || FileManager.default.isUbiquitousItem(at: folder) { return "iCloud Drive" }
         if path.contains("/OneDrive") { return "OneDrive" }
         if path.contains("/Dropbox") { return "Dropbox" }
         if path.contains("/Library/CloudStorage/") { return "a cloud storage service" }
