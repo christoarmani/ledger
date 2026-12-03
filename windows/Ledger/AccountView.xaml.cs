@@ -4,6 +4,7 @@ using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
 using Windows.System;
 
@@ -451,6 +452,51 @@ public sealed partial class AccountView : UserControl
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: ReadItem r }) { e.Handled = true; BeginEdit(r.Id); }
+        // On a selected row the list pages by itself and takes the selection along.
+        else if (e.OriginalSource is not ListViewItem && Page(e.Key)) e.Handled = true;
+    }
+
+    /// Page Up, Page Down, Ctrl+Home and Ctrl+End from the edit row: scrolls and leaves the cursor and the typing alone.
+    bool Page(VirtualKey key)
+    {
+        static bool Down(VirtualKey k) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (key is not (VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End) || Down(VirtualKey.Shift)) return false;
+        // An open list of payees or categories has these keys.
+        if (_edit is { } edit && (edit.Row.PayeeBox.IsSuggestionListOpen || edit.Row.CategoryBox.IsSuggestionListOpen)) return false;
+        if (key is (VirtualKey.Home or VirtualKey.End) && !Down(VirtualKey.Control)) return false;
+        if (Scroller(List) is not { } view) return false;
+        if (key == VirtualKey.End)
+        {
+            // The list only estimates its height until the last rows are made, so it goes to the end once more when they are.
+            void Again(object? sender, ScrollViewerViewChangedEventArgs e)
+            {
+                view.ViewChanged -= Again;
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    List.UpdateLayout();
+                    view.ChangeView(null, view.ScrollableHeight, null, disableAnimation: true);
+                });
+            }
+            if (view.VerticalOffset < view.ScrollableHeight) view.ViewChanged += Again;
+        }
+        view.ChangeView(null, key switch
+        {
+            VirtualKey.Home => 0,
+            VirtualKey.End => view.ScrollableHeight,
+            VirtualKey.PageUp => view.VerticalOffset - view.ViewportHeight,
+            _ => view.VerticalOffset + view.ViewportHeight,
+        }, null, disableAnimation: true);
+        return true;
+    }
+
+    static ScrollViewer? Scroller(DependencyObject o)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+        {
+            var c = VisualTreeHelper.GetChild(o, i);
+            if ((c as ScrollViewer ?? Scroller(c)) is { } view) return view;
+        }
+        return null;
     }
 
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
