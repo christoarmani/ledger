@@ -247,6 +247,8 @@ struct PayeeMergeSheet: View {
 struct CategoriesView: View {
     let model: AppModel
     @State private var rows: [CategoryRow] = []
+    /// Every category, whatever the search and filter: what New Category and Delete offer.
+    @State private var all: [CategoryRow] = []
     @State private var search = ""
     @State private var filter = CategoryFilter.all
     @State private var selection: Int64?
@@ -299,9 +301,9 @@ struct CategoriesView: View {
         }
         .searchable(text: $search, prompt: "Search categories")
         .task(id: "\(model.revision) \(search) \(String(describing: filter))") { reload() }
-        .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: rows.filter { $0.depth < 3 }, parentId: selection) }
+        .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: all.filter { $0.depth < 3 }, parentId: selection) }
         .sheet(item: $editing) { CategorySheet(model: model, category: $0, parents: [], parentId: nil) }
-        .sheet(item: $deleting) { c in CategoryDeleteSheet(model: model, category: c, others: rows.filter { $0.id != c.id }) }
+        .sheet(item: $deleting) { c in CategoryDeleteSheet(model: model, category: c, others: all.filter { $0.id != c.id }) }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -324,6 +326,7 @@ struct CategoriesView: View {
         guard let file = model.file else { return }
         do {
             rows = try file.categories(search: search, filter: filter).filter { $0.kind != "transfer" }
+            all = try file.categories(search: "", filter: .all).filter { $0.kind != "transfer" }
         } catch {
             model.alert = AppModel.message(error)
         }
