@@ -364,6 +364,16 @@ impl Ledger {
         self.mutate(|t| t.change("accounts", id, "UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name]))
     }
 
+    /// One undo step for all of `ids`. The kind decides an account's group in the sidebar and its first suggested statement date.
+    pub fn set_account_kind(&mut self, ids: &[i64], kind: AccountKind) -> Result<()> {
+        self.mutate(|t| {
+            for id in ids {
+                t.change("accounts", *id, "UPDATE accounts SET kind = ?2 WHERE id = ?1", params![id, kind.as_str()])?;
+            }
+            Ok(())
+        })
+    }
+
     /// Sets sidebar order to the order of `ids`.
     pub fn reorder_accounts(&mut self, ids: &[i64]) -> Result<()> {
         self.mutate(|t| {

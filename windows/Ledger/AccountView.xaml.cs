@@ -84,7 +84,9 @@ public sealed partial class AccountView : UserControl
         {
             _rows = _file.RegisterLines(AccountId);
             _names = new Names(_file);
-            TransferButton.IsEnabled = _file.Accounts().Count(a => !a.Closed) >= 2;
+            // Transfers go from this account, so it must be open, with another open one to send to.
+            var open = _file.Accounts().Where(a => !a.Closed).ToArray();
+            TransferButton.IsEnabled = open.Length >= 2 && open.Any(a => a.Id == AccountId);
             _nextCheck = _file.NextCheckNumber(AccountId);
             var balance = _file.EndingBalance(AccountId);
             BalanceText.Text = Format.Money(balance);

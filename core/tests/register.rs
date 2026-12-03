@@ -279,3 +279,16 @@ fn undo_every_op_type() {
     t.l.undo().unwrap();
     assert!(t.l.account(n).is_err(), "undo account create");
 }
+
+#[test]
+fn account_kind_changes_and_undoes() {
+    let mut t = setup();
+    let (chk, sav) = (t.chk, t.sav);
+    let kinds = |l: &Ledger| [chk, sav].map(|id| l.account(id).unwrap().kind);
+    let before = [AccountKind::Checking, AccountKind::Savings];
+    assert_eq!(kinds(&t.l), before);
+    t.l.set_account_kind(&[chk, sav], AccountKind::Credit).unwrap();
+    assert_eq!(kinds(&t.l), [AccountKind::Credit; 2]);
+    t.l.undo().unwrap(); // both at once
+    assert_eq!(kinds(&t.l), before);
+}
