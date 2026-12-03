@@ -15,46 +15,52 @@
         </Style>
     </UserControl.Resources>
     <ScrollViewer>
-        <StackPanel Padding="24,16,24,24" Spacing="4" MaxWidth="1048">
-            <TextBlock Text="Backup" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,16" />
-            <InfoBar x:Name="Problem" Severity="Warning" IsClosable="False" />
-            <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
-                <FontIcon Glyph="&#xE895;" FontSize="20" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="Daily automatic backup" TextWrapping="Wrap" />
-                    <TextBlock x:Name="LastText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <TextBlock x:Name="DailyText" VerticalAlignment="Center" />
-                    <!-- The margin cancels the space kept for the switch's own text. -->
-                    <ToggleSwitch x:Name="Daily" MinWidth="0" Margin="0,-4,-12,-4" OnContent="" OffContent="" Toggled="Daily_Toggled" AutomationProperties.Name="Daily automatic backup" />
-                </StackPanel>
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
-                <FontIcon Glyph="&#xE8B7;" FontSize="20" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="Backup folder" TextWrapping="Wrap" />
-                    <TextBlock x:Name="FolderText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button Grid.Column="2" Content="Choose…" MinWidth="120" Click="Choose_Click" AutomationProperties.Name="Choose backup folder" />
-            </Grid>
-            <TextBlock Text="Back up or restore by hand" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,4" />
-            <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
-                <FontIcon Glyph="&#xE74E;" FontSize="20" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="Back up now" TextWrapping="Wrap" />
-                    <TextBlock Text="Save a copy of this file wherever you like" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button x:Name="BackUpButton" Grid.Column="2" Content="Back Up Now…" MinWidth="120" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
-                <FontIcon Glyph="&#xE777;" FontSize="20" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="Restore from a backup" TextWrapping="Wrap" />
-                    <TextBlock Text="Your current file is copied first, so you can go back to it" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button x:Name="RestoreButton" Grid.Column="2" Content="Restore…" MinWidth="120" />
-            </Grid>
-        </StackPanel>
+        <!-- A column limits the width, because MaxWidth on the panel centers it in a wide window. -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="1048" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Padding="24,16,24,24" Spacing="4">
+                <TextBlock Text="Backup" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,16" />
+                <InfoBar x:Name="Problem" Severity="Warning" IsClosable="False" />
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE895;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Daily automatic backup" TextWrapping="Wrap" />
+                        <TextBlock x:Name="LastText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock x:Name="DailyText" VerticalAlignment="Center" />
+                        <!-- The margin cancels the space kept for the switch's own text. -->
+                        <ToggleSwitch x:Name="Daily" MinWidth="0" Margin="0,-4,-12,-4" OnContent="" OffContent="" Toggled="Daily_Toggled" AutomationProperties.Name="Daily automatic backup" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE8B7;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Backup folder" TextWrapping="Wrap" />
+                        <TextBlock x:Name="FolderText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Choose…" MinWidth="120" Click="Choose_Click" AutomationProperties.Name="Choose backup folder" />
+                </Grid>
+                <TextBlock Text="Back up or restore by hand" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,4" />
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE74E;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Back up now" TextWrapping="Wrap" />
+                        <TextBlock Text="Save a copy of this file wherever you like" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="BackUpButton" Grid.Column="2" Content="Back Up Now…" MinWidth="120" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE777;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Restore from a backup" TextWrapping="Wrap" />
+                        <TextBlock Text="Your current file is copied first, so you can go back to it" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="RestoreButton" Grid.Column="2" Content="Restore…" MinWidth="120" />
+                </Grid>
+            </StackPanel>
+        </Grid>
     </ScrollViewer>
 </UserControl>
