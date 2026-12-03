@@ -23,6 +23,8 @@ final class AppModel {
 
     /// Set by the register on screen: closes the row being edited (asking first if it was changed), then runs the rest.
     var closeEntry: ((@escaping () -> Void) -> Void)?
+    /// Set with closeEntry: closes an open saved entry before Undo changes the file.
+    var beforeUndo: ((@escaping () -> Void) -> Void)?
     /// Runs `then` once nothing half-typed would be lost by leaving the page.
     func leaving(_ then: @escaping () -> Void) {
         if let closeEntry { closeEntry(then) } else { then() }

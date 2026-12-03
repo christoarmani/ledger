@@ -56,6 +56,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         c.parent = self
         guard let table = c.table, c.shownVersion != version else { return }
         c.shownVersion = version
+        c.editingIndex = c.findEditingIndex()
         #if DEBUG
         let t = Date()
         defer { print(String(format: "table: %d rows shown in %.0f ms", table.numberOfRows, Date().timeIntervalSince(t) * 1000)) }
@@ -85,7 +86,9 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
 
         var reg: RegisterState { parent.reg }
         var isNew: Bool { reg.editing == RegisterState.newRow }
-        var editingIndex: Int? {
+        /// As of the last reload. Kept, not looked up: the table asks for every row's height.
+        var editingIndex: Int?
+        func findEditingIndex() -> Int? {
             guard let id = reg.editing else { return nil }
             return isNew ? reg.shown.count : reg.shown.firstIndex { $0.id == id }
         }
@@ -98,6 +101,8 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             if row == editingIndex { return NSHostingView(rootView: parent.edit()) }
+            // The rows can change just before the table reloads.
+            guard row < reg.shown.count else { return nil }
             let r = reg.shown[row]
             let id = NSUserInterfaceItemIdentifier("read")
             let view = tableView.makeView(withIdentifier: id, owner: nil) as? NSHostingView<AnyView>

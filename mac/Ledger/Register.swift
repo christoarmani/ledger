@@ -41,6 +41,8 @@ final class RegisterState {
         payeeNames = try file.payees(search: "").map(\.name)
         boxNames = try BoxNames(file, account: accountId)
         nextCheck = try file.nextCheckNumber(accountId: accountId)
+        // The entry being edited is gone (undone, or deleted from another window).
+        if let id = editing, id != Self.newRow, !rows.contains(where: { $0.id == id }) { editing = nil }
         applyFilter()
     }
 
@@ -318,7 +320,11 @@ struct RegisterView: View {
             }
             .onChange(of: reg.filter) { filterChanged() }
             .onChange(of: reg.allAccounts) { filterChanged() }
-            .onAppear { model.closeEntry = { close(then: $0) } }
+            .onAppear {
+                model.closeEntry = { close(then: $0) }
+                // Undo could change the saved entry under the open row. A new row isn't touched by it, so it stays open.
+                model.beforeUndo = { if reg.editing == RegisterState.newRow { $0() } else { close(then: $0) } }
+            }
             // Closing the window. Save is offered only when it would work, because the window closes either way.
             .dismissalConfirmationDialog(reg.editing == RegisterState.newRow ? "Save this new entry?" : "Save changes to this entry?",
                                          shouldPresent: reg.isChanged) {
@@ -500,10 +506,14 @@ struct RegisterView: View {
     private func menu(_ row: RegisterLine) -> [(String, () -> Void)] {
         guard let file = model.file else { return [] }
         let t = row
+        // The entry's own open row is closed first, or it would go on editing what the change replaced.
+        func change(_ c: @escaping (Bool) throws -> Void) {
+            if reg.editing == t.id { close { attempt(c) } } else { attempt(c) }
+        }
         return [
             ("Edit", { open(t.id) }),
-            (t.isVoid ? "Unvoid" : "Void", { attempt({ try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) }) }),
-            ("Delete", { attempt({ try file.deleteTransaction(id: t.id, allowReconciled: $0) }) }),
+            (t.isVoid ? "Unvoid" : "Void", { change { try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) } }),
+            ("Delete", { change { try file.deleteTransaction(id: t.id, allowReconciled: $0) } }),
         ]
     }
 }
