@@ -714,6 +714,8 @@ pub(crate) fn edit_in(t: &mut Tx, id: i64, input: &TxnInput, allow_reconciled: b
     for o in old_transfers {
         if let Some(m) = o.mirror_split_id {
             let mt = load_txn(t.conn(), txn_of_split(t.conn(), m)?)?;
+            // The line now points elsewhere, so its other side goes. Refusing here rolls the whole edit back.
+            guard(std::slice::from_ref(&mt), allow_reconciled)?;
             delete_rows(t, &mt)?;
         }
     }
