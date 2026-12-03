@@ -219,6 +219,7 @@ fn csv_export_rows_sum_and_quoting() {
     let split_count: usize = l.register(chk).unwrap().iter().map(|r| r.txn.splits.len()).sum();
     assert_eq!(n, split_count);
     let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("\u{feff}Date,"), "UTF-8 marker for Excel");
     let mut sum = 0i64;
     let mut found_payee = false;
     for rec in parse_csv(&text).into_iter().skip(1) {

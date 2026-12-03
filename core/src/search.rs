@@ -73,7 +73,8 @@ impl Ledger {
              WHERE (?1 IS NULL OR t.account_id = ?1) AND t.date >= ?2 AND t.date <= ?3
              ORDER BY t.account_id, {REGISTER_ORDER}, s.id"
         ))?;
-        let mut out = String::from("Date,Account,Chk #,Payee,Category,Memo,Amount,Clr\r\n");
+        // Starts with a UTF-8 marker, or Excel shows "Café" as garbage.
+        let mut out = String::from("\u{feff}Date,Account,Chk #,Payee,Category,Memo,Amount,Clr\r\n");
         let mut n = 0;
         let mut rows = st.query(params![account, from, to])?;
         while let Some(r) = rows.next()? {
