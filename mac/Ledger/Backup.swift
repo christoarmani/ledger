@@ -58,7 +58,11 @@ struct BackupSettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.run { try $0.setSetting(key: "backup.folder", value: url.path) }
+        // A new folder gets today's backup at once, even if another folder had it already, so a problem shows now.
+        model.run {
+            try $0.setSetting(key: "backup.folder", value: url.path)
+            try $0.setSetting(key: "backup.last_auto_date", value: nil)
+        }
         model.backupIfDue()
         reload()
     }

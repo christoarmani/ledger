@@ -117,8 +117,16 @@ final class AppModel {
         return panel.runModal() == .OK ? panel.url?.path : nil
     }
 
+    /// Asks about a half-typed entry first. Entries due since the backup are then made again, as at launch.
     func restore(from path: String) {
-        run { try $0.restore(from: path) }
+        // After the confirmation has gone: the question is modal.
+        DispatchQueue.main.async { [self] in
+            leaving { [self] in
+                guard let file else { return }
+                do { try file.restore(from: path); runDueSchedules(); backupIfDue() } catch { alert = Self.message(error) }
+                changed()
+            }
+        }
     }
 
     func create(path: String) {
