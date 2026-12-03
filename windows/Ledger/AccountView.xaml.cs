@@ -40,6 +40,7 @@ public sealed partial class AccountView : UserControl
     {
         InitializeComponent();
         Rows.Setup(List);
+        List.ContainerContentChanging += HostEditRow;
         _file = file;
         _sidebarChanged = sidebarChanged;
         _undo = undo;
@@ -76,6 +77,22 @@ public sealed partial class AccountView : UserControl
         if (!atEnd) return;
         List.UpdateLayout();
         List.ScrollIntoView(_edit);
+    }
+
+    /// The edit row is one control, and it can only be in one place. Scrolling far with a saved entry selected can give its item a
+    /// new container while the old one still has it, and a binding then crashes the app. So it is taken out of the old one first.
+    static void HostEditRow(ListViewBase sender, ContainerContentChangingEventArgs e)
+    {
+        if (e.Item is not EditItem item || e.ItemContainer.ContentTemplateRoot is not Panel { Children: [ContentPresenter host] }) return;
+        if (e.InRecycleQueue)
+        {
+            if (item.Host == host) item.Host = null;
+            host.Content = null;
+            return;
+        }
+        if (item.Host is { } old && old != host) old.Content = null;
+        item.Host = host;
+        host.Content = item.Row;
     }
 
     // ---- Loading ----
@@ -465,28 +482,25 @@ public sealed partial class AccountView : UserControl
         if (_edit is { } edit && (edit.Row.PayeeBox.IsSuggestionListOpen || edit.Row.CategoryBox.IsSuggestionListOpen)) return false;
         if (key is (VirtualKey.Home or VirtualKey.End) && !Down(VirtualKey.Control)) return false;
         if (Scroller(List) is not { } view) return false;
-        if (key == VirtualKey.End)
-        {
-            // The list only estimates its height until the last rows are made, so it goes to the end once more when they are.
-            void Again(object? sender, ScrollViewerViewChangedEventArgs e)
-            {
-                view.ViewChanged -= Again;
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                {
-                    List.UpdateLayout();
-                    view.ChangeView(null, view.ScrollableHeight, null, disableAnimation: true);
-                });
-            }
-            if (view.VerticalOffset < view.ScrollableHeight) view.ViewChanged += Again;
-        }
-        view.ChangeView(null, key switch
+        if (key == VirtualKey.End) ToEnd(view);
+        else view.ChangeView(null, key switch
         {
             VirtualKey.Home => 0,
-            VirtualKey.End => view.ScrollableHeight,
             VirtualKey.PageUp => view.VerticalOffset - view.ViewportHeight,
             _ => view.VerticalOffset + view.ViewportHeight,
         }, null, disableAnimation: true);
         return true;
+    }
+
+    /// The list only estimates its height until the last rows are made, so one jump can stop short.
+    async void ToEnd(ScrollViewer view)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            view.ChangeView(null, view.ScrollableHeight, null, disableAnimation: true);
+            await Task.Delay(20);
+            if (List.ItemsPanelRoot is ItemsStackPanel p && p.LastVisibleIndex == _items.Count - 1 && view.VerticalOffset >= view.ScrollableHeight - 1) return;
+        }
     }
 
     static ScrollViewer? Scroller(DependencyObject o)

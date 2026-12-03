@@ -42,7 +42,8 @@
         </DataTemplate>
         <DataTemplate x:Key="EditTemplate" x:DataType="local:EditItem">
             <Grid Padding="16,0" BorderThickness="{x:Bind TopLine}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                <ContentPresenter Content="{x:Bind Row}" />
+                <!-- Filled in by HostEditRow. -->
+                <ContentPresenter />
             </Grid>
         </DataTemplate>
         <local:RowTemplates x:Key="Templates" Read="{StaticResource ReadTemplate}" Edit="{StaticResource EditTemplate}" />
