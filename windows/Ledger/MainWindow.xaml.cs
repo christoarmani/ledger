@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
 using Velopack;
@@ -59,6 +60,13 @@ public sealed partial class MainWindow : Window
             };
         };
 
+        // NavigationView adds its own line above the footer when the accounts scroll. The footer already starts with one.
+        // Squashed, not collapsed: the control sets Visibility itself.
+        Nav.Loaded += (_, _) =>
+        {
+            if (Named(Nav, "VisualItemsSeparator") is { } line) { line.MaxHeight = 0; line.Margin = new Thickness(0); }
+        };
+
         // Schedules and the daily backup also run when the date changes while the app is open.
         _dateTimer = DispatcherQueue.CreateTimer();
         _dateTimer.Interval = TimeSpan.FromMinutes(1);
@@ -74,6 +82,18 @@ public sealed partial class MainWindow : Window
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
         Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); };
+    }
+
+    /// The part of a control's template with this name.
+    static FrameworkElement? Named(DependencyObject o, string name)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+        {
+            var c = VisualTreeHelper.GetChild(o, i);
+            if (c is FrameworkElement e && e.Name == name) return e;
+            if (Named(c, name) is { } found) return found;
+        }
+        return null;
     }
 
     /// Reopens the last file, or shows the first-run screen.
