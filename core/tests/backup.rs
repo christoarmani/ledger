@@ -102,3 +102,15 @@ fn corrupt_backup_is_refused_and_original_untouched() {
     drop(l);
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
+
+#[test]
+fn backup_onto_the_open_file_is_refused() {
+    let (dir, l, folder) = setup();
+    for same in [dir.path().join("Dad.ldg"), folder.join("..").join("Dad.ldg")] {
+        assert!(matches!(l.backup_to(&same), Err(Error::Invalid(_))), "{}", same.display());
+    }
+    assert!(!dir.path().join("Dad.ldg-partial").exists());
+    assert_eq!(l.accounts().unwrap().len(), 1, "still open and usable");
+    // The same name in another folder is fine.
+    l.backup_to(&folder.join("Dad.ldg")).unwrap();
+}

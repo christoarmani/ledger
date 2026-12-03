@@ -25,8 +25,14 @@ impl Ledger {
         self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Ledger".into())
     }
 
-    /// Copies the open file to `dest` with SQLite's online backup (safe while open). Overwrites `dest`.
+    /// Copies the open file to `dest` with SQLite's online backup (safe while open). Overwrites `dest`,
+    /// unless that is the open file itself.
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
+        // Compared without capitals: Windows and Mac treat dad.ldg and Dad.ldg as one file.
+        let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
+        if real(dest).is_some_and(|d| Some(d) == real(&self.path)) {
+            return invalid("That's the file you have open. A backup needs its own name or folder.");
+        }
         // Write to a temp name first so a failed copy never leaves a half-written backup under the real name.
         let tmp = dest.with_extension("ldg-partial");
         let res = (|| {
