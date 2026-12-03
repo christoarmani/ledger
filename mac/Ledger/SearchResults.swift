@@ -5,6 +5,7 @@ struct SearchResults: View {
     let model: AppModel
     let query: String
     @State private var hits: [SearchHit] = []
+    @State private var searched: String?  // the query hits belong to; "No Results" waits for it
 
     var body: some View {
         Table(hits) {
@@ -23,7 +24,7 @@ struct SearchResults: View {
             }
         }
         .overlay {
-            if hits.isEmpty && !query.trimmingCharacters(in: .whitespaces).isEmpty { ContentUnavailableView.search(text: query) }
+            if hits.isEmpty && searched == query && !query.trimmingCharacters(in: .whitespaces).isEmpty { ContentUnavailableView.search(text: query) }
         }
         .safeAreaInset(edge: .bottom) {
             if !hits.isEmpty {
@@ -34,7 +35,7 @@ struct SearchResults: View {
         .task(id: "\(model.revision) \(query)") {
             // Waits for a pause in typing; the next key cancels this one.
             guard (try? await Task.sleep(for: .milliseconds(200))) != nil, let file = model.file else { return }
-            do { hits = try file.search(query: query, accountId: nil) } catch { model.alert = AppModel.message(error) }
+            do { hits = try file.search(query: query, accountId: nil); searched = query } catch { model.alert = AppModel.message(error) }
         }
     }
 }

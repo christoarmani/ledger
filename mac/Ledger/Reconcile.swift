@@ -227,7 +227,7 @@ struct ReconcileWindow: View {
                         .labelsHidden()
                 }
                 .width(24)
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
                 TableColumn("Chk #") { t in Text(t.chkNo) }.width(44)
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
