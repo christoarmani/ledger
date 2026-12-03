@@ -15,7 +15,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $dll = "$root\target\$target\release\ledger_core.dll"
 
 if (-not (Get-Command uniffi-bindgen-cs -ErrorAction SilentlyContinue)) {
-    cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.0+v0.32.0
+    cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --rev fc32e9bbf91ee66b0b92241f575cbce1bf5e3151 # v0.12.0+v0.32.0
 }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "ledger-bindgen"
 uniffi-bindgen-cs --library $dll --out-dir $tmp 2>&1 | Where-Object { $_ -notmatch "CSharpier" }
