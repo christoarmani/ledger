@@ -1,17 +1,19 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
 
 namespace Ledger;
 
-/// Wireframe 15, like BackupSettings in mac/Ledger/Backup.swift. The settings are kept in the .ldg file. The core backs up
-/// daily whenever a folder is set, so switching it off clears the folder.
+/// Display is the View menu's preferences, kept per computer. Backup is wireframe 15, like BackupSettings in
+/// mac/Ledger/Backup.swift, and is kept in the .ldg file. The core backs up daily whenever a folder is set, so switching it
+/// off clears the folder. This file and About do the same as the File and Help menus.
 public sealed partial class SettingsView : UserControl, IFilePage
 {
     readonly LedgerFile _file;
-    readonly Action _changed;
+    readonly MainWindow _window;
     /// The folder used before the switch was turned off here.
     string? _lastFolder;
     bool _loading;
@@ -20,16 +22,79 @@ public sealed partial class SettingsView : UserControl, IFilePage
 
     static string Today => Format.Iso(DateOnly.FromDateTime(DateTime.Today));
 
-    /// `changed` updates the sidebar's backup line.
-    internal SettingsView(LedgerFile file, Action changed, Action backUpNow, Action restore)
+    internal SettingsView(LedgerFile file, MainWindow window)
     {
         InitializeComponent();
         _file = file;
-        _changed = changed;
-        BackUpButton.Click += (_, _) => backUpNow();
-        RestoreButton.Click += (_, _) => restore();
+        _window = window;
+        NameText.Text = Path.GetFileName(file.Path());
+        PathText.Text = Path.GetDirectoryName(file.Path());
+        VersionText.Text = MainWindow.Versions;
+        ShowPrefs();
+        ShowUpdate();
         Loaded += (_, _) => Reload();
     }
+
+    public string OnOff(bool on) => on ? "On" : "Off";
+
+    // ---- Display ----
+
+    /// Shows what the preferences are now; the View menu changes them too.
+    internal void ShowPrefs()
+    {
+        var prefs = App.Current!.Prefs;
+        _loading = true;
+        SizeBox.SelectedIndex = (int)prefs.TextSize;
+        DateBox.SelectedIndex = (int)prefs.DateStyle;
+        BalanceSwitch.IsOn = prefs.ShowEndingBalance;
+        ReconciledSwitch.IsOn = prefs.ShowReconciledDates;
+        ClosedSwitch.IsOn = prefs.ShowClosedAccounts;
+        _loading = false;
+    }
+
+    void Size_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetTextSize((TextSize)SizeBox.SelectedIndex); }
+    void Date_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetDateStyle((DateStyle)DateBox.SelectedIndex); }
+    void Balance_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowBalance(BalanceSwitch.IsOn); }
+    void Reconciled_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowReconciled(ReconciledSwitch.IsOn); }
+    void Closed_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowClosed(ClosedSwitch.IsOn); }
+
+    // ---- Lists, This file and About ----
+
+    void Payees_Click(object sender, RoutedEventArgs e) => _window.Open("payees");
+    void Categories_Click(object sender, RoutedEventArgs e) => _window.Open("categories");
+    void BackUp_Click(object sender, RoutedEventArgs e) => _window.BackUp_Click(sender, e);
+    void Restore_Click(object sender, RoutedEventArgs e) => _window.Restore_Click(sender, e);
+    void Show_Click(object sender, RoutedEventArgs e) => Notice.ShowInFolder(_file.Path());
+    void Export_Click(object sender, RoutedEventArgs e) => _window.Export_Click(sender, e);
+    void Import_Click(object sender, RoutedEventArgs e) => _window.Import_Click(sender, e);
+
+    /// The result of a check for updates, or that one is running.
+    internal void ShowUpdate()
+    {
+        var (text, checking, ready) = _window.UpdateState;
+        UpdateButton.IsEnabled = !checking;
+        UpdateButton.Content = ready ? "Restart Now" : "Check for Updates";
+        if (UpdateText.Text == text) return;
+        UpdateText.Text = text;
+        FrameworkElementAutomationPeer.CreatePeerForElement(UpdateText).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_window.UpdateState.Ready) _window.RestartToUpdate_Click(sender, e);
+        else await _window.CheckForUpdate(asked: true);
+    }
+
+    /// Scrolls to Backup (the sidebar's warning) or About (the Help menu).
+    internal void ShowGroup(string group)
+    {
+        var heading = group == "About" ? AboutHeading : BackupHeading;
+        void Scroll() => heading.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+        if (IsLoaded) Scroll();
+        else Loaded += (_, _) => DispatcherQueue.TryEnqueue(Scroll); // once it is laid out
+    }
+
+    // ---- Backup ----
 
     public void Reload()
     {
@@ -38,17 +103,20 @@ public sealed partial class SettingsView : UserControl, IFilePage
             var status = _file.BackupStatus(Today);
             var folder = _file.Setting("backup.folder");
             LastText.Text = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.";
-            FolderText.Text = folder ?? "Not chosen";
+            FolderText.Text = folder is null ? "No folder chosen" : $"Folder: {folder}";
+            var payees = _file.Payees("").Length;
+            PayeesText.Text = $"{payees:#,0} {(payees == 1 ? "payee" : "payees")} remembered for autofill";
+            var categories = _file.Categories("", CategoryFilter.All).Count(c => c.Kind != "transfer");
+            CategoriesText.Text = $"{categories:#,0} {(categories == 1 ? "category" : "categories")}";
             _loading = true;
             Daily.IsOn = folder is not null;
-            DailyText.Text = Daily.IsOn ? "On" : "Off";
             _loading = false;
             var problem = folder is null ? null
                 : status.LastError ?? (status.Warning ? status.DaysSince is { } n ? $"No backup for {n} days" : "Not backed up yet" : null);
             Problem.Message = problem ?? "";
             Problem.IsOpen = problem is not null;
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't read the settings", e); }
     }
 
     async void Daily_Toggled(object sender, RoutedEventArgs e)
@@ -82,8 +150,8 @@ public sealed partial class SettingsView : UserControl, IFilePage
             _file.SetSetting("backup.last_auto_date", null);
             try { _file.DailyBackupIfDue(Today); } catch (LedgerException) { } // kept in the file and shown by Reload
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
-        _changed();
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't change the backup folder", e); }
+        _window.RefreshSidebar();
         Reload();
     }
 }

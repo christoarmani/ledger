@@ -2,7 +2,7 @@
     x:Class="Ledger.SettingsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Wireframe 15, laid out like a page in Windows 11 Settings. Backup is the only thing in Settings. -->
+    <!-- Wireframe 15 and the rest of Settings, laid out like a page in Windows 11 Settings. -->
     <UserControl.Resources>
         <Style x:Key="Card" TargetType="Grid">
             <Setter Property="ColumnSpacing" Value="20" />
@@ -13,6 +13,26 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
         </Style>
+        <!-- A row that opens a page. -->
+        <Style x:Key="LinkCard" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="MinHeight" Value="68" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        </Style>
+        <!-- On or Off is written to the left of the switch. The margin cancels the space kept for the switch's own text. -->
+        <Style x:Key="BareSwitch" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="0,-4,-12,-4" />
+            <Setter Property="OnContent" Value="" />
+            <Setter Property="OffContent" Value="" />
+        </Style>
+        <Style x:Key="GroupHeading" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="0,24,0,4" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
     </UserControl.Resources>
     <ScrollViewer>
         <!-- A column limits the width, because MaxWidth on the panel centers it in a wide window. -->
@@ -21,36 +41,99 @@
                 <ColumnDefinition Width="*" MaxWidth="1048" />
             </Grid.ColumnDefinitions>
             <StackPanel Padding="24,16,24,24" Spacing="4">
-                <TextBlock Text="Backup" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,16" />
+                <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" />
+
+                <TextBlock Text="Display" Style="{StaticResource GroupHeading}" />
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE8E9;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Text size" TextWrapping="Wrap" />
+                        <TextBlock Text="In the register and lists" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ComboBox x:Name="SizeBox" Grid.Column="2" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Size_Changed" AutomationProperties.Name="Text size">
+                        <x:String>Small</x:String>
+                        <x:String>Medium</x:String>
+                        <x:String>Large</x:String>
+                    </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE787;" FontSize="20" />
+                    <TextBlock Grid.Column="1" Text="Date format" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <ComboBox x:Name="DateBox" Grid.Column="2" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Date_Changed" AutomationProperties.Name="Date format">
+                        <x:String>M/D/YYYY</x:String>
+                        <x:String>MM/DD/YYYY</x:String>
+                        <x:String>YYYY/MM/DD</x:String>
+                    </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE8EF;" FontSize="20" />
+                    <TextBlock Grid.Column="1" Text="Show ending balance under the register" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind OnOff(BalanceSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="BalanceSwitch" Style="{StaticResource BareSwitch}" Toggled="Balance_Toggled" AutomationProperties.Name="Show ending balance under the register" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE73E;" FontSize="20" />
+                    <TextBlock Grid.Column="1" Text="Show reconciled dates in the sidebar" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind OnOff(ReconciledSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="ReconciledSwitch" Style="{StaticResource BareSwitch}" Toggled="Reconciled_Toggled" AutomationProperties.Name="Show reconciled dates in the sidebar" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE7B3;" FontSize="20" />
+                    <TextBlock Grid.Column="1" Text="Show closed accounts" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind OnOff(ClosedSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="ClosedSwitch" Style="{StaticResource BareSwitch}" Toggled="Closed_Toggled" AutomationProperties.Name="Show closed accounts" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Lists" Style="{StaticResource GroupHeading}" />
+                <Button Style="{StaticResource LinkCard}" Click="Payees_Click" AutomationProperties.Name="Payees">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+                        <FontIcon Glyph="&#xE779;" FontSize="20" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Payees" />
+                            <TextBlock x:Name="PayeesText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" />
+                    </Grid>
+                </Button>
+                <Button Style="{StaticResource LinkCard}" Click="Categories_Click" AutomationProperties.Name="Categories">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+                        <FontIcon Glyph="&#xEA37;" FontSize="20" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Categories" />
+                            <TextBlock x:Name="CategoriesText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" />
+                    </Grid>
+                </Button>
+
+                <TextBlock x:Name="BackupHeading" Text="Backup" Style="{StaticResource GroupHeading}" />
                 <InfoBar x:Name="Problem" Severity="Warning" IsClosable="False" />
                 <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
                     <FontIcon Glyph="&#xE895;" FontSize="20" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="Daily automatic backup" TextWrapping="Wrap" />
                         <TextBlock x:Name="LastText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                        <TextBlock x:Name="DailyText" VerticalAlignment="Center" />
-                        <!-- The margin cancels the space kept for the switch's own text. -->
-                        <ToggleSwitch x:Name="Daily" MinWidth="0" Margin="0,-4,-12,-4" OnContent="" OffContent="" Toggled="Daily_Toggled" AutomationProperties.Name="Daily automatic backup" />
-                    </StackPanel>
-                </Grid>
-                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
-                    <FontIcon Glyph="&#xE8B7;" FontSize="20" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="Backup folder" TextWrapping="Wrap" />
                         <TextBlock x:Name="FolderText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button Grid.Column="2" Content="Choose…" MinWidth="120" Click="Choose_Click" AutomationProperties.Name="Choose backup folder" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Button Content="Choose…" MinWidth="120" Click="Choose_Click" AutomationProperties.Name="Choose backup folder" />
+                        <TextBlock Text="{x:Bind OnOff(Daily.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="Daily" Style="{StaticResource BareSwitch}" Toggled="Daily_Toggled" AutomationProperties.Name="Daily automatic backup" />
+                    </StackPanel>
                 </Grid>
-                <TextBlock Text="Back up or restore by hand" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,4" />
                 <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
                     <FontIcon Glyph="&#xE74E;" FontSize="20" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="Back up now" TextWrapping="Wrap" />
                         <TextBlock Text="Save a copy of this file wherever you like" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button x:Name="BackUpButton" Grid.Column="2" Content="Back Up Now…" MinWidth="120" />
+                    <Button Grid.Column="2" Content="Back Up Now…" MinWidth="120" Click="BackUp_Click" />
                 </Grid>
                 <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
                     <FontIcon Glyph="&#xE777;" FontSize="20" />
@@ -58,7 +141,50 @@
                         <TextBlock Text="Restore from a backup" TextWrapping="Wrap" />
                         <TextBlock Text="Your current file is copied first, so you can go back to it" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button x:Name="RestoreButton" Grid.Column="2" Content="Restore…" MinWidth="120" />
+                    <Button Grid.Column="2" Content="Restore…" MinWidth="120" Click="Restore_Click" />
+                </Grid>
+
+                <TextBlock Text="This file" Style="{StaticResource GroupHeading}" />
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE8A5;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="NameText" TextWrapping="Wrap" />
+                        <TextBlock x:Name="PathText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Show in Folder" MinWidth="120" Click="Show_Click" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xEDE1;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Export to CSV" TextWrapping="Wrap" />
+                        <TextBlock Text="For Excel or any spreadsheet" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Export…" MinWidth="120" Click="Export_Click" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE8B5;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Import from Quicken" TextWrapping="Wrap" />
+                        <TextBlock Text="Makes a new file; this one stays as it is" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Import…" MinWidth="120" Click="Import_Click" />
+                </Grid>
+
+                <TextBlock x:Name="AboutHeading" Text="About" Style="{StaticResource GroupHeading}" />
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE946;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Ledger for Windows" TextWrapping="Wrap" />
+                        <TextBlock x:Name="VersionText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource Card}">
+                    <FontIcon Glyph="&#xE72C;" FontSize="20" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Check for updates" TextWrapping="Wrap" />
+                        <TextBlock x:Name="UpdateText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="UpdateButton" Grid.Column="2" MinWidth="120" Click="Update_Click" />
                 </Grid>
             </StackPanel>
         </Grid>

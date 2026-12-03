@@ -45,12 +45,13 @@
                 <ToggleMenuFlyoutItem x:Name="ShowReconciledItem" Text="Show Reconciled Dates" Click="ShowReconciled_Click" />
             </MenuBarItem>
             <MenuBarItem Title="Help">
+                <MenuFlyoutItem x:Name="CheckUpdatesItem" Text="Check for Updates…" Click="CheckUpdates_Click" />
                 <MenuFlyoutItem Text="About Ledger" Click="About_Click" />
             </MenuBarItem>
         </MenuBar>
         <InfoBar x:Name="UpdateBar" Grid.Row="2" Severity="Informational">
             <InfoBar.ActionButton>
-                <Button Content="Restart Now" Click="RestartToUpdate_Click" />
+                <Button x:Name="RestartButton" Content="Restart Now" Click="RestartToUpdate_Click" />
             </InfoBar.ActionButton>
         </InfoBar>
 
@@ -88,7 +89,15 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
-            <ContentControl x:Name="Main" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <Grid RowDefinitions="Auto,*">
+                <!-- Notice in Dialogs.cs: what just worked, with Undo or Show in Folder. -->
+                <InfoBar x:Name="NoticeBar" Severity="Success">
+                    <InfoBar.ActionButton>
+                        <Button />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <ContentControl x:Name="Main" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </Grid>
         </NavigationView>
     </Grid>
 </Window>

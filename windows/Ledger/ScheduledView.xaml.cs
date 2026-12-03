@@ -99,7 +99,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
                 Cents = s.AmountCents,
             }).ToList();
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the schedules", e); }
     }
 
     static string TypeOf(string kind) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(kind);
@@ -170,7 +170,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
             var id = item.Entry is { } t ? File.ScheduleOf(t.Id) : item.Id;
             if (_schedules.FirstOrDefault(s => s.Id == id) is { } s) Edit(s);
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't open this schedule", e); }
     }
 
     /// Right-click, Shift+F10 or the menu key. On All, Go to Transaction means what the schedule made last; a Group made several.
@@ -182,7 +182,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         list.SelectedItem = item;
         Txn[] made;
         try { made = item.Entry is { } entry ? [entry] : File.ScheduleLastEntries(item.Id); }
-        catch (LedgerException x) { _ = Dialogs.Error(XamlRoot, x); return; }
+        catch (LedgerException x) { _ = Dialogs.Error(XamlRoot, "Couldn't find this schedule's entries", x); return; }
 
         var edit = new MenuFlyoutItem { Text = "Edit" };
         edit.Click += (_, _) => Open(item);
@@ -213,32 +213,34 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         return i;
     }
 
-    /// Asks like Delete Schedule… in the editor.
     async void Delete(ScheduleItem item)
     {
-        if (!await Dialogs.Confirm(XamlRoot, $"Delete “{item.Name}”?", "Entries it already made stay in the registers.", "Delete")) return;
         var index = AllList.SelectedIndex;
         try { File.DeleteSchedule(item.Id); }
-        catch (LedgerException e) { await Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { await Dialogs.Error(XamlRoot, $"Couldn't delete “{item.Name}”", e); Reload(); return; }
         _changed();
         Reload();
         Rows.Return(AllList, index);
+        ShowDeleted(item.Name);
     }
+
+    static void ShowDeleted(string name) => Notice.Deleted($"“{name}”", "Entries it already made stay in the registers.");
 
     void New_Click(object sender, RoutedEventArgs e) => Edit(null);
 
     async void Edit(Schedule? schedule)
     {
-        try
-        {
-            var editor = new ScheduleEditor(XamlRoot, File, schedule);
-            await editor.ShowAsync();
-            if (!editor.Changed) return;
-            // A schedule due today or earlier is entered right away, as it would be at the next launch.
-            File.RunDueSchedules(Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
-        }
-        catch (LedgerException e) { await Dialogs.Error(XamlRoot, e); }
+        ScheduleEditor editor;
+        try { editor = new ScheduleEditor(XamlRoot, File, schedule); }
+        catch (LedgerException e) { await Dialogs.Error(XamlRoot, "Couldn't open the schedule editor", e); return; }
+        await editor.ShowAsync();
+        if (!editor.Saved && !editor.Deleted) return;
+        // A schedule due today or earlier is entered right away, as it would be at the next launch. Not after a delete, which
+        // must stay the latest change for Undo.
+        try { if (editor.Saved) File.RunDueSchedules(Format.Iso(DateOnly.FromDateTime(DateTime.Today))); }
+        catch (LedgerException e) { await Dialogs.Error(XamlRoot, "Couldn't enter the due schedules", e); }
         _changed();
         Reload();
+        if (editor.Deleted) ShowDeleted(schedule!.Input.Name);
     }
 }

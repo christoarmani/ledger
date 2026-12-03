@@ -105,7 +105,7 @@
                     <ColumnDefinition Width="{x:Bind local:Cols.TickAmount}" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Status" />
-                <TextBlock Grid.Column="1" Text="Pay To/Receive From" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="Pay to/receive from" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" Text="Account" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="3" Text="Type" />
                 <TextBlock Grid.Column="4" Text="Method" />
@@ -142,11 +142,11 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Status" />
                 <TextBlock Grid.Column="1" Text="Name" />
-                <TextBlock Grid.Column="2" Text="Pay To/Receive From" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="Pay to/receive from" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="3" Text="Type" />
                 <TextBlock Grid.Column="4" Text="Method" />
                 <TextBlock Grid.Column="5" Text="Frequency" />
-                <TextBlock Grid.Column="6" Text="Next Due" TextAlignment="Right" />
+                <TextBlock Grid.Column="6" Text="Next due" TextAlignment="Right" />
                 <TextBlock Grid.Column="7" Text="Payment" TextAlignment="Right" />
                 <TextBlock Grid.Column="8" Text="Deposit" TextAlignment="Right" />
             </Grid>

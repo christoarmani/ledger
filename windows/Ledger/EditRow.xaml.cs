@@ -1,5 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using uniffi.ledger_core;
@@ -44,6 +45,29 @@ public sealed partial class EditRow : UserControl
     {
         InitializeComponent();
         SaveButton.Click += (_, _) => Save?.Invoke();
+        foreach (var box in new[] { DateBox, PaymentBox, DepositBox }) box.TextChanged += (_, _) => ClearProblem();
+        CategoryBox.TextChanged += (_, e) => { if (e.Reason != AutoSuggestionBoxTextChangeReason.ProgrammaticChange) ClearProblem(); };
+    }
+
+    Control? _problemBox;
+
+    /// Shows why the row can't be saved until it is typed in again. `box` is the field it's about, if there is one.
+    internal void ShowProblem(string text, Control? box)
+    {
+        _problemBox = box;
+        var column = box is null ? 0 : box == CategoryBox ? 2 : Grid.GetColumn(box);
+        Grid.SetColumn(Problem, column);
+        Grid.SetColumnSpan(Problem, 7 - column);
+        Problem.Text = text;
+        Problem.Visibility = Visibility.Visible;
+        FrameworkElementAutomationPeer.CreatePeerForElement(Problem).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        if (box is not null) FocusRow();
+    }
+
+    internal void ClearProblem()
+    {
+        _problemBox = null;
+        Problem.Visibility = Visibility.Collapsed;
     }
 
     internal Cleared Cleared
@@ -71,8 +95,10 @@ public sealed partial class EditRow : UserControl
     /// The payee of a saved entry, not retyped.
     internal bool PayeeUntouched => _saved is { } s && s.Texts[2] == PayeeBox.Text;
 
-    internal void FocusDate()
+    /// The field with a problem, otherwise Date.
+    internal void FocusRow()
     {
+        if (_problemBox is { } box) { box.Focus(FocusState.Keyboard); return; }
         DateBox.Focus(FocusState.Keyboard);
         DateBox.SelectAll();
     }

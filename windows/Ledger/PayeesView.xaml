@@ -41,9 +41,9 @@
                 <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="Name" />
-            <TextBlock Grid.Column="1" Text="Last Amount" TextAlignment="Right" />
+            <TextBlock Grid.Column="1" Text="Last amount" TextAlignment="Right" />
             <TextBlock Grid.Column="2" Text="Category" Margin="16,0,0,0" />
-            <TextBlock Grid.Column="3" Text="Last Used" TextAlignment="Right" />
+            <TextBlock Grid.Column="3" Text="Last used" TextAlignment="Right" />
         </Grid>
         <Grid Grid.Row="2">
             <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource PayeeTemplate}"

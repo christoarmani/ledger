@@ -110,6 +110,20 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - View → Date Format: M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02).
 - Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year.
 
+### Settings (Windows; Chris, 2026-12-03)
+One scrolling page of rows like Windows 11 Settings, in five groups:
+- **Display:** Text size, Date format, Show ending balance under the register, Show reconciled dates in the sidebar, Show closed accounts. The same preferences as the View menu; each shows what the other changed.
+- **Lists:** Payees and Categories, each with a count, open those pages. Payee auto-delete stays on the Payees page.
+- **Backup:** Daily automatic backup (with its folder), Back up now, Restore from a backup. The sidebar's backup warning opens the page here.
+- **This file:** name and folder with Show in Folder, Export to CSV, Import from Quicken.
+- **About:** app and core versions, and Check for updates, which shows its result on the row. Help → About Ledger and Check for Updates open the page here. With no file open, they use the bar instead.
+
+### Messages (Windows; Chris, 2026-12-03)
+- **Inline:** typing mistakes show next to the field, with nothing to dismiss. On the register's edit row the cursor goes to the field.
+- **Bar** above the page, closing by itself after 10 seconds (not while the mouse or keyboard is in it): Backed up and Exported, with Show in Folder; deleted entries, payees, categories and schedules, with Undo and no question first. The Undo goes away as soon as anything else changes, because Undo reverses only the latest change. It asks first if it would lose a half-typed entry.
+- **Dialog:** only for what Undo can't fix or a real choice: the reconciled-entry guard, restore, stop importing, a synced folder, a reconcile difference, Save / Don't Save / Cancel, the replacement for a category in use, input forms, and errors. An error's title says what failed ("Couldn't restore") and the text is the core's message.
+- **Capitals:** buttons, menu items, tabs and the titles of dialogs named after them use Title Case (Back Up Now…). Row labels, field labels, column headings and messages use sentence case (Back up now).
+
 ## Mac register (decided 2026-11-30)
 - Built on the stock SwiftUI List with a hand-built two-line row. Rows are plain text; only the row being edited swaps to fields.
 - Milestone 3 starts with a throwaway prototype of just the register, loaded with a made-up history the size of the real files (both go back to 2015 or earlier). It checks scrolling speed, opening at the bottom, and Tab/Enter/Esc focus behaviour.
@@ -121,5 +135,5 @@ Reports, PDF import, bank downloads, bill pay, investments, loans, multi-currenc
 ## Repo, releases, data safety
 - One public GitHub repo (`christoarmani/ledger`), folders `core/ windows/ mac/ linux/ docs/ plans/`. Commit identity: `christoarmani <christoarmani@users.noreply.github.com>`.
 - **No real financial data in git, ever.** QIF exports, `.ldg` files and backups live in `private/` (gitignored). Tests use made-up fixtures.
-- Pushing a version tag → GitHub Actions builds installers → GitHub Release. Apps check for updates on launch: Velopack (Windows), Sparkle (Mac). Unsigned on Windows ("unknown publisher" accepted).
+- Pushing a version tag → GitHub Actions builds installers → GitHub Release. Apps check for updates on launch: Velopack (Windows), Sparkle (Mac). Check for Updates… in the menus checks by hand and says what it found (Windows: Help, shown in Settings → About, Chris, 2026-12-03). Unsigned on Windows ("unknown publisher" accepted).
 - Windows development/testing on Chris's Windows PC with Claude Code installed there.

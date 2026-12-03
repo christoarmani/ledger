@@ -14,7 +14,7 @@ sealed partial class ScheduleEditor : Dialog
     static readonly Frequency[] Frequencies = [Frequency.Weekly, Frequency.Biweekly, Frequency.Monthly, Frequency.Quarterly, Frequency.Yearly];
 
     /// The column headings, and each field's name for a screen reader.
-    static readonly string[] LineFields = ["Account", "Pay To/Receive From", "Category", "Amount"];
+    static readonly string[] LineFields = ["Account", "Pay to/receive from", "Category", "Amount"];
 
     /// `Was` is the saved line, whose check number and memos (not shown here) are kept.
     sealed record Line(Grid Row, ComboBox Account, AutoSuggestBox Payee, AutoSuggestBox Category, TextBox Amount, ScheduleLine? Was)
@@ -40,8 +40,8 @@ sealed partial class ScheduleEditor : Dialog
     readonly StackPanel _rows = new() { Spacing = 6 };
     readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-    /// True after a save or a delete.
-    internal bool Changed { get; private set; }
+    internal bool Saved { get; private set; }
+    internal bool Deleted { get; private set; }
 
     internal static string FrequencyName(Frequency f) => f == Frequency.Biweekly ? "Every 2 weeks" : f.ToString();
 
@@ -106,24 +106,19 @@ sealed partial class ScheduleEditor : Dialog
         _error.Visibility = Visibility.Visible;
     }
 
-    /// Only one ContentDialog can be open, so Delete asks in a flyout.
+    /// Deletes at once, like Delete on the Scheduled page, which then shows the bar with Undo.
     Button DeleteButton(Schedule schedule)
     {
-        var yes = new Button { Content = "Delete Schedule" };
-        var ask = new StackPanel { Spacing = 12, MaxWidth = 300 };
-        ask.Children.Add(new TextBlock { Text = $"Delete “{schedule.Input.Name}”?", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], TextWrapping = TextWrapping.Wrap });
-        ask.Children.Add(new TextBlock { Text = "Entries it already made stay in the registers.", TextWrapping = TextWrapping.Wrap });
-        ask.Children.Add(yes);
-        var flyout = new Flyout { Content = ask };
-        yes.Click += (_, _) =>
+        var button = new Button { Content = "Delete Schedule", HorizontalAlignment = HorizontalAlignment.Right };
+        button.Click += (_, _) =>
         {
-            flyout.Hide();
+            if (Deleted) return; // a double-click
             try { _file.DeleteSchedule(schedule.Id); }
             catch (LedgerException e) { ShowProblem(e.Message); return; }
-            Changed = true;
+            Deleted = true;
             Hide();
         };
-        return new Button { Content = "Delete Schedule…", Flyout = flyout, HorizontalAlignment = HorizontalAlignment.Right };
+        return button;
     }
 
     /// Account and Pay To/Receive From fill the left half of the 700 panel (150 + 8 + 188 = 346), so Category starts level with Next due.
@@ -211,7 +206,7 @@ sealed partial class ScheduleEditor : Dialog
         {
             if (_schedule is { } s) _file.EditSchedule(s.Id, input);
             else _file.CreateSchedule(input);
-            Changed = true;
+            Saved = true;
             args.Cancel = false;
         }
         catch (LedgerException e) { ShowProblem(e.Message); }
