@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using Velopack;
 
 namespace Ledger;
 
@@ -11,6 +12,9 @@ public static partial class Program
     [STAThread]
     static int Main(string[] args)
     {
+        // First: the installer and uninstaller start the app with arguments that this handles. Never applies an update by
+        // itself, because a second launch would then close the running app and its half-typed entry.
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var main = AppInstance.FindOrRegisterForKey("Ledger");
         if (!main.IsCurrent)

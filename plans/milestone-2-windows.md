@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) built 2026-12-02; first release to do.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -10,7 +10,7 @@ for code, code-review before meaningful commits). Commit only when Chris asks.
 | Gate | State |
 |---|---|
 | C# bindings spike and step 10 C# scenario (`spikes\csharp\run.ps1`) | **Passed 2026-12-01** on this PC (`docs/BINDINGS.md`) |
-| Step 6 real-data check (Chris's and Dad's exports) | Open — Chris |
+| Step 6 real-data check (Chris's and Dad's exports) | Chris's export imports in the Windows app (Chris, 2026-12-02); its unmatched transfers haven't been looked at. Dad's is open: about 2026-12-09 at the earliest |
 | Step 6 speed check: register query on the largest real account ≤ 100 ms, else paging first | Open — comes with step 6 |
 | `v0.1.0-core` tag | Open — after step 6 and the Windows check |
 | CI pushed (`gh auth refresh -h github.com -s workflow`) | Open — Chris. `ci.yml` isn't in the repo (it was only on the Mac). `cargo test --workspace` passed by hand on this PC, restore test included. |
@@ -203,6 +203,13 @@ has imported his real QIF export with it (confirmed 2026-12-02).
 - `vpk pack` in a GitHub Actions workflow on tag `win-v*`, publishing to GitHub Releases; the app checks for updates at
   launch (`UpdateManager` with `GithubSource`) and offers to restart. Unsigned ("unknown publisher" accepted per SPEC).
 - Needs the CI `workflow` permission from Milestone 1.
+
+Built 2026-12-02 (`Program.cs`, `MainWindow`, `.github/workflows/windows-release.yml`): a bar under the menu says a new version is
+ready, with Restart Now, which asks about a half-typed entry first. Closing the bar leaves it for the next launch; updates are
+never applied without the click. Only a copy made by the installer checks. The pack id is `LedgerApp`, because Velopack owns and
+deletes `%LOCALAPPDATA%\<id>` and the preferences are in `%LOCALAPPDATA%\Ledger`. The workflow packs the build output, because
+`dotnet publish` leaves out the `.xbf` and `.pri` files. Checked on Chris's PC with a separately named test build and a local
+feed: install 0.0.1, update to 0.0.2, uninstall. Not checked: the workflow itself, updates from GitHub, and a clean user account.
 
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side

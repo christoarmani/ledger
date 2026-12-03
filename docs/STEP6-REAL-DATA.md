@@ -42,6 +42,10 @@ Claude then writes an invented test file that reproduces the pattern, shows you 
 
 ## 4. Dad's file
 
+The quick way is the Windows app: File → Import from Quicken…, then type the ending balances from Dad's Account List. Done
+only works when every account matches to the cent; compare the payee and category counts in the same window. It doesn't list
+unmatched transfers or time the register, so use the command below for those.
+
 Repeat with Dad's export as `private/Dad.qif`, his own `private/expected-dad.txt` (read from his Quicken), and
 `private/Dad.ldg`. His file must pass here, because it's the one he'll use every day.
 

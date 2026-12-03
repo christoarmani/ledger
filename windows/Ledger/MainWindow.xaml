@@ -6,7 +6,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
     <!-- Tabular: every digit is the same width, so dates and amounts line up down a column. Everything inside inherits it. -->
-    <Grid RowDefinitions="Auto,Auto,*" Typography.NumeralAlignment="Tabular">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Typography.NumeralAlignment="Tabular">
         <TitleBar x:Name="Bar" />
         <MenuBar Grid.Row="1">
             <MenuBarItem Title="File">
@@ -48,10 +48,15 @@
                 <MenuFlyoutItem Text="About Ledger" Click="About_Click" />
             </MenuBarItem>
         </MenuBar>
+        <InfoBar x:Name="UpdateBar" Grid.Row="2" Severity="Informational">
+            <InfoBar.ActionButton>
+                <Button Content="Restart Now" Click="RestartToUpdate_Click" />
+            </InfoBar.ActionButton>
+        </InfoBar>
 
         <NavigationView
             x:Name="Nav"
-            Grid.Row="2"
+            Grid.Row="3"
             PaneDisplayMode="Left"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"

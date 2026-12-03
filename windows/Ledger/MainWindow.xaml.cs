@@ -9,6 +9,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
+using Velopack;
+using Velopack.Sources;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Ledger;
@@ -84,6 +86,7 @@ public sealed partial class MainWindow : Window
             root.Loaded += (_, _) => loaded.TrySetResult();
             await loaded.Task;
         }
+        _ = CheckForUpdate();
         if (Prefs.LastFile is not { } last) { ShowWelcome(null); return; }
         if (!File.Exists(last)) { ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file."); return; }
         try { await Use(LedgerFile.Open(last)); }
@@ -673,7 +676,37 @@ public sealed partial class MainWindow : Window
     }
 
     async void About_Click(object sender, RoutedEventArgs e) =>
-        await Dialogs.Message(Root, "About Ledger", $"Ledger for Windows\nCore {LedgerCoreMethods.CoreVersion()}");
+        await Dialogs.Message(Root, "About Ledger", $"Ledger for Windows {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}\nCore {LedgerCoreMethods.CoreVersion()}");
+
+    // ---- Updates ----
+
+    UpdateManager? _updates;
+    UpdateInfo? _update;
+
+    /// Downloads a newer release from GitHub in the background, then offers to restart. A copy that Velopack didn't install
+    /// (a development build) never checks, and being offline is not a problem worth showing: the next launch tries again.
+    async Task CheckForUpdate()
+    {
+        try
+        {
+            _updates = new UpdateManager(new GithubSource("https://github.com/christoarmani/ledger", null, false));
+            if (!_updates.IsInstalled || await _updates.CheckForUpdatesAsync() is not { } update) return;
+            await _updates.DownloadUpdatesAsync(update);
+            _update = update;
+            UpdateBar.Title = $"Ledger {update.TargetFullRelease.Version} is ready to install.";
+            UpdateBar.IsOpen = true;
+        }
+        catch (Exception) { }
+    }
+
+    /// The updater waits for the normal close, which closes the file, then installs and starts the new version.
+    async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_update is null || _importing || !await MayLeave()) return;
+        try { _updates!.WaitExitThenApplyUpdates(_update, silent: false, restart: true); }
+        catch (Exception ex) { await Dialogs.Error(Root, ex); return; }
+        Close();
+    }
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
