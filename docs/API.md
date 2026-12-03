@@ -37,7 +37,7 @@ per-computer preferences (text size, last file) outside the `.ldg` file.
 - `add_transaction(TxnInput)`, `edit_transaction(id, TxnInput, allow_reconciled)`, `delete_transaction(id, allow_reconciled)`,
   `set_void(id, is_void, allow_reconciled)`, `set_cleared(id, cleared)` (the Clr column; not synced across a transfer).
 - **Reconciled guard:** amount, date or account changes, delete and void on a reconciled entry fail with
-  `Reconciled`. Ask "This entry is reconciled. Changing it will change your reconciled balance." and retry with
+  `Reconciled`, and so does re-pointing a transfer whose other side is reconciled (that side would be deleted). Ask "This entry is reconciled. Changing it will change your reconciled balance." and retry with
   `allow_reconciled = true`.
 - Transfers: put `transfer_account_id` on a split; the other side is created and kept in sync. Editing the other
   side of a split transfer can change only its amount, payee, date, Chk # and memo (otherwise `Invalid`, telling
