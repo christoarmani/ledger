@@ -168,6 +168,45 @@ public class CoreTests
     }
 
     /// Step 4: the reconcile calls the ticking page makes.
+    /// What the import wizard does, on the invented fixture: balances, the report, Cancel, closed accounts, CSV export.
+    [Fact]
+    public void ImportAndExport()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            var qif = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(qif, "core", "tests", "fixtures", "sample.qif"))) qif = Path.GetDirectoryName(qif)!;
+            qif = Path.Combine(qif, "core", "tests", "fixtures", "sample.qif");
+            var path = Path.Combine(dir, "New.ldg");
+
+            // Cancel: closing the file is enough to delete it, and nothing is left behind.
+            LedgerCoreMethods.ImportQif(qif, path, null, "2026-12-02").File.Dispose();
+            File.Delete(path);
+            Assert.Empty(Directory.GetFiles(dir));
+
+            var r = LedgerCoreMethods.ImportQif(qif, path, null, "2026-12-02");
+            using var f = r.File;
+            Assert.Equal(
+                [("Checking", 25294L), ("Rainy Day Savings", 80125L), ("Vacation Savings", 30000L), ("Visa Card", -14347L), ("Wallet", 5525L)],
+                r.Report.Accounts.Where(a => !a.Placeholder).Select(a => (a.Name, a.EndingBalanceCents)));
+            Assert.Contains("House", r.Report.SkippedAccounts.Select(s => s.Name));
+            Assert.ThrowsAny<LedgerException>(() => LedgerCoreMethods.ImportQif(qif, path, null, "2026-12-02"));
+
+            var wallet = r.Report.Accounts.First(a => a.Name == "Wallet").Id;
+            f.SetAccountClosed(wallet, true);
+            Assert.True(f.Accounts().First(a => a.Id == wallet).Closed);
+
+            var csv = Path.Combine(dir, "Wallet.csv");
+            var rows = f.ExportCsv(csv, wallet, "1900-01-01", "9999-12-31");
+            var lines = File.ReadAllLines(csv);
+            Assert.Equal("Date,Account,Chk #,Payee,Category,Memo,Amount,Clr", lines[0]);
+            Assert.Equal((int)rows, lines.Length - 1);
+            Assert.All(lines[1..], l => Assert.Contains(",Wallet,", l));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     /// What the Settings page does: set a folder, back up, see a problem, restore.
     [Fact]
     public void BackupAndRestore()

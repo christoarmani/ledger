@@ -12,13 +12,13 @@
             <MenuBarItem Title="File">
                 <MenuFlyoutItem Text="New File…" Click="NewFile_Click" />
                 <MenuFlyoutItem Text="Open File…" Click="OpenFile_Click" />
-                <MenuFlyoutItem Text="Import from Quicken…" IsEnabled="False" />
+                <MenuFlyoutItem Text="Import from Quicken…" Click="Import_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="NewAccountItem" Text="New Account…" Click="NewAccount_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="BackUpItem" Text="Back Up Now…" Click="BackUp_Click" />
                 <MenuFlyoutItem x:Name="RestoreItem" Text="Restore…" Click="Restore_Click" />
-                <MenuFlyoutItem Text="Export CSV…" IsEnabled="False" />
+                <MenuFlyoutItem x:Name="ExportItem" Text="Export CSV…" Click="Export_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Exit" Click="Exit_Click" />
             </MenuBarItem>

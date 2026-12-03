@@ -112,7 +112,6 @@ pub fn parse(bytes: &[u8]) -> QifFile {
 struct Parser {
     out: QifFile,
     header: String,
-    autoswitch: bool,
     current: Option<usize>,
 }
 
@@ -153,8 +152,9 @@ impl Parser {
 
     fn set_header(&mut self, h: &str) {
         match h {
-            "Option:AutoSwitch" => self.autoswitch = true,
-            "Clear:AutoSwitch" => self.autoswitch = false,
+            "Option:AutoSwitch" => {}
+            // End of the account list: its last account isn't the one the next transactions belong to.
+            "Clear:AutoSwitch" => self.current = None,
             _ => self.header = h.to_string(),
         }
     }
@@ -197,9 +197,7 @@ impl Parser {
         if desc.is_some() {
             a.description = desc;
         }
-        if !self.autoswitch {
-            self.current = Some(idx);
-        }
+        self.current = Some(idx);
     }
 
     fn category(&mut self, rec: Rec) {
@@ -402,6 +400,19 @@ pub fn parse_date(v: &str) -> Option<NaiveDate> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Some Quicken exports turn AutoSwitch on again after the account list, or never turn it off.
+    #[test]
+    fn accounts_are_selected_while_autoswitch_is_on() {
+        let list = "!Option:AutoSwitch\n!Account\nNOne\nTBank\n^\nNTwo\nTCCard\n^\n";
+        let txns = "!Account\nNOne\nTBank\n^\n!Type:Bank\nD1/ 2'26\nT5.00\n^\n!Account\nNTwo\nTCCard\n^\n!Type:CCard\nD1/ 3'26\nT-7.00\n^\n";
+        for between in ["", "!Clear:AutoSwitch\n", "!Clear:AutoSwitch\n!Option:AutoSwitch\n"] {
+            let f = parse(format!("{list}{between}{txns}").as_bytes());
+            let got: Vec<_> = f.accounts.iter().map(|a| (a.name.as_str(), a.transactions.iter().map(|t| t.amount_cents).collect::<Vec<_>>())).collect();
+            assert_eq!(got, [("One", vec![500]), ("Two", vec![-700])], "between: {between:?}");
+            assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+        }
+    }
 
     #[test]
     fn amounts() {

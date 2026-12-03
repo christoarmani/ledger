@@ -5,8 +5,7 @@
     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Width="300">
         <TextBlock Text="Welcome to Ledger" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" Margin="0,0,0,8" />
         <InfoBar x:Name="Note" Severity="Warning" IsClosable="False" />
-        <Button Content="Import from Quicken" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" IsEnabled="False"
-                ToolTipService.ToolTip="Coming in a later build" />
+        <Button x:Name="ImportButton" Content="Import from Quicken" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
         <Button x:Name="CreateButton" Content="Create new file" HorizontalAlignment="Stretch" />
         <Button x:Name="OpenButton" Content="Open existing file" HorizontalAlignment="Stretch" />
     </StackPanel>
