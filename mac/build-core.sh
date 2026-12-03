@@ -9,7 +9,7 @@ mkdir -p "$OUT"
 libs=""
 for arch in ${ARCHS:-arm64 x86_64}; do
   case $arch in arm64) t=aarch64-apple-darwin ;; x86_64) t=x86_64-apple-darwin ;; *) echo "unknown arch $arch"; exit 1 ;; esac
-  MACOSX_DEPLOYMENT_TARGET=14.0 cargo build -q -p ledger_core --release --target $t
+  MACOSX_DEPLOYMENT_TARGET=15.0 cargo build -q -p ledger_core --release --target $t
   libs="$libs target/$t/release/libledger_core.a"
 done
 lipo -create $libs -output "$OUT/libledger_core.a"

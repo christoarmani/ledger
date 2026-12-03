@@ -18,7 +18,9 @@ struct SearchResults: View {
         }
         .monospacedDigit()
         .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { ids in
-            if let h = hits.first(where: { ids.contains($0.id) }) { model.jump = .init(accountId: h.txn.accountId, txnId: h.txn.id) }
+            if let h = hits.first(where: { ids.contains($0.id) }) {
+                model.leaving { model.jump = .init(accountId: h.txn.accountId, txnId: h.txn.id) }
+            }
         }
         .overlay {
             if hits.isEmpty && !query.trimmingCharacters(in: .whitespaces).isEmpty { ContentUnavailableView.search(text: query) }

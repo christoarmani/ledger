@@ -15,6 +15,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
     let reg: RegisterState
     let version: Int          // changes whenever rows or editing change, so SwiftUI calls updateNSView
     let edit: () -> Edit
+    let open: (Int64) -> Void
     let menu: (RegisterLine) -> [(String, () -> Void)]
     static var rowHeight: CGFloat { (40 * TextSize.scale).rounded() }
     static var editHeight: CGFloat { (64 * TextSize.scale).rounded() }
@@ -39,9 +40,9 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         table.doubleAction = #selector(Coordinator.doubleClicked)
         table.menu = NSMenu()
         table.menu?.delegate = context.coordinator
-        table.onReturn = { [weak table, reg] in
-            guard let table, table.selectedRow >= 0, table.selectedRow < reg.shown.count, reg.canOpenAnother else { return }
-            reg.beginEdit(reg.shown[table.selectedRow].id)
+        table.onReturn = { [weak table, weak c = context.coordinator] in
+            guard let table, let c, table.selectedRow >= 0, table.selectedRow < c.reg.shown.count else { return }
+            c.parent.open(c.reg.shown[table.selectedRow].id)
         }
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -106,8 +107,8 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         }
 
         @objc func doubleClicked() {
-            guard let t = table, t.clickedRow >= 0, t.clickedRow < reg.shown.count, reg.canOpenAnother else { return }
-            reg.beginEdit(reg.shown[t.clickedRow].id)
+            guard let t = table, t.clickedRow >= 0, t.clickedRow < reg.shown.count else { return }
+            parent.open(reg.shown[t.clickedRow].id)
         }
 
         // Right-click menu, built for the clicked row.

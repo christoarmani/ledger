@@ -11,11 +11,15 @@ struct PayeesView: View {
     @State private var search = ""
     @State private var selection: Int64?
     @State private var editing: Payee?
-    @State private var merging: Payee?
-    @State private var confirmDelete = false
+    @State private var merging: Merging?
+    /// `into` is the name Merge/Rename starts with: the other payee of a possible merge, or nil for the payee's own.
+    /// One value, or the sheet would open with the `into` from before.
+    struct Merging: Identifiable { let payee: Payee; let into: String?; var id: Int64 { payee.id } }
+    @State private var deleting: Payee?
+    /// Payees that look like the same one written twice, whatever the search.
+    @State private var merges: [(from: Payee, into: String)] = []
+    @State private var boxNames = BoxNames()
     @State private var autoDelete = 0
-
-    private var selected: Payee? { payees.first { $0.id == selection } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,10 +30,16 @@ struct PayeesView: View {
                 }
                 .width(110)
                 TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
-                TableColumn("Last Used") { p in Text(p.lastUsedOn.map(Format.date) ?? "") }.width(90)
+                TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(90).alignment(.trailing)
             }
             .monospacedDigit()
-            .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { ids in
+            .contextMenu(forSelectionType: Int64.self) { ids in
+                if let p = payees.first(where: { ids.contains($0.id) }) {
+                    Button("Edit") { editing = p }
+                    Button("Merge/Rename") { merging = Merging(payee: p, into: nil) }
+                    Button("Delete", role: .destructive) { deleting = p }
+                }
+            } primaryAction: { ids in
                 editing = payees.first { ids.contains($0.id) }
             }
             Divider()
@@ -47,20 +57,24 @@ struct PayeesView: View {
         }
         .searchable(text: $search, prompt: "Search payees")
         .toolbar {
-            ToolbarItemGroup {
-                Button("Edit…", systemImage: "pencil") { editing = selected }.disabled(selected == nil).help("Edit")
-                Button("Merge/Rename…", systemImage: "arrow.triangle.merge") { merging = selected }.disabled(selected == nil).help("Merge/Rename")
-                Button("Delete", systemImage: "trash") { confirmDelete = true }.disabled(selected == nil).help("Delete")
+            ToolbarItem {
+                Menu("Possible Merges", systemImage: "arrow.triangle.merge") {
+                    if merges.isEmpty { Text("No payees look alike") }
+                    ForEach(merges, id: \.from.id) { m in
+                        Button("\(m.from.name)  →  \(m.into)") { merging = Merging(payee: m.from, into: m.into) }
+                            .accessibilityLabel("Merge \(m.from.name) into \(m.into)")
+                    }
+                }
+                .help("Possible Merges")
             }
         }
         .task(id: "\(model.revision) \(search)") { reload() }
-        .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames) }
-        .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0) }
-        .confirmationDialog("Delete “\(selected?.name ?? "")”?", isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive) {
-                if let id = selection { model.run { try $0.deletePayee(id: id) } }
-            }
-        } message: {
+        .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames, boxNames: boxNames) }
+        .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0.payee, suggested: $0.into) }
+        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { d in
+            Button("Delete", role: .destructive) { model.run { try $0.deletePayee(id: d.id) } }
+        } message: { _ in
             Text("It's removed from the autofill list. Register entries keep this payee.")
         }
     }
@@ -78,6 +92,10 @@ struct PayeesView: View {
         guard let file = model.file else { return }
         do {
             payees = try file.payees(search: search)
+            // The one used last is kept.
+            let all = try file.payees(search: "").sorted { ($0.lastUsedOn ?? "") > ($1.lastUsedOn ?? "") }
+            merges = PayeeMatch.find(all.map(\.name)).compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
+            boxNames = try BoxNames(file)
             let maps = try RegisterState.categoryMaps(file)
             categoryNames = maps.0
             transferNames = maps.1
@@ -96,6 +114,7 @@ struct PayeeEditSheet: View {
     let payee: Payee
     let categoryNames: [Int64: String]
     let transferNames: [Int64: String]
+    let boxNames: BoxNames
     @Environment(\.dismiss) private var dismiss
     @State private var amount = ""
     @State private var category = ""
@@ -111,7 +130,9 @@ struct PayeeEditSheet: View {
                 if payee.isSplit {
                     LabeledContent("Category", value: "--Split--")
                 } else {
-                    TextField("Category", text: $category, prompt: Text("None"))
+                    LabeledContent("Category") {
+                        SuggestField(title: "Category", text: $category, names: boxNames.all, pick: boxNames.pick, parts: true, prompt: Text("None")).labelsHidden()
+                    }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
@@ -159,12 +180,27 @@ struct PayeeEditSheet: View {
     }
 }
 
-/// Renames a payee on every entry; naming it after another payee merges the two.
+/// One box for both: another payee's name merges into it, any other name renames. The note and the button say which.
 struct PayeeMergeSheet: View {
     let model: AppModel
     let payee: Payee
+    let suggested: String?
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var others: [Payee] = []
+
+    private var text: String { name.trimmingCharacters(in: .whitespaces) }
+    private var ready: Bool { !text.isEmpty && text != payee.name }
+    /// Capitals don't matter, except to tell apart two payees that differ only by them.
+    private var into: Payee? {
+        guard ready else { return nil }
+        return others.first { $0.name == text } ?? others.first { $0.name.caseInsensitiveCompare(text) == .orderedSame }
+    }
+    private var note: String {
+        if !ready { return "Type a new name, or search for another payee to merge into." }
+        guard let into else { return "Renames \(payee.name) to \(text) on every entry." }
+        return "Merges into \(into.name). Every \(payee.name) entry will show \(into.name), which keeps its own autofill amount and category."
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -172,25 +208,34 @@ struct PayeeMergeSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding([.horizontal, .top], 20)
             Form {
-                TextField("New name", text: $name)
+                Section {
+                    LabeledContent("Rename to, or merge into") {
+                        SuggestField(title: "Name", text: $name, names: others.map(\.name), complete: false).labelsHidden()
+                    }
+                } footer: {
+                    Text(note)
+                }
             }
             .formStyle(.grouped)
             Divider()
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Rename") {
-                    model.run { try $0.mergePayee(id: payee.id, newName: name) }
+                Button(into == nil ? "Rename" : "Merge") {
+                    model.run { try $0.mergePayee(id: payee.id, newName: into?.name ?? name) }
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!ready)
             }
             .padding(20)
         }
-        .frame(width: 380)
-        .onAppear { name = payee.name }
+        .frame(width: 480)
+        .onAppear {
+            name = suggested ?? payee.name
+            others = ((try? model.file?.payees(search: "")) ?? []).filter { $0.id != payee.id }
+        }
     }
 }
 
@@ -221,13 +266,17 @@ struct CategoriesView: View {
         }
         return kids(nil)
     }
-    private var selected: CategoryRow? { rows.first { $0.id == selection } }
+
+    /// Hidden categories are greyed out, all but the tick box.
+    private func cell(_ text: String, _ n: Node) -> some View {
+        Text(text).foregroundStyle(n.row.hidden ? .secondary : .primary)
+    }
 
     var body: some View {
         Table(nodes, children: \.children, selection: $selection) {
-            TableColumn("Name") { n in Text(search.isEmpty ? n.row.name : n.row.fullName) }
-            TableColumn("Type") { n in Text(n.row.kind.capitalized) }.width(80)
-            TableColumn("Description") { n in Text(n.row.description) }
+            TableColumn("Name") { n in cell(search.isEmpty ? n.row.name : n.row.fullName, n) }
+            TableColumn("Type") { n in cell(n.row.kind.capitalized, n) }.width(80)
+            TableColumn("Description") { n in cell(n.row.description, n) }
             TableColumn("Hide") { n in
                 Toggle("Hide", isOn: Binding(get: { n.row.hidden }, set: { h in
                     model.run { try $0.editCategory(id: n.row.id, name: n.row.name, income: n.row.kind == "income", description: n.row.description, hidden: h) }
@@ -236,7 +285,12 @@ struct CategoriesView: View {
             }
             .width(40)
         }
-        .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { ids in
+        .contextMenu(forSelectionType: Int64.self) { ids in
+            if let c = rows.first(where: { ids.contains($0.id) }) {
+                Button("Edit") { editing = c }
+                Button("Delete", role: .destructive) { deleting = c }
+            }
+        } primaryAction: { ids in
             editing = rows.first { ids.contains($0.id) }
         }
         .searchable(text: $search, prompt: "Search categories")
@@ -250,8 +304,7 @@ struct CategoriesView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            ToolbarItemGroup {
-                Button("Delete", systemImage: "trash") { deleting = selected }.disabled(selected == nil).help("Delete")
+            ToolbarItem(placement: .primaryAction) {
                 Button("New Category…", systemImage: "plus") { creating = true }.help("New Category")
             }
         }

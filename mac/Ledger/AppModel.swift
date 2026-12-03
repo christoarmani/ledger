@@ -19,6 +19,13 @@ final class AppModel {
     var jump: Jump?
     struct Jump: Equatable { let accountId: Int64; let txnId: Int64 }
 
+    /// Set by the register on screen: closes the row being edited (asking first if it was changed), then runs the rest.
+    var closeEntry: ((@escaping () -> Void) -> Void)?
+    /// Runs `then` once nothing half-typed would be lost by leaving the page.
+    func leaving(_ then: @escaping () -> Void) {
+        if let closeEntry { closeEntry(then) } else { then() }
+    }
+
     private static let lastFileKey = "lastFile"
     static let ldgType = UTType(filenameExtension: "ldg") ?? .data
 

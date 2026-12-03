@@ -45,7 +45,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Clr cycles blank → c (cleared) → R (reconciled).
 - Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
 - Void keeps the entry at $0.00 marked VOID.
-- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02; Windows, the Mac is still to do). A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
+- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02). A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
 - Row edits save on Enter (or a Save button on the row). Everything else saves immediately. Edit → Undo reverses the last change.
 - **Reconciled entries are guarded.** Changing the amount, date or account of an R entry, or deleting or voiding it, asks first: "This entry is reconciled. Changing it will change your reconciled balance." Payee, category and memo edits don't ask.
 
@@ -59,11 +59,11 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Transfer Money dialog: from, to, amount, date, memo. From is the account on screen and can't be changed; To leaves it out. To starts as the account last used from that From account (`transfer.to.<from id>` in the file's settings) (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Reconcile (prominent, top-level)
-1. Details: ending statement date, prior balance, ending balance; optional interest earned (+date, category) and service charge (+date, category), interest first, each dated the statement date unless changed, with the category used last time (this account's, else any account's) (Chris, 2026-12-02; Windows, the Mac is still to do).
+1. Details: ending statement date, prior balance, ending balance; optional interest earned (+date, category) and service charge (+date, category), interest first, each dated the statement date unless changed, with the category used last time (this account's, else any account's) (Chris, 2026-12-02).
 2. Two columns (Payments and Checks / Deposits) with tick boxes, Mark All, Finish Later, Cleared Balance, Statement Ending Balance, Difference.
 3. On Done with a non-zero difference, offer an adjustment entry.
-- The statement date starts at one month after the account's last one (a month-end stays a month-end). Before the first reconcile it starts at the latest month-end for checking and savings, and today for cash and credit cards (Chris, 2026-12-02; Windows, the Mac is still to do).
-- Statement Details… on the ticking page reopens step 1 to correct it; ticks are kept (Chris, 2026-12-02; Windows, the Mac is still to do).
+- The statement date starts at one month after the account's last one (a month-end stays a month-end). Before the first reconcile it starts at the latest month-end for checking and savings, and today for cash and credit cards (Chris, 2026-12-02).
+- Statement Details… on the ticking page reopens step 1 to correct it; ticks are kept (Chris, 2026-12-02).
 - Update Balance: quick adjustment entry, no ticking.
 - Credit cards reconcile the same way against the statement balance.
 
@@ -72,22 +72,22 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes.
 - No Enter-early / Skip — edit or delete the created entry instead.
 - Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
-- The schedule dialog: Name, Type, Frequency, Next due, Active, and for each line Account, Pay To/Receive From, Category (with the drop-down arrow) and Amount. Type says whether the amount is a payment or a deposit, so it is typed without a sign; a Group line uses a minus for a payment. (Windows, the Mac is still to do.)
-- Two tabs: **This Month** (what was entered: Status (Paid or Received), Pay To/Receive From, Account, Type, Method, Date, Payment and Deposit; Payments/Deposits totals, month arrows; the month between them opens a picker with a year's twelve months) and **All** (every schedule: Status (Active or Paused), Name, Pay To/Receive From (a Group with several payees shows how many), Type, Method (Payment, Deposit, or Transaction for a Group), Frequency, Next Due, Payment and Deposit; a Group's total goes in one of the two). Dates are right-aligned. Paused schedules are greyed out. The page opens on All. On both, double-click edits the schedule and right-click has Go to Transaction; on All that is the entry it made last (a Group lists its entries), and All also has Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
+- The schedule dialog: Name, Type, Frequency, Next due, Active, and for each line Account, Pay To/Receive From, Category (with the drop-down arrow) and Amount. Type says whether the amount is a payment or a deposit, so it is typed without a sign; a Group line uses a minus for a payment.
+- Two tabs: **This Month** (what was entered: Status (Paid or Received), Pay To/Receive From, Account, Type, Method, Date, Payment and Deposit; Payments/Deposits totals, month arrows; the month between them opens a picker with a year's twelve months) and **All** (every schedule: Status (Active or Paused), Name, Pay To/Receive From (a Group with several payees shows how many), Type, Method (Payment, Deposit, or Transaction for a Group), Frequency, Next Due, Payment and Deposit; a Group's total goes in one of the two). Dates are right-aligned. Paused schedules are greyed out. The page opens on All. On both, double-click edits the schedule and right-click has Go to Transaction; on All that is the entry it made last (a Group lists its entries), and All also has Delete (Chris, 2026-12-02).
 
 ### Memorized payees
 - Every new payee memorized automatically; last amount updated on each use.
 - The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
 - Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
-- Search, Edit, Delete, Merge/Rename. Last Used is right-aligned. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Search, Edit, Delete, Merge/Rename. Last Used is right-aligned. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02).
 - Auto-delete: Off (default) / 12 / 18 / 24 months unused.
 - No Renaming Rules.
 
 ### Categories
 - Nested parent:child up to 3 levels. Fields: Name, Type (Income / Expense; transfers shown as `[Account]`), Description, Hide.
-- Category and payee boxes complete while typing, like Quicken: the first name that starts with the text is filled in with the added part selected, and leaving the box in any way (Tab, Enter, the mouse) takes it. Backspace, Delete or Esc goes back to what was typed. The list below also has names that only contain the text; those are taken only when picked, so a new payee "Target" never becomes "Super Target". Leaving a category box, or Enter in it, also takes a subcategory or account that starts with the text (gro → Food:Groceries, sav → [Savings]), except after Esc. Merge/Rename only lists, so a rename can't turn into a merge (Chris, 2026-12-02; Windows, the Mac is still to do).
-- A category box can be typed in, or its arrow lists everything that is not hidden or closed: in the register, the Reconcile details (no transfers there), Edit payee and the schedule dialog. (Chris, 2026-12-02; Windows, the Mac is still to do).
-- All-categories list with search and type filter. No Group or Tax Line Item. Hidden categories are greyed out. Double-click edits; right-click → Edit or Delete (Chris, 2026-12-02; Windows, the Mac is still to do).
+- Category and payee boxes complete while typing, like Quicken: the first name that starts with the text is filled in with the added part selected, and leaving the box in any way (Tab, Enter, the mouse) takes it. Backspace, Delete or Esc goes back to what was typed. The list below also has names that only contain the text; those are taken only when picked, so a new payee "Target" never becomes "Super Target". Leaving a category box, or Enter in it, also takes a subcategory or account that starts with the text (gro → Food:Groceries, sav → [Savings]), except after Esc. Merge/Rename only lists, so a rename can't turn into a merge (Chris, 2026-12-02).
+- A category box can be typed in, or its arrow lists everything that is not hidden or closed: in the register, the Reconcile details (no transfers there), Edit payee and the schedule dialog. (Chris, 2026-12-02).
+- All-categories list with search and type filter. No Group or Tax Line Item. Hidden categories are greyed out. Double-click edits; right-click → Edit or Delete (Chris, 2026-12-02).
 
 ### Search
 - In-register filter, plus search across all accounts (payee, memo, amount, Chk #) with jump to transaction.
@@ -95,7 +95,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Backup
 - Back Up Now: save dialog.
 - Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Dad 2026-11-27.ldg`. If the app stays open overnight, the backup also runs when the date changes.
-- The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date of the last one is in the backup settings. Clicking the warning opens the backup settings. (Chris, 2026-12-02. The Mac still has to add "not set up" and the click.)
+- The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date of the last one is in the backup settings. Clicking the warning opens the backup settings. (Chris, 2026-12-02)
 - Restore: pick a backup; current file is copied aside first so the restore can be undone.
 
 ### Export
@@ -107,7 +107,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - View → Show Reconciled Dates: shows or hides the last reconcile date under each account in the sidebar. On by default; remembered per computer (Chris, 2026-12-02; Windows, the Mac is still to do).
 
 ### Date format
-- View → Date Format: M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02; Windows, the Mac is still to do).
+- View → Date Format: M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02).
 - Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year.
 
 ## Mac register (decided 2026-11-30)

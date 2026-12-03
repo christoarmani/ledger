@@ -13,6 +13,9 @@ final class RegisterState {
     private(set) var transferNames: [Int64: String] = [:]
     private(set) var categoryIds: [String: Int64] = [:]
     private(set) var transferIds: [String: Int64] = [:]
+    /// What the Payee and Category boxes suggest.
+    private(set) var payeeNames: [String] = []
+    private(set) var boxNames = BoxNames()
     var filter = ""
     /// Search scope: false filters this register, true searches every account.
     var allAccounts = false
@@ -20,6 +23,10 @@ final class RegisterState {
     var jumpTo: Int64?
     var editing: Int64?
     var draft = Draft()
+    /// The draft as the row was opened.
+    private(set) var original = Draft()
+    /// The filter text the register on screen was filtered by.
+    private(set) var appliedFilter = ""
     /// Bumped whenever the table must reload.
     private(set) var version = 0
     var shown: [RegisterLine] = []
@@ -31,6 +38,8 @@ final class RegisterState {
         self.file = file
         rows = try file.registerLines(accountId: accountId)
         (categoryNames, transferNames, categoryIds, transferIds) = try Self.categoryMaps(file)
+        payeeNames = try file.payees(search: "").map(\.name)
+        boxNames = try BoxNames(file, account: accountId)
         nextCheck = try file.nextCheckNumber(accountId: accountId)
         applyFilter()
     }
@@ -51,6 +60,7 @@ final class RegisterState {
             [r.payee, r.memo, r.chkNo, r.category, Format.money(abs(r.amountCents))]
                 .contains { $0.lowercased().contains(f) }
         }
+        if !allAccounts { appliedFilter = filter }
         version += 1
     }
 
@@ -58,32 +68,37 @@ final class RegisterState {
         // Rows carry no split lines; the full entry is fetched for the one row being edited.
         guard let line = rows.first(where: { $0.id == id }), let t = try? file?.transaction(id: id) else { return }
         draft = Draft(t, category: line.category)
+        original = draft
         editing = id
         version += 1
     }
 
     /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
-    /// Kept in memory only: after a restart new entries start at today.
+    /// A core date (YYYY-MM-DD), so View > Date Format can change. Kept in memory only: after a restart new entries start at today.
     static var lastNewDate: String?
 
     func beginNew() {
         draft = Draft()
-        draft.date = Self.lastNewDate ?? Format.today()
+        draft.date = Self.lastNewDate.map(Format.date) ?? Format.today()
+        original = draft
         editing = Self.newRow
         version += 1
     }
 
     func endEdit() { editing = nil; version += 1 }
 
-    /// True when no row is open, or only a blank new row nobody has typed in; then another row may be opened.
-    var canOpenAnother: Bool {
-        editing == nil || (editing == Self.newRow && draft.payee.isEmpty && draft.payment.isEmpty && draft.deposit.isEmpty
-                           && draft.category.isEmpty && draft.memo.isEmpty && draft.chk.isEmpty)
+    /// True for a new row nobody has typed in. A date or Clr alone isn't an entry.
+    var isBlankNew: Bool {
+        editing == Self.newRow && draft.payee.isEmpty && draft.payment.isEmpty && draft.deposit.isEmpty
+            && draft.category.isEmpty && draft.memo.isEmpty && draft.chk.isEmpty
     }
+
+    /// True when closing the row would lose something.
+    var isChanged: Bool { editing != nil && !isBlankNew && (editing == Self.newRow || draft != original) }
 
     /// The core input for the draft, or a message saying what's wrong.
     func input() -> Result<TxnInput, DraftError> {
-        guard let date = Format.iso(draft.date) else { return .failure("Enter the date as M/D/YYYY.") }
+        guard let date = Format.iso(draft.date) else { return .failure(DraftError("Enter the date as \(DateStyle.current.hint).")) }
         let pay = draft.payment.isEmpty ? 0 : parseMoney(text: draft.payment)
         let dep = draft.deposit.isEmpty ? 0 : parseMoney(text: draft.deposit)
         guard let pay, let dep else { return .failure("Enter the amount as a number, like 12.50.") }
@@ -120,7 +135,7 @@ struct DraftError: Error, ExpressibleByStringLiteral {
     init(_ m: String) { message = m }
 }
 
-struct Draft {
+struct Draft: Equatable {
     var date = ""
     var chk = ""
     var payee = ""
@@ -221,7 +236,7 @@ struct EditRow: View {
                 TextField("Date", text: $reg.draft.date).frame(width: Col.date).focused($focus, equals: .date)
                     .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in shiftDate(k.characters); return .handled }
                 TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
-                TextField("Payee", text: $reg.draft.payee).focused($focus, equals: .payee)
+                SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames).focused($focus, equals: .payee)
                 TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .payment).disabled(split)
                 Picker("Clr", selection: $reg.draft.cleared) {
@@ -236,7 +251,7 @@ struct EditRow: View {
             }
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
-                TextField("Category", text: $reg.draft.category).frame(width: Col.category)
+                SuggestField(title: "Category", text: $reg.draft.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: Col.category)
                     .focused($focus, equals: .category).disabled(split)
                 Button("Split…", action: onSplit).controlSize(.small)
                 TextField("Memo", text: $reg.draft.memo).focused($focus, equals: .memo)
@@ -247,7 +262,8 @@ struct EditRow: View {
         .font(TextSize.body())
         .controlSize(TextSize.controlSize())
         .monospacedDigit()
-        .onSubmit(onSave)
+        // Only from the keyboard: a click on a field in a selected table row also sends the field's action, which would save.
+        .onSubmit { if NSApp.currentEvent?.type == .keyDown { onSave() } }
         .onExitCommand(perform: onCancel)
         .onChange(of: focus) { old, _ in if old == .payee { onPayeeDone() } }
     }
@@ -259,7 +275,7 @@ struct EditRow: View {
         case "-": Calendar.current.date(byAdding: .day, value: -1, to: base)!
         default: Date()
         }
-        reg.draft.date = Format.dateFormat.string(from: new)
+        reg.draft.date = Format.date(new)
     }
 }
 
@@ -281,7 +297,7 @@ struct RegisterView: View {
             } else {
                 RegisterTable(reg: reg, version: reg.version,
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: payeeDone, onSplit: { splitting = true }) },
-                              menu: menu)
+                              open: open, menu: menu)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
             }
         }
@@ -290,8 +306,18 @@ struct RegisterView: View {
                 Text("This Account").tag(false)
                 Text("All Accounts").tag(true)
             }
-            .onChange(of: reg.filter) { reg.applyFilter() }
-            .onChange(of: reg.allAccounts) { reg.applyFilter() }
+            .onChange(of: reg.filter) { filterChanged() }
+            .onChange(of: reg.allAccounts) { filterChanged() }
+            .onAppear { model.closeEntry = { close(then: $0) } }
+            // Closing the window. Save is offered only when it would work, because the window closes either way.
+            .dismissalConfirmationDialog(reg.editing == RegisterState.newRow ? "Save this new entry?" : "Save changes to this entry?",
+                                         shouldPresent: reg.isChanged) {
+                if saveBlocked == nil { Button("Save") { save { reg.endEdit() } } }
+                Button("Don’t Save", role: .destructive) { reg.endEdit() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if let why = saveBlocked { Text(why) }
+            }
             .task(id: model.revision) { reload() }
             .task(id: model.jump) { takeJump() }
             .toolbar {
@@ -307,14 +333,15 @@ struct RegisterView: View {
                     .help("Reconcile")
                 }
                 ToolbarItem {
-                    Button("New Entry", systemImage: "square.and.pencil") { if reg.editing == nil { reg.beginNew() } }
+                    Button("New Entry", systemImage: "square.and.pencil") { close { reg.beginNew() } }
                         .keyboardShortcut("n")
                         .help("New Entry")
                 }
             }
             .sheet(isPresented: $splitting) { SplitEditor(reg: reg, onDone: applySplit) }
             .sheet(isPresented: $reconciling) {
-                ReconcileStartSheet(model: model, reg: reg, accountName: model.accounts.first { $0.id == reg.accountId }?.name ?? "") {
+                ReconcileStartSheet(model: model, accountId: reg.accountId, accountName: model.accounts.first { $0.id == reg.accountId }?.name ?? "",
+                                    priorCents: reg.rows.filter { $0.cleared == .reconciled }.reduce(0) { $0 + $1.amountCents }) {
                     openWindow(id: "reconcile", value: reg.accountId)
                 }
             }
@@ -324,6 +351,14 @@ struct RegisterView: View {
             } message: {
                 Text("Changing it will change your reconciled balance.")
             }
+    }
+
+    /// Why the open row can't be saved as the window closes, or nil.
+    private var saveBlocked: String? {
+        guard reg.isChanged else { return nil }
+        if reg.original.cleared == .reconciled { return "This entry is reconciled. To save it, choose Cancel, then Save on the row." }
+        if case .failure(let e) = reg.input() { return "It can’t be saved yet. \(e.message)" }
+        return nil
     }
 
     /// A search result in this account: clear the search and scroll the register to it.
@@ -358,10 +393,13 @@ struct RegisterView: View {
         }
     }
 
-    private func save() {
+    /// `then` runs once the entry is saved; Enter saves the row and opens a new blank one.
+    private func save() { save { reg.beginNew() } }
+
+    private func save(then: @escaping () -> Void) {
         guard let file = model.file, let id = reg.editing else { return }
         // Enter on an untouched new row saves nothing.
-        if id == RegisterState.newRow, reg.canOpenAnother { return }
+        if reg.isBlankNew { return }
         switch reg.input() {
         case .failure(let e): model.alert = e.message
         case .success(let input):
@@ -369,15 +407,46 @@ struct RegisterView: View {
             attempt({ allow in
                 if wasNew { _ = try file.addTransaction(input: input) } else { try file.editTransaction(id: id, input: input, allowReconciled: allow) }
             }, then: {
-                if wasNew { RegisterState.lastNewDate = Format.date(input.date) }
+                if wasNew { RegisterState.lastNewDate = input.date }
                 reload()
-                // Enter saves the row and opens a new blank one.
-                reg.beginNew()
+                then()
             })
         }
     }
 
-    private func cancel() { reg.endEdit() }
+    /// Esc.
+    private func cancel() { close {} }
+
+    /// Closes the row being edited, then runs `then`. If something was changed, asks Save / Don't Save / Cancel first;
+    /// Cancel, or an entry that can't be saved, keeps the row open and runs `cancelled` or nothing.
+    private func close(cancelled: () -> Void = {}, then: @escaping () -> Void) {
+        guard reg.isChanged else { if reg.editing != nil { reg.endEdit() }; then(); return }
+        let ask = NSAlert()
+        ask.messageText = reg.editing == RegisterState.newRow ? "Save this new entry?" : "Save changes to this entry?"
+        ask.addButton(withTitle: "Save")
+        ask.addButton(withTitle: "Cancel")
+        ask.addButton(withTitle: "Don’t Save")
+        switch ask.runModal() {
+        case .alertFirstButtonReturn: save { reg.endEdit(); then() }
+        case .alertThirdButtonReturn: reg.endEdit(); then()
+        default: cancelled()
+        }
+    }
+
+    /// Opens a saved entry in place of the row being edited.
+    private func open(_ id: Int64) {
+        guard id != reg.editing else { return }
+        close { reg.beginEdit(id) }
+    }
+
+    /// Filtering closes the row being edited; Cancel puts the old filter back. Asked after the view update, because the
+    /// question is modal and inside an update it is dropped.
+    private func filterChanged() {
+        guard !reg.allAccounts, reg.filter != reg.appliedFilter else { reg.applyFilter(); return }
+        DispatchQueue.main.async {
+            close(cancelled: { reg.filter = reg.appliedFilter }) { reg.applyFilter() }
+        }
+    }
 
     /// One line back from the split editor makes a normal entry again; several make a split entry.
     private func applySplit(_ lines: [SplitInput]) {
@@ -393,12 +462,13 @@ struct RegisterView: View {
         }
     }
 
-    /// Leaving Payee: complete to the first memorized payee that starts with what was typed, then fill its amount and category.
+    /// Leaving Payee with the whole name of a memorized payee (the box completes it while typing): fill its amount and category.
+    /// A saved payee that wasn't retyped stays as it is.
     private func payeeDone() {
         guard let file = model.file else { return }
         let typed = reg.draft.payee.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty,
-              let match = (try? file.payees(search: typed))?.first(where: { $0.name.lowercased().hasPrefix(typed.lowercased()) })
+        guard !typed.isEmpty, reg.draft.payee != reg.original.payee, let found = try? file.payees(search: typed),
+              let match = found.first(where: { $0.name == typed }) ?? found.first(where: { $0.name.caseInsensitiveCompare(typed) == .orderedSame })
         else { return }
         reg.draft.payee = match.name
         // Fill only an entry with no amount yet, so editing an old entry never overwrites it.
@@ -418,7 +488,7 @@ struct RegisterView: View {
         guard let file = model.file else { return [] }
         let t = row
         return [
-            ("Edit", { reg.beginEdit(t.id) }),
+            ("Edit", { open(t.id) }),
             (t.isVoid ? "Unvoid" : "Void", { attempt({ try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) }) }),
             ("Delete", { attempt({ try file.deleteTransaction(id: t.id, allowReconciled: $0) }) }),
         ]

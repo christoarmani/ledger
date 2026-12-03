@@ -1,14 +1,20 @@
 import SwiftUI
 
 /// Wireframe 5: statement details, or Update Balance (a quick adjustment with no ticking).
+/// With a `session`, it corrects the details of that open reconcile instead; ticks are kept.
 struct ReconcileStartSheet: View {
     let model: AppModel
-    let reg: RegisterState
+    let accountId: Int64
     let accountName: String
+    let priorCents: Int64
+    var session: ReconcileSession?
     /// Called after the session is started, to open the ticking window.
-    let onStarted: () -> Void
+    var onStarted: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
-    @State private var statementDate = Format.today()
+    @State private var statementDate = ""
+    @State private var suggested = ""
+    @State private var names = BoxNames()
+    @State private var maps: ([Int64: String], [Int64: String], [String: Int64], [String: Int64]) = ([:], [:], [:], [:])
     @State private var prior = ""
     @State private var ending = ""
     @State private var scAmount = ""
@@ -22,7 +28,7 @@ struct ReconcileStartSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(updatingBalance ? "Update Balance: \(accountName)" : "Reconcile: \(accountName)").font(.headline)
+            Text("\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)").font(.headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding([.horizontal, .top], 20)
             Form {
@@ -34,20 +40,8 @@ struct ReconcileStartSheet: View {
                     TextField("Prior balance", text: $prior)
                     TextField("Ending balance", text: $ending)
                     Section("Optional") {
-                        LabeledContent("Service charge") {
-                            HStack {
-                                TextField("Amount", text: $scAmount, prompt: Text("Amount")).labelsHidden()
-                                TextField("Date", text: $scDate, prompt: Text("Date")).labelsHidden()
-                                TextField("Category", text: $scCategory, prompt: Text("Category")).labelsHidden()
-                            }
-                        }
-                        LabeledContent("Interest earned") {
-                            HStack {
-                                TextField("Amount", text: $intAmount, prompt: Text("Amount")).labelsHidden()
-                                TextField("Date", text: $intDate, prompt: Text("Date")).labelsHidden()
-                                TextField("Category", text: $intCategory, prompt: Text("Category")).labelsHidden()
-                            }
-                        }
+                        lineFields("Interest earned", $intAmount, $intDate, $intCategory)
+                        lineFields("Service charge", $scAmount, $scDate, $scCategory)
                     }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
@@ -55,26 +49,66 @@ struct ReconcileStartSheet: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                if !updatingBalance {
-                    Button("Update Balance…") { updatingBalance = true; error = nil }
+                if !updatingBalance, session == nil {
+                    Button("Update Balance…") {
+                        updatingBalance = true; error = nil
+                        if statementDate == suggested { statementDate = Format.today() }  // not a statement date
+                    }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(updatingBalance ? "Update" : "Continue") { if updatingBalance { updateBalance() } else { start() } }
+                Button(updatingBalance ? "Update" : session == nil ? "Continue" : "Save") { if updatingBalance { updateBalance() } else { start() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
             }
             .padding(20)
         }
         .frame(width: 640)
-        .onAppear {
-            // Prior balance comes from the last reconcile: the sum of reconciled entries.
-            prior = Format.money(reg.rows.filter { $0.cleared == .reconciled }.reduce(0) { $0 + $1.amountCents })
+        .onAppear(perform: load)
+    }
+
+    private func lineFields(_ label: String, _ amount: Binding<String>, _ date: Binding<String>, _ category: Binding<String>) -> some View {
+        LabeledContent(label) {
+            HStack {
+                TextField("Amount", text: amount, prompt: Text("Amount")).labelsHidden()
+                // An empty date means the statement date, so that is what it shows.
+                TextField("Date", text: date, prompt: Text(statementDate.isEmpty ? "Date" : statementDate)).labelsHidden()
+                SuggestField(title: "Category", text: category, names: names.all, pick: names.pick, parts: true, prompt: Text("Category")).labelsHidden()
+            }
         }
     }
 
+    private func load() {
+        guard let file = model.file else { return }
+        // Prior balance comes from the last reconcile: the sum of reconciled entries.
+        prior = Format.money(priorCents)
+        do {
+            maps = try RegisterState.categoryMaps(file)
+            names = try BoxNames(file, transfers: false)
+            // The categories from last time. With no amount they are ignored.
+            let last = try file.statementCategories(accountId: accountId)
+            if let s = session {
+                statementDate = Format.date(s.statementDate)
+                ending = Format.money(s.endingBalanceCents)
+            } else if let today = Format.iso(Format.today()) {
+                suggested = Format.date(try file.suggestedStatementDate(accountId: accountId, today: today))
+                statementDate = suggested
+            }
+            (intAmount, intDate, intCategory) = fields(session?.interest, last.interest)
+            (scAmount, scDate, scCategory) = fields(session?.serviceCharge, last.serviceCharge)
+        } catch {
+            self.error = AppModel.message(error)
+        }
+    }
+
+    /// A line on the statement date keeps its date empty, so it follows a corrected statement date.
+    private func fields(_ line: StatementLine?, _ lastCategory: Int64?) -> (String, String, String) {
+        guard let l = line else { return ("", "", lastCategory.flatMap { maps.0[$0] } ?? "") }
+        return (Format.money(l.amountCents), l.date == session?.statementDate ? "" : Format.date(l.date), l.categoryId.flatMap { maps.0[$0] } ?? "")
+    }
+
     private func start() {
-        guard let date = Format.iso(statementDate) else { error = "Enter the statement date as M/D/YYYY."; return }
+        guard let date = Format.iso(statementDate) else { error = "Enter the statement date as \(DateStyle.current.hint)."; return }
         guard let end = parseMoney(text: ending) else { error = "Enter the ending balance."; return }
         let priorCents: Int64?
         if prior.isEmpty { priorCents = nil } else {
@@ -84,8 +118,13 @@ struct ReconcileStartSheet: View {
         guard case .ok(let sc) = line(scAmount, scDate, scCategory, date), case .ok(let int) = line(intAmount, intDate, intCategory, date) else { return }
         guard let file = model.file else { return }
         do {
-            try file.startReconcile(accountId: reg.accountId, statementDate: date, priorCents: priorCents, endingCents: end,
-                                    serviceCharge: sc, interest: int)
+            if session == nil {
+                try file.startReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end,
+                                        serviceCharge: sc, interest: int)
+            } else {
+                try file.updateReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end,
+                                         serviceCharge: sc, interest: int)
+            }
             model.changed()
             dismiss()
             onStarted()
@@ -100,10 +139,10 @@ struct ReconcileStartSheet: View {
     private func line(_ amount: String, _ date: String, _ category: String, _ statementDate: String) -> LineResult {
         if amount.isEmpty { return .ok(nil) }
         guard let cents = parseMoney(text: amount), cents > 0 else { error = "Enter the amount as a number, like 2.50."; return .bad }
-        guard let d = date.isEmpty ? statementDate : Format.iso(date) else { error = "Enter the date as M/D/YYYY."; return .bad }
+        guard let d = date.isEmpty ? statementDate : Format.iso(date) else { error = "Enter the date as \(DateStyle.current.hint)."; return .bad }
         var cat: Int64?
         if !category.isEmpty {
-            guard let c = reg.categoryIds[category.trimmingCharacters(in: .whitespaces).lowercased()] else {
+            guard let c = maps.2[category.trimmingCharacters(in: .whitespaces).lowercased()] else {
                 error = "There's no category named \(category)."; return .bad
             }
             cat = c
@@ -112,9 +151,9 @@ struct ReconcileStartSheet: View {
     }
 
     private func updateBalance() {
-        guard let date = Format.iso(statementDate) else { error = "Enter the date as M/D/YYYY."; return }
+        guard let date = Format.iso(statementDate) else { error = "Enter the date as \(DateStyle.current.hint)."; return }
         guard let target = parseMoney(text: ending) else { error = "Enter the balance."; return }
-        model.run { _ = try $0.updateBalance(accountId: reg.accountId, date: date, targetCents: target) }
+        model.run { _ = try $0.updateBalance(accountId: accountId, date: date, targetCents: target) }
         dismiss()
     }
 }
@@ -130,6 +169,8 @@ struct ReconcileWindow: View {
     @State private var status: ReconcileStatus?
     @State private var session: ReconcileSession?
     @State private var offerAdjustment = false
+    /// The open session, while its details are being corrected.
+    @State private var details: ReconcileSession?
 
     private var payments: [Txn] { items.filter { $0.amountCents < 0 } }
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
@@ -141,6 +182,7 @@ struct ReconcileWindow: View {
                 Text("Reconcile: \(accountName)").font(.headline)
                 Spacer()
                 if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
+                Button("Statement Details…") { details = session }.disabled(session == nil)
                 Button("Mark All", action: markAll)
             }
             .padding(20)
@@ -176,6 +218,9 @@ struct ReconcileWindow: View {
         .frame(minWidth: 860, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
+        .sheet(item: $details) { s in
+            ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
+        }
         .confirmationDialog("The difference isn't 0.00", isPresented: $offerAdjustment) {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}
@@ -193,7 +238,7 @@ struct ReconcileWindow: View {
                         .labelsHidden()
                 }
                 .width(24)
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76)
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
                 TableColumn("Chk #") { t in Text(t.chkNo) }.width(44)
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in Text(Format.money(abs(t.amountCents))).frame(maxWidth: .infinity, alignment: .trailing) }
@@ -225,3 +270,4 @@ struct ReconcileWindow: View {
 }
 
 extension Txn: Identifiable {}
+extension ReconcileSession: Identifiable { public var id: Int64 { accountId } }
