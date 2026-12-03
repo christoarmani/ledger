@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
         ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
         ShowBalanceItem.IsChecked = Prefs.ShowEndingBalance;
+        ShowReconciledItem.IsChecked = Prefs.ShowReconciledDates;
         Cols.Use(Prefs.TextSize);
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
         Format.DateStyle = Prefs.DateStyle;
@@ -305,7 +306,7 @@ public sealed partial class MainWindow : Window
         if (cents < 0) balance.Style = TextStyles.Negative;
         Grid.SetColumn(balance, 1);
         grid.Children.Add(balance);
-        if (a.LastReconciledOn is { } r)
+        if (Prefs.ShowReconciledDates && a.LastReconciledOn is { } r)
         {
             var rec = new TextBlock { Text = $"Reconciled {Format.Date(r)}", Style = TextStyles.SecondaryCaption };
             Grid.SetRow(rec, 1);
@@ -320,6 +321,16 @@ public sealed partial class MainWindow : Window
 
         var menu = new MenuFlyout();
         menu.Items.Add(MenuItem("Rename…", () => RenameAccount(a)));
+        // The type decides which group the account is listed in.
+        var types = new MenuFlyoutSubItem { Text = "Account Type" };
+        foreach (var (text, kind) in AccountTypes)
+        {
+            var type = new RadioMenuFlyoutItem { Text = text, GroupName = $"AccountType{a.Id}", IsChecked = kind == a.Kind };
+            type.Click += (_, _) => { if (kind != a.Kind) Mutate(f => f.SetAccountKind([a.Id], kind)); };
+            types.Items.Add(type);
+        }
+        menu.Items.Add(types);
+        menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
         menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(f => f.SetAccountClosed(a.Id, !a.Closed))));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
@@ -407,16 +418,56 @@ public sealed partial class MainWindow : Window
 
     // ---- Accounts ----
 
+    static readonly (string Text, AccountKind Kind)[] AccountTypes =
+        [("Checking", AccountKind.Checking), ("Savings", AccountKind.Savings), ("Credit Card", AccountKind.Credit), ("Cash", AccountKind.Cash)];
+
+    /// Changes the type of several accounts at once, so a whole import can be sorted into groups.
+    async void MoveAccounts()
+    {
+        if (_file is null) return;
+        Account[] accounts;
+        try { accounts = [.. _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed)]; }
+        catch (LedgerException ex) { await Dialogs.Error(Root, ex); return; }
+        var boxes = new List<CheckBox>();
+        var all = new CheckBox { Content = "Select All" };
+        all.Click += (_, _) => { var on = all.IsChecked == true; foreach (var b in boxes) b.IsChecked = on; };
+        // Under a heading for each type, in the sidebar's order.
+        var list = new StackPanel();
+        foreach (var kind in new[] { AccountKind.Checking, AccountKind.Cash, AccountKind.Savings, AccountKind.Credit })
+        {
+            var group = accounts.Where(a => a.Kind == kind).ToList();
+            if (group.Count == 0) continue;
+            list.Children.Add(new TextBlock
+            {
+                Text = AccountTypes.First(t => t.Kind == kind).Text,
+                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 4),
+            });
+            foreach (var a in group)
+            {
+                var b = new CheckBox { Content = a.Closed ? $"{a.Name} (closed)" : a.Name, Tag = a.Id };
+                b.Click += (_, _) => all.IsChecked = boxes.All(x => x.IsChecked == true) ? true : boxes.Any(x => x.IsChecked == true) ? null : false;
+                boxes.Add(b);
+                list.Children.Add(b);
+            }
+        }
+        var to = new ComboBox { Header = "Move to", ItemsSource = AccountTypes.Select(t => t.Text).ToList(), SelectedIndex = 1, HorizontalAlignment = HorizontalAlignment.Stretch };
+        long[] Ticked() => [.. boxes.Where(b => b.IsChecked == true).Select(b => (long)b.Tag)];
+        if (!await Dialogs.Form(Root, "Move Accounts", "Move", () => Ticked().Length == 0 ? "Tick the accounts to move." : null,
+            all, new ScrollViewer { Content = list, MaxHeight = 320 }, to)) return;
+        Mutate(f => f.SetAccountKind(Ticked(), AccountTypes[to.SelectedIndex].Kind));
+    }
+
     async void NewAccount_Click(object sender, RoutedEventArgs e)
     {
         if (_file is null) return;
         var name = new TextBox { Header = "Name" };
-        var kind = new ComboBox { Header = "Type", ItemsSource = new[] { "Checking", "Savings", "Credit Card", "Cash" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var kind = new ComboBox { Header = "Type", ItemsSource = AccountTypes.Select(t => t.Text).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var panel = new StackPanel { Spacing = 12, MinWidth = 300 };
         panel.Children.Add(name);
         panel.Children.Add(kind);
         if (!await Dialogs.Ask(Root, "New Account", panel, "Create")) return;
-        var k = new[] { AccountKind.Checking, AccountKind.Savings, AccountKind.Credit, AccountKind.Cash }[kind.SelectedIndex];
+        var k = AccountTypes[kind.SelectedIndex].Kind;
         Mutate(f => f.CreateAccount(name.Text.Trim(), k));
     }
 
@@ -476,6 +527,13 @@ public sealed partial class MainWindow : Window
         Prefs.ShowClosedAccounts = ShowClosedItem.IsChecked;
         Prefs.Save();
         Refresh();
+    }
+
+    void ShowReconciled_Click(object sender, RoutedEventArgs e)
+    {
+        Prefs.ShowReconciledDates = ShowReconciledItem.IsChecked;
+        Prefs.Save();
+        Refresh(reloadView: false);
     }
 
     void ShowBalance_Click(object sender, RoutedEventArgs e)

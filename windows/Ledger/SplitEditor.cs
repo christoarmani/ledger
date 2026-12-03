@@ -153,11 +153,16 @@ sealed partial class SplitEditor : Dialog
     }
 }
 
-/// Wireframe 4, like the Mac's TransferMoneySheet. From defaults to the account on screen.
+/// Wireframe 4, like the Mac's TransferMoneySheet, but From is always the account on screen. To starts as the
+/// account last used from there (kept in the .ldg file).
 sealed partial class TransferMoneyDialog : Dialog
 {
     readonly LedgerFile _file;
-    readonly ComboBox _from = new() { Header = "From", HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly Account _from;
+    /// The open accounts other than From, in the order To lists them.
+    readonly Account[] _others;
+    /// The setting that holds the last To account's id.
+    readonly string _key;
     readonly ComboBox _to = new() { Header = "To", HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox _amount = new() { Header = "Amount", PlaceholderText = "0.00" };
     readonly TextBox _date = new() { Header = "Date" };
@@ -176,18 +181,23 @@ sealed partial class TransferMoneyDialog : Dialog
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
 
-        _open = file.Accounts().Where(a => !a.Closed).ToArray();
-        _from.ItemsSource = _open.Select(a => a.Name).ToList();
-        _to.ItemsSource = _open.Select(a => a.Name).ToList();
-        _from.SelectedIndex = Math.Max(0, Array.FindIndex(_open, a => a.Id == fromAccount));
-        _to.SelectedIndex = _open.Length > 1 ? (_from.SelectedIndex == 0 ? 1 : 0) : -1;
+        var accounts = file.Accounts();
+        _from = accounts.First(a => a.Id == fromAccount);
+        _others = accounts.Where(a => !a.Closed && a.Id != fromAccount).ToArray();
+        _key = $"transfer.to.{fromAccount}";
+        var last = file.Setting(_key);
+        _to.ItemsSource = _others.Select(a => a.Name).ToList();
+        // The last one may have been closed or deleted since; then it's the first in the list, as before any transfer.
+        _to.SelectedIndex = Math.Max(_others.Length > 0 ? 0 : -1, Array.FindIndex(_others, a => a.Id.ToString() == last));
         _date.Text = Format.Date(DateOnly.FromDateTime(DateTime.Today));
 
         var panel = new StackPanel { Spacing = 12, Width = 360 };
-        foreach (var e in new FrameworkElement[] { _from, _to, _amount, _date, _memo, _error }) panel.Children.Add(e);
+        var from = new StackPanel { Spacing = 4 };
+        from.Children.Add(new TextBlock { Text = "From" });
+        from.Children.Add(new TextBlock { Text = _from.Name, Style = TextStyles.Secondary, TextWrapping = TextWrapping.Wrap });
+        foreach (var e in new FrameworkElement[] { from, _to, _amount, _date, _memo, _error }) panel.Children.Add(e);
         Content = panel;
 
-        _from.SelectionChanged += (_, _) => Update();
         _to.SelectionChanged += (_, _) => Update();
         _amount.TextChanged += (_, _) => Update();
         _date.TextChanged += (_, _) => Update();
@@ -196,17 +206,21 @@ sealed partial class TransferMoneyDialog : Dialog
         Opened += (_, _) => _amount.Focus(FocusState.Keyboard);
     }
 
-    readonly Account[] _open;
-
     DateOnly? Date => Format.ParseDate(_date.Text, DateOnly.FromDateTime(DateTime.Today));
     long? Cents => LedgerCoreMethods.ParseMoney(_amount.Text);
 
     void Update() => IsPrimaryButtonEnabled =
-        _from.SelectedIndex >= 0 && _to.SelectedIndex >= 0 && _from.SelectedIndex != _to.SelectedIndex && Cents > 0 && Date is not null;
+        _to.SelectedIndex >= 0 && Cents > 0 && Date is not null;
 
     void Transfer(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
-        try { Made = _file.TransferMoney(_open[_from.SelectedIndex].Id, _open[_to.SelectedIndex].Id, Cents!.Value, Format.Iso(Date!.Value), _memo.Text); }
+        var to = _others[_to.SelectedIndex];
+        try
+        {
+            // Before the transfer: if this fails, trying again can't make the transfer twice.
+            _file.SetSetting(_key, to.Id.ToString());
+            Made = _file.TransferMoney(_from.Id, to.Id, Cents!.Value, Format.Iso(Date!.Value), _memo.Text);
+        }
         catch (LedgerException e) { _error.Text = e.Message; args.Cancel = true; }
     }
 }

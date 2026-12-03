@@ -153,6 +153,9 @@ impl LedgerFile {
     pub fn rename_account(&self, id: i64, name: String) -> Result<(), Error> {
         self.l().rename_account(id, &name)
     }
+    pub fn set_account_kind(&self, ids: Vec<i64>, kind: AccountKind) -> Result<(), Error> {
+        self.l().set_account_kind(&ids, kind)
+    }
     pub fn reorder_accounts(&self, ids: Vec<i64>) -> Result<(), Error> {
         self.l().reorder_accounts(&ids)
     }

@@ -15,6 +15,7 @@ public sealed class Prefs
     public DateStyle DateStyle { get; set; } = DateStyle.Short;
     public bool ShowClosedAccounts { get; set; }
     public bool ShowEndingBalance { get; set; } = true;
+    public bool ShowReconciledDates { get; set; } = true;
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ledger", "settings.json");

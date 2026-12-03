@@ -19,11 +19,11 @@ Conventions:
 | `import_qif(qif_path, out_path, details_path?, today)` | Makes a **new** file. Returns the open file and an `ImportReport` (per-account balances, counts). |
 | `path()`, `undo()`, `can_undo()`, `setting(key)`, `set_setting(key, value?)`, `check_consistency()` | |
 
-Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (0/12/18/24). The apps keep their own
+Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (0/12/18/24), `transfer.to.<from id>` (the account id Transfer Money last sent to). The apps keep their own
 per-computer preferences (text size, last file) outside the `.ldg` file.
 
 ## Accounts
-`accounts()` (sidebar order), `create_account(name, kind)`, `rename_account`, `reorder_accounts(ids)`,
+`accounts()` (sidebar order), `create_account(name, kind)`, `rename_account`, `set_account_kind(ids, kind)` (one undo step), `reorder_accounts(ids)`,
 `set_account_closed`, `ending_balance` (includes post-dated), `balance_as_of(date)`, `cleared_balance`.
 `Account.last_reconciled_on` is the sidebar's reconcile date.
 
