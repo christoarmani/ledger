@@ -77,15 +77,19 @@ pub fn import_bytes(bytes: &[u8], out_path: &Path, details_path: Option<&Path>, 
         return invalid("This file has no accounts. Export from Quicken with all accounts selected.");
     }
     let mut ledger = Ledger::create(out_path)?;
-    let result = ledger.write_untracked(|tx| write_all(tx, &file));
-    let (mut report, unmatched) = match result {
-        Ok(r) => r,
+    match fill(&mut ledger, &file, details_path, today) {
+        Ok(report) => Ok((ledger, report)),
         Err(e) => {
+            // Any failure, or the retry would say the file already exists.
             drop(ledger);
             let _ = std::fs::remove_file(out_path);
-            return Err(e);
+            Err(e)
         }
-    };
+    }
+}
+
+fn fill(ledger: &mut Ledger, file: &qif::QifFile, details_path: Option<&Path>, today: NaiveDate) -> Result<ImportReport> {
+    let (mut report, unmatched) = ledger.write_untracked(|tx| write_all(tx, file))?;
     ledger.check_consistency()?;
     for a in &mut report.accounts {
         a.ending_balance_cents = ledger.ending_balance(a.id)?;
@@ -94,7 +98,7 @@ pub fn import_bytes(bytes: &[u8], out_path: &Path, details_path: Option<&Path>, 
     if let Some(p) = details_path {
         std::fs::write(p, details(&report, &unmatched))?;
     }
-    Ok((ledger, report))
+    Ok(report)
 }
 
 fn details(r: &ImportReport, unmatched: &[String]) -> String {

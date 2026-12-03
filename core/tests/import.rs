@@ -86,3 +86,12 @@ fn imported_payees_remember_their_transfer_account() {
         assert_eq!(l.payee_defaults(name).unwrap().unwrap().transfer_account_id, Some(savings), "{name}");
     }
 }
+
+#[test]
+fn a_failed_import_leaves_no_file_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("A.ldg");
+    assert!(import_qif(fixture(), &out, Some(&dir.path().join("missing").join("details.txt")), today()).is_err());
+    assert!(!out.exists());
+    import_qif(fixture(), &out, None, today()).unwrap();
+}
