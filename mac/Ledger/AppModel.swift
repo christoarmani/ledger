@@ -9,6 +9,8 @@ final class AppModel {
     var alert: String?
     /// File > Export CSV shows its sheet on the main window.
     var exporting = false
+    /// File > New Account shows its sheet on the main window.
+    var creatingAccount = false
     /// Sidebar data, reloaded after every change.
     private(set) var accounts: [Account] = []
     private(set) var balances: [Int64: Int64] = [:]

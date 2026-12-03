@@ -56,7 +56,18 @@ struct PayeesView: View {
             .padding(12)
         }
         .searchable(text: $search, prompt: "Search payees")
+        .task(id: "\(model.revision) \(search)") { reload() }
+        .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames, boxNames: boxNames) }
+        .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0.payee, suggested: $0.into) }
+        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { d in
+            Button("Delete", role: .destructive) { model.run { try $0.deletePayee(id: d.id) } }
+        } message: { _ in
+            Text("It's removed from the autofill list. Register entries keep this payee.")
+        }
+        .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
+            ToolbarGap()
             ToolbarItem {
                 Menu("Possible Merges", systemImage: "arrow.triangle.merge") {
                     if merges.isEmpty { Text("No payees look alike") }
@@ -67,15 +78,6 @@ struct PayeesView: View {
                 }
                 .help("Possible Merges")
             }
-        }
-        .task(id: "\(model.revision) \(search)") { reload() }
-        .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames, boxNames: boxNames) }
-        .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0.payee, suggested: $0.into) }
-        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            presenting: deleting) { d in
-            Button("Delete", role: .destructive) { model.run { try $0.deletePayee(id: d.id) } }
-        } message: { _ in
-            Text("It's removed from the autofill list. Register entries keep this payee.")
         }
     }
 
@@ -294,6 +296,11 @@ struct CategoriesView: View {
             editing = rows.first { ids.contains($0.id) }
         }
         .searchable(text: $search, prompt: "Search categories")
+        .task(id: "\(model.revision) \(search) \(String(describing: filter))") { reload() }
+        .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: rows.filter { $0.depth < 3 }, parentId: selection) }
+        .sheet(item: $editing) { CategorySheet(model: model, category: $0, parents: [], parentId: nil) }
+        .sheet(item: $deleting) { c in CategoryDeleteSheet(model: model, category: c, others: rows.filter { $0.id != c.id }) }
+        .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $filter) {
@@ -304,14 +311,11 @@ struct CategoriesView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
+            ToolbarGap()
             ToolbarItem(placement: .primaryAction) {
                 Button("New Category…", systemImage: "plus") { creating = true }.help("New Category")
             }
         }
-        .task(id: "\(model.revision) \(search) \(String(describing: filter))") { reload() }
-        .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: rows.filter { $0.depth < 3 }, parentId: selection) }
-        .sheet(item: $editing) { CategorySheet(model: model, category: $0, parents: [], parentId: nil) }
-        .sheet(item: $deleting) { c in CategoryDeleteSheet(model: model, category: c, others: rows.filter { $0.id != c.id }) }
     }
 
     private func reload() {

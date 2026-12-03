@@ -26,6 +26,16 @@ struct ScheduledView: View {
         VStack(spacing: 0) {
             if tab == .month { monthTable } else { allTable }
         }
+        .task(id: "\(model.revision) \(month.year ?? 0) \(month.month ?? 0)") { reload() }
+        .sheet(isPresented: $creating) { ScheduleEditor(model: model, schedule: nil) }
+        .sheet(item: $editing) { ScheduleEditor(model: model, schedule: $0) }
+        .confirmationDialog("Delete “\(deleting?.input.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { d in
+            Button("Delete Schedule", role: .destructive) { model.run { try $0.deleteSchedule(id: d.id) } }
+        } message: { _ in
+            Text("Entries it already made stay in the registers.")
+        }
+        .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $tab) {
@@ -35,18 +45,10 @@ struct ScheduledView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
+            ToolbarGap()
             ToolbarItem(placement: .primaryAction) {
                 Button("New Schedule…", systemImage: "plus") { creating = true }.help("New Schedule")
             }
-        }
-        .task(id: "\(model.revision) \(month.year ?? 0) \(month.month ?? 0)") { reload() }
-        .sheet(isPresented: $creating) { ScheduleEditor(model: model, schedule: nil) }
-        .sheet(item: $editing) { ScheduleEditor(model: model, schedule: $0) }
-        .confirmationDialog("Delete “\(deleting?.input.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            presenting: deleting) { d in
-            Button("Delete Schedule", role: .destructive) { model.run { try $0.deleteSchedule(id: d.id) } }
-        } message: { _ in
-            Text("Entries it already made stay in the registers.")
         }
     }
 

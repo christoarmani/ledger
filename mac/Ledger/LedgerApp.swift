@@ -33,15 +33,14 @@ struct LedgerApp: App {
         Window("Ledger", id: "main") {
             Group {
                 if let p = model.pendingImport {
-                    ImportCheckView(model: model, report: p.report)
+                    ImportCheckView(model: model, report: p.report).textControlSize()
                 } else if model.file != nil {
                     MainView(model: model)
                 } else {
-                    FirstRunView(model: model)
+                    FirstRunView(model: model).textControlSize()
                 }
             }
             .font(TextSize.body(textSize))
-            .controlSize(TextSize.controlSize(min(max(textSize, 0), 2)))
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
             .onAppear { delegate.model = model }
@@ -53,6 +52,7 @@ struct LedgerApp: App {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
             }
             CommandGroup(replacing: .newItem) {
+                Button("New Account…") { model.creatingAccount = true }.disabled(model.file == nil)
                 Button("Close File") { model.leaving { model.close() } }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(model.file == nil)

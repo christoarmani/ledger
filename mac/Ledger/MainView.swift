@@ -19,7 +19,6 @@ struct MainView: View {
     @State private var selection: Int64?
     /// The sidebar's highlight; goes back to `selection` when leaving is canceled.
     @State private var highlighted: Int64?
-    @State private var newAccount = false
     @State private var transfer = false
     @State private var moving = false
     /// Shown at the bottom of the sidebar only when backups have a problem (Chris, 2026-12-02: stock Label).
@@ -89,6 +88,7 @@ struct MainView: View {
                 if (try? file.setting(key: "backup.folder")) == nil { backupProblem = "Backup not set up"; return }
                 backupProblem = s.lastError ?? (s.warning ? s.daysSince.map { "No backup for \($0) days" } ?? "No backup yet" : nil)
             }
+            .textControlSize()
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
             .contextMenu(forSelectionType: Int64.self) { ids in
                 if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
@@ -103,12 +103,6 @@ struct MainView: View {
                     Button(a.closed ? "Reopen Account" : "Close Account") {
                         model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
                     }
-                }
-            }
-            .toolbar {
-                ToolbarItem {
-                    Button("New Account…", systemImage: "plus") { newAccount = true }
-                        .help("New Account")
                 }
             }
         } detail: {
@@ -132,11 +126,11 @@ struct MainView: View {
         }
         .onChange(of: selection) { highlighted = selection }
         .onChange(of: model.jump) { _, j in if let j { selection = j.accountId } }
-        .sheet(isPresented: $model.exporting) { ExportSheet(model: model) }
-        .sheet(isPresented: $newAccount) { NewAccountSheet(model: model) }
-        .sheet(isPresented: $moving) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }) }
+        .sheet(isPresented: $model.exporting) { ExportSheet(model: model).textControlSize() }
+        .sheet(isPresented: $model.creatingAccount) { NewAccountSheet(model: model).textControlSize() }
+        .sheet(isPresented: $moving) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }
         .sheet(isPresented: $transfer) {
-            if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from) }
+            if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
         }
         .toolbar {
             ToolbarItem {
@@ -145,6 +139,14 @@ struct MainView: View {
                     .disabled(!canTransfer)
             }
         }
+    }
+}
+
+/// Keeps toolbar icons in a circle of their own; without it macOS 26+ joins neighbors into one pill (Chris, 2026-12-03).
+/// Goes before each page's own items, to part them from Transfer Money: at the end of MainView's toolbar it is dropped.
+struct ToolbarGap: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
     }
 }
 

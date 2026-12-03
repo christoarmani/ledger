@@ -177,6 +177,16 @@ enum TextSize {
     static var scale: CGFloat { [12.0 / 13, 1, 15.0 / 13][current] }
 }
 
+/// View > Text Size for a page's or sheet's controls. Never put it around a `.toolbar` or the NavigationSplitView:
+/// it reaches the toolbar too and squeezes its round buttons into ovals.
+private struct TextControlSize: ViewModifier {
+    @AppStorage(TextSize.key) private var textSize = 1
+    func body(content: Content) -> some View { content.controlSize(TextSize.controlSize(min(max(textSize, 0), 2))) }
+}
+extension View {
+    func textControlSize() -> some View { modifier(TextControlSize()) }
+}
+
 enum Col {
     static var date: CGFloat { 92 * TextSize.scale }
     static var chk: CGFloat { 56 * TextSize.scale }
@@ -320,24 +330,6 @@ struct RegisterView: View {
             }
             .task(id: model.revision) { reload() }
             .task(id: model.jump) { takeJump() }
-            .toolbar {
-                ToolbarItem {
-                    Button("Reconcile…", systemImage: "checkmark.circle") {
-                        // An unfinished reconcile (Finish Later) resumes at the ticking step.
-                        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
-                            openWindow(id: "reconcile", value: reg.accountId)
-                        } else {
-                            reconciling = true
-                        }
-                    }
-                    .help("Reconcile")
-                }
-                ToolbarItem {
-                    Button("New Entry", systemImage: "square.and.pencil") { close { reg.beginNew() } }
-                        .keyboardShortcut("n")
-                        .help("New Entry")
-                }
-            }
             .sheet(isPresented: $splitting) { SplitEditor(reg: reg, onDone: applySplit) }
             .sheet(isPresented: $reconciling) {
                 ReconcileStartSheet(model: model, accountId: reg.accountId, accountName: model.accounts.first { $0.id == reg.accountId }?.name ?? "",
@@ -350,6 +342,27 @@ struct RegisterView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Changing it will change your reconciled balance.")
+            }
+            .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
+            .toolbar {
+                ToolbarGap()
+                ToolbarItem {
+                    Button("Reconcile…", systemImage: "checkmark.circle") {
+                        // An unfinished reconcile (Finish Later) resumes at the ticking step.
+                        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
+                            openWindow(id: "reconcile", value: reg.accountId)
+                        } else {
+                            reconciling = true
+                        }
+                    }
+                    .help("Reconcile")
+                }
+                ToolbarGap()
+                ToolbarItem {
+                    Button("New Entry", systemImage: "square.and.pencil") { close { reg.beginNew() } }
+                        .keyboardShortcut("n")
+                        .help("New Entry")
+                }
             }
     }
 
