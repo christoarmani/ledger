@@ -39,7 +39,8 @@ jobs:
           test -f "$APP/Ledger.pri" && test -f "$APP/coreclr.dll"
           # Not "Ledger": Velopack owns %LOCALAPPDATA%\<packId> and deletes it on uninstall, and the app keeps its
           # preferences in %LOCALAPPDATA%\Ledger. Never change the id, or installed copies stop finding updates.
-          vpk-tool/vpk pack --packId LedgerApp --packTitle Ledger --packAuthors christoarmani --packVersion "$VERSION" --packDir "$APP" --mainExe Ledger.exe --outputDir dist
+          # Start menu only. The default also puts an icon on the desktop.
+          vpk-tool/vpk pack --packId LedgerApp --packTitle Ledger --packAuthors christoarmani --packVersion "$VERSION" --packDir "$APP" --mainExe Ledger.exe --shortcuts StartMenuRoot --outputDir dist
           ls -l dist
       - name: Publish
         if: github.ref_type == 'tag' && github.event_name == 'push'
