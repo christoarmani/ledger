@@ -114,3 +114,23 @@ fn backup_onto_the_open_file_is_refused() {
     // The same name in another folder is fine.
     l.backup_to(&folder.join("Dad.ldg")).unwrap();
 }
+
+#[test]
+fn restores_in_a_row_each_keep_their_own_copy() {
+    let (dir, mut l, folder) = setup();
+    let backup = folder.join("manual.ldg");
+    l.backup_to(&backup).unwrap();
+    for name in ["First", "Second", "Third"] {
+        l.create_account(name, AccountKind::Savings).unwrap();
+        l.restore(&backup).unwrap();
+    }
+    drop(l);
+    let mut kept: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("Dad before-restore "))
+        .map(|p| Ledger::open(p).unwrap().accounts().unwrap().last().unwrap().name.clone())
+        .collect();
+    kept.sort();
+    assert_eq!(kept, ["First", "Second", "Third"]);
+}

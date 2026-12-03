@@ -94,7 +94,7 @@ impl Ledger {
     }
 
     /// Replaces this file with the backup at `from`. The current file is first copied beside it as
-    /// "<Owner> before-restore YYYY-MM-DD HHMM.ldg" so the restore can be undone.
+    /// "<Owner> before-restore YYYY-MM-DD HHMMSS.ldg" so the restore can be undone.
     /// On any failure this object still holds the original file, open.
     pub fn restore(&mut self, from: &Path) -> Result<()> {
         let path = self.path.clone();
@@ -113,7 +113,7 @@ impl Ledger {
         let owner = self.owner();
         drop(std::mem::replace(&mut self.conn, Connection::open_in_memory()?));
         // 3. Keep the current file aside.
-        let aside = dir.join(format!("{owner} before-restore {}.ldg", Local::now().format("%Y-%m-%d %H%M")));
+        let aside = unused(&dir, &format!("{owner} before-restore {}", Local::now().format("%Y-%m-%d %H%M%S")));
         if let Err(e) = std::fs::copy(&path, &aside) {
             let _ = std::fs::remove_file(&staged);
             *self = Ledger::open(&path)?;
@@ -134,6 +134,17 @@ impl Ledger {
             }
         }
     }
+}
+
+/// "<stem>.ldg", or "<stem> (2).ldg" and so on if that exists. Never an existing file.
+fn unused(dir: &Path, stem: &str) -> PathBuf {
+    let mut p = dir.join(format!("{stem}.ldg"));
+    let mut n = 2;
+    while p.exists() {
+        p = dir.join(format!("{stem} ({n}).ldg"));
+        n += 1;
+    }
+    p
 }
 
 /// Deletes the oldest automatic backups beyond 30. Only names exactly "<Owner> YYYY-MM-DD.ldg" are touched.

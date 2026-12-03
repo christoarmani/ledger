@@ -96,7 +96,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Back Up Now: save dialog. Saving over the open file is refused.
 - Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Dad 2026-11-27.ldg`. If the app stays open overnight, the backup also runs when the date changes.
 - The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date of the last one is in the backup settings. Clicking the warning opens the backup settings. (Chris, 2026-12-02)
-- Restore: pick a backup; current file is copied aside first so the restore can be undone.
+- Restore: pick a backup; current file is copied aside first so the restore can be undone. Each restore makes its own copy and never overwrites an earlier one (`Dad before-restore 2026-11-27 141530.ldg`).
 
 ### Export
 - File → Export → CSV: all transactions, or one account, for a date range. One row per split line (date, account, Chk #, payee, category, memo, amount, Clr). Opens in Excel or Numbers. This covers tax time until reports exist, and means the data is never locked in.
