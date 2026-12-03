@@ -343,3 +343,15 @@ fn csv_export_keeps_to_its_dates_and_account() {
     assert_eq!(l.export_csv(&path, None, ymd(2026, 1, 3), ymd(2026, 1, 3)).unwrap(), 2);
     assert_eq!(l.export_csv(&path, None, ymd(2026, 2, 1), ymd(2026, 2, 28)).unwrap(), 0);
 }
+
+#[test]
+fn a_bad_schedule_can_be_paused_but_not_turned_on() {
+    let (_d, mut l, chk, _) = setup();
+    let mut s = bill(chk, ymd(2026, 1, 1), 1);
+    s.lines[0].splits[0].transfer_account_id = Some(chk);
+    s.active = false;
+    let id = l.create_schedule(&s).unwrap();
+    assert_eq!(l.run_due_schedules(ymd(2026, 3, 1)).unwrap(), 0);
+    s.active = true;
+    assert!(matches!(l.edit_schedule(id, &s), Err(Error::Invalid(_))));
+}
