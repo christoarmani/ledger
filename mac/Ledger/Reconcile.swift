@@ -219,6 +219,7 @@ struct ReconcileWindow: View {
         .frame(minWidth: 860, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
+        .onChange(of: model.file == nil) { _, closed in if closed { dismiss() } }
         .sheet(item: $details) { s in
             ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
         }
