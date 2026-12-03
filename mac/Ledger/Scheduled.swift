@@ -287,7 +287,10 @@ struct ScheduleEditor: View {
                         ForEach($lines) { $l in
                             GridRow {
                                 Picker("Account", selection: $l.account) {
-                                    ForEach(open, id: \.id) { Text($0.name).tag($0.id) }
+                                    // A line saved on an account closed since still shows it.
+                                    ForEach(model.accounts.filter { !$0.closed || $0.id == l.account }, id: \.id) {
+                                        Text($0.closed ? "\($0.name) (closed)" : $0.name).tag($0.id)
+                                    }
                                 }
                                 .labelsHidden().frame(width: 130)
                                 SuggestField(title: "Pay To/Receive From", text: $l.payee, names: payeeNames, prompt: Text("")).labelsHidden()
