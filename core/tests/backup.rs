@@ -44,7 +44,7 @@ fn pruning_keeps_30_and_leaves_others_alone() {
         let day = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap() + chrono::Days::new(i - 1);
         std::fs::write(folder.join(format!("Dad {day}.ldg")), b"x").unwrap();
     }
-    for other in ["Dad 2025-01-01 copy.ldg", "Dad backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+    for other in ["Dad 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
         std::fs::write(folder.join(other), b"x").unwrap();
     }
     l.daily_backup_if_due(d(27)).unwrap();
@@ -53,7 +53,7 @@ fn pruning_keeps_30_and_leaves_others_alone() {
     assert_eq!(ours, 30);
     assert!(names.contains(&"Dad 2026-11-27.ldg".to_string()));
     assert!(!names.contains(&"Dad 2025-01-01.ldg".to_string()), "oldest pruned");
-    for other in ["Dad 2025-01-01 copy.ldg", "Dad backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+    for other in ["Dad 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
         assert!(names.contains(&other.to_string()), "{other} kept");
     }
 }

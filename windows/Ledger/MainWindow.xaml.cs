@@ -276,7 +276,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileSavePicker(AppWindow.Id)
         {
             // Not the automatic backup's name: those are cleaned up after 30.
-            SuggestedFileName = $"{Path.GetFileNameWithoutExtension(_file.Path())} backup {Format.Iso(DateOnly.FromDateTime(DateTime.Today))}",
+            SuggestedFileName = $"Backup {Format.Iso(DateOnly.FromDateTime(DateTime.Today))}",
             DefaultFileExtension = ".ldg",
             CommitButtonText = "Back Up",
         };
