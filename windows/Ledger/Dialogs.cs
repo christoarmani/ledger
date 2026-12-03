@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -35,6 +37,70 @@ partial class Dialog : ContentDialog
     }
 }
 
+/// The bar above the page: what just worked, with one button. It closes by itself, but not while the mouse or the keyboard
+/// is in it. For anything Undo can reverse and for success messages; dialogs are for real choices and errors (Chris, 2026-12-03).
+static class Notice
+{
+    static InfoBar _bar = null!;
+    static Action _undo = null!;
+    /// Opens or closes the bar without moving the register's new row out of view.
+    static Action<Action> _resize = null!;
+    static DispatcherQueueTimer _timer = null!;
+    static Action? _click;
+    static bool _mouseIn;
+
+    internal static void Attach(InfoBar bar, Action undo, Action<Action> resize)
+    {
+        (_bar, _undo, _resize) = (bar, undo, resize);
+        _timer = bar.DispatcherQueue.CreateTimer();
+        _timer.Interval = TimeSpan.FromSeconds(10);
+        _timer.Tick += (_, _) => { if (!_mouseIn && !HasFocus()) Close(); };
+        bar.PointerEntered += (_, _) => _mouseIn = true;
+        bar.PointerExited += (_, _) => _mouseIn = false;
+        bar.Closed += (_, _) => { _timer.Stop(); _mouseIn = false; };
+        ((Button)bar.ActionButton).Click += (_, _) => { var click = _click; Close(); click?.Invoke(); };
+    }
+
+    static bool HasFocus()
+    {
+        var e = _bar.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+        for (; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e)) if (e == _bar) return true;
+        return false;
+    }
+
+    internal static void Show(string title, string message = "", string? button = null, Action? click = null)
+    {
+        _timer.Stop();
+        _bar.IsOpen = false; // opening is what a screen reader announces
+        _bar.Title = title;
+        _bar.Message = message;
+        _click = click;
+        _bar.ActionButton.Content = button;
+        _bar.ActionButton.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
+        _resize(() => _bar.IsOpen = true);
+        _timer.Start();
+    }
+
+    static void Close()
+    {
+        if (_bar.IsOpen) _resize(() => _bar.IsOpen = false);
+    }
+
+    /// For a file that was just written.
+    internal static void Saved(string title, string message, string path) => Show(title, message, "Show in Folder", () => ShowInFolder(path));
+
+    internal static void ShowInFolder(string path) => Process.Start("explorer.exe", $"/select,\"{Path.GetFullPath(path)}\"")?.Dispose();
+
+    /// Call after the page has been refreshed: any later change closes the bar, because Undo reverses only the latest one.
+    internal static void Deleted(string what, string message = "") => Show($"Deleted {what}", message, "Undo", _undo);
+
+    /// The file changed, so an Undo on offer would now reverse something else.
+    internal static void FileChanged()
+    {
+        if (_click == _undo) Close();
+    }
+}
+
 /// Stock ContentDialogs for messages, confirmations, simple input and core errors.
 static class Dialogs
 {
@@ -50,14 +116,9 @@ static class Dialogs
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 
-    /// Core errors carry a message meant for the user; anything else is unexpected.
-    public static Task Error(XamlRoot root, Exception e) => e switch
-    {
-        LedgerException.TooNew => Message(root, "Can't open this file", "This file was made by a newer version of Ledger. Update Ledger, then open it again."),
-        LedgerException.Db or LedgerException.Io => Message(root, "Something went wrong", e.Message),
-        LedgerException => Message(root, "Ledger", e.Message),
-        _ => Message(root, "Something went wrong", e.Message),
-    };
+    /// `failed` says what didn't work ("Couldn't restore"); the text is the core's own message.
+    public static Task Error(XamlRoot root, string failed, Exception e) => Message(root, failed,
+        e is LedgerException.TooNew ? "This file was made by a newer version of Ledger. Update Ledger, then open it again." : e.Message);
 
     /// Shows `content` with `ok` and `no`; returns true on `ok`.
     public static async Task<bool> Ask(XamlRoot root, string title, UIElement content, string ok, string no = "Cancel")

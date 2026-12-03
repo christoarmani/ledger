@@ -99,7 +99,6 @@
                     x:Name="List"
                     BorderBrush="{ThemeResource RowStripeBrush}"
                     SelectionMode="Single"
-                    ScrollViewer.VerticalScrollBarVisibility="Hidden"
                     ItemTemplateSelector="{StaticResource Templates}"
                     ItemContainerStyleSelector="{StaticResource Styles}"
                     PreviewKeyDown="List_PreviewKeyDown"

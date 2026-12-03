@@ -52,7 +52,7 @@ public sealed partial class ReconcileView : UserControl
             Deposits.ItemsSource = items.Where(t => t.AmountCents >= 0).Select(Item).ToList();
             ShowStatus();
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this reconcile", e); }
     }
 
     static TickItem Item(Txn t) => new()
@@ -84,7 +84,7 @@ public sealed partial class ReconcileView : UserControl
             ShowStatus();
             _changed();
         }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); Reload(); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't tick this entry", ex); Reload(); }
     }
 
     /// Back to the statement details, to fix a wrong date, balance, service charge or interest. Ticks are kept.
@@ -96,14 +96,14 @@ public sealed partial class ReconcileView : UserControl
             var dialog = new ReconcileStartDialog(XamlRoot, _file, new Names(_file), _accountId, _accountName, session.PriorBalanceCents, session);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't change the statement details", ex); return; }
         _changed();
         Reload();
     }
 
-    void MarkAll_Click(object sender, RoutedEventArgs e) => Run(() => _file.MarkAll(_accountId), close: false);
+    void MarkAll_Click(object sender, RoutedEventArgs e) => Run("Couldn't mark all", () => _file.MarkAll(_accountId), close: false);
 
-    void Cancel_Click(object sender, RoutedEventArgs e) => Run(() => _file.CancelReconcile(_accountId), close: true);
+    void Cancel_Click(object sender, RoutedEventArgs e) => Run("Couldn't cancel the reconcile", () => _file.CancelReconcile(_accountId), close: true);
 
     /// Finish Later just leaves; pressing Reconcile again resumes here.
     void FinishLater_Click(object sender, RoutedEventArgs e) => _close();
@@ -111,17 +111,17 @@ public sealed partial class ReconcileView : UserControl
     async void Done_Click(object sender, RoutedEventArgs e)
     {
         if (_status is not { } s) return;
-        if (s.DifferenceCents == 0) { Run(() => _file.FinishReconcile(_accountId, false), close: true); return; }
+        if (s.DifferenceCents == 0) { Run("Couldn't finish the reconcile", () => _file.FinishReconcile(_accountId, false), close: true); return; }
         if (await Dialogs.Confirm(XamlRoot, "The difference isn't 0.00",
                 $"Ledger can add a Balance Adjustment entry of {Format.Money(s.DifferenceCents)} so the account matches the statement.",
                 "Add Adjustment and Finish", "Keep Reconciling"))
-            Run(() => _file.FinishReconcile(_accountId, true), close: true);
+            Run("Couldn't finish the reconcile", () => _file.FinishReconcile(_accountId, true), close: true);
     }
 
-    async void Run(Action change, bool close)
+    async void Run(string failed, Action change, bool close)
     {
         try { change(); }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, ex); return; }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, failed, ex); return; }
         _changed();
         if (close) _close();
         else Reload();

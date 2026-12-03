@@ -39,7 +39,7 @@
         </Grid>
         <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16" Padding="16,0">
             <Grid RowDefinitions="Auto,*">
-                <TextBlock Text="Payments and Checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
+                <TextBlock Text="Payments and checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
                     <ListView x:Name="Payments" BorderBrush="{ThemeResource RowStripeBrush}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
                               ItemContainerStyle="{StaticResource TickRow}" />
@@ -56,11 +56,11 @@
         <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24" Padding="16,12"
               BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <StackPanel>
-                <TextBlock Text="Cleared Balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="Cleared balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="ClearedText" FontWeight="SemiBold" />
             </StackPanel>
             <StackPanel Grid.Column="1">
-                <TextBlock Text="Statement Ending Balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="Statement ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="EndingText" FontWeight="SemiBold" />
             </StackPanel>
             <StackPanel Grid.Column="2">
