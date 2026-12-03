@@ -73,3 +73,16 @@ fn import_refuses_existing_file() {
     let _ = import(&dir, "A.ldg");
     assert!(import_qif(fixture(), &dir.path().join("A.ldg"), None, today()).is_err());
 }
+
+#[test]
+fn imported_payees_remember_their_transfer_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let qif = "!Option:AutoSwitch\n!Account\nNChecking\nTBank\n^\nNSavings\nTBank\n^\n!Clear:AutoSwitch\n!Account\nNChecking\nTBank\n^\n\
+               !Type:Bank\nD1/5/2026\nT-50.00\nPMonthly Transfer\nL[Savings]\n^\nD1/6/2026\nT-20.00\nPUsed Transfer\nL[Savings]\n^\n\
+               !Type:Memorized\nKP\nPMonthly Transfer\nT-50.00\nL[Savings]\n^\n";
+    let (l, _) = ledger_core::import::import_bytes(qif.as_bytes(), &dir.path().join("T.ldg"), None, today()).unwrap();
+    let savings = l.accounts().unwrap().into_iter().find(|a| a.name == "Savings").unwrap().id;
+    for name in ["Monthly Transfer", "Used Transfer"] {
+        assert_eq!(l.payee_defaults(name).unwrap().unwrap().transfer_account_id, Some(savings), "{name}");
+    }
+}
