@@ -307,3 +307,39 @@ fn search_finds_a_check_number_in_any_capitals() {
     l.add_transaction(&TxnInput { chk_no: "TXFR".into(), ..entry(chk, ymd(2026, 1, 1), "Someone", vec![amt(-100)]) }).unwrap();
     assert_eq!(l.search("txfr", None).unwrap().len(), 1);
 }
+
+#[test]
+fn weekly_quarterly_and_yearly_schedules() {
+    let (_d, mut l, chk, _) = setup();
+    for (frequency, first, until, dates) in [
+        (Frequency::Weekly, ymd(2026, 12, 22), ymd(2027, 1, 5), vec![ymd(2026, 12, 22), ymd(2026, 12, 29), ymd(2027, 1, 5)]),
+        (Frequency::Quarterly, ymd(2026, 8, 31), ymd(2027, 5, 31), vec![ymd(2026, 8, 31), ymd(2026, 11, 30), ymd(2027, 2, 28), ymd(2027, 5, 31)]),
+        (Frequency::Yearly, ymd(2028, 2, 29), ymd(2032, 2, 29), vec![ymd(2028, 2, 29), ymd(2029, 2, 28), ymd(2030, 2, 28), ymd(2031, 2, 28), ymd(2032, 2, 29)]),
+    ] {
+        let mut s = bill(chk, first, chrono::Datelike::day(&first));
+        s.frequency = frequency;
+        let id = l.create_schedule(&s).unwrap();
+        assert_eq!(l.run_due_schedules(until).unwrap(), dates.len());
+        let got: Vec<_> = l.register(chk).unwrap().into_iter().map(|r| r.txn.date).collect();
+        assert_eq!(got, dates);
+        l.undo().unwrap();
+        l.delete_schedule(id).unwrap();
+    }
+}
+
+#[test]
+fn csv_export_keeps_to_its_dates_and_account() {
+    let (d, mut l, chk, sav) = setup();
+    for day in 1..=5 {
+        l.add_transaction(&entry(chk, ymd(2026, 1, day), "Shop", vec![amt(-100)])).unwrap();
+    }
+    l.add_transaction(&entry(sav, ymd(2026, 1, 3), "Bank", vec![amt(5)])).unwrap();
+    let path = d.path().join("range.csv");
+    // Both end dates are included.
+    assert_eq!(l.export_csv(&path, Some(chk), ymd(2026, 1, 2), ymd(2026, 1, 4)).unwrap(), 3);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let dates: Vec<String> = parse_csv(&text).into_iter().skip(1).map(|r| r[0].clone()).collect();
+    assert_eq!(dates, ["1/2/2026", "1/3/2026", "1/4/2026"]);
+    assert_eq!(l.export_csv(&path, None, ymd(2026, 1, 3), ymd(2026, 1, 3)).unwrap(), 2);
+    assert_eq!(l.export_csv(&path, None, ymd(2026, 2, 1), ymd(2026, 2, 28)).unwrap(), 0);
+}
