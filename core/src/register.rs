@@ -230,7 +230,7 @@ fn account_exists(c: &Connection, id: i64) -> Result<()> {
     }
 }
 
-fn validate(c: &Connection, input: &TxnInput) -> Result<()> {
+pub(crate) fn validate(c: &Connection, input: &TxnInput) -> Result<()> {
     account_exists(c, input.account_id)?;
     if input.splits.is_empty() {
         return invalid("a transaction needs at least one split");

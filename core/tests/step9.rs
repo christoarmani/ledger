@@ -258,3 +258,31 @@ fn parse_csv(s: &str) -> Vec<Vec<String>> {
     }
     rows
 }
+
+#[test]
+fn a_bad_schedule_line_is_refused_when_saved() {
+    let (_d, mut l, chk, sav) = setup();
+    let mut s = bill(chk, ymd(2026, 9, 1), 1);
+    s.lines[0].splits[0].transfer_account_id = Some(chk);
+    assert!(matches!(l.create_schedule(&s), Err(LedgerError::Invalid(_))));
+    s.lines[0].splits[0].transfer_account_id = Some(sav);
+    let id = l.create_schedule(&s).unwrap();
+    s.lines[0].account_id = sav;
+    assert!(matches!(l.edit_schedule(id, &s), Err(LedgerError::Invalid(_))));
+    assert_eq!(l.run_due_schedules(ymd(2026, 9, 1)).unwrap(), 1);
+}
+
+#[test]
+fn a_group_is_entered_again_after_one_entry_was_deleted() {
+    let (_d, mut l, chk, _) = setup();
+    let mut s = bill(chk, ymd(2026, 9, 1), 1);
+    s.kind = "group".into();
+    s.lines.push(ScheduleLine { payee: "Water".into(), splits: vec![amt(-2_000)], ..s.lines[0].clone() });
+    let id = l.create_schedule(&s).unwrap();
+    assert_eq!(l.run_due_schedules(ymd(2026, 9, 1)).unwrap(), 2);
+    let first = l.register(chk).unwrap()[0].txn.id;
+    l.delete_transaction(first, false).unwrap();
+    l.edit_schedule(id, &s).unwrap(); // due again on 9/1
+    assert_eq!(l.run_due_schedules(ymd(2026, 9, 1)).unwrap(), 1, "only the missing one");
+    assert_eq!(l.ending_balance(chk).unwrap(), -122_000);
+}
