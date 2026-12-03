@@ -153,8 +153,8 @@ struct ReconcileStartSheet: View {
     private func updateBalance() {
         guard let date = Format.iso(statementDate) else { error = "Enter the date as \(DateStyle.current.hint)."; return }
         guard let target = parseMoney(text: ending) else { error = "Enter the balance."; return }
-        model.run { _ = try $0.updateBalance(accountId: accountId, date: date, targetCents: target) }
-        dismiss()
+        error = model.tried { _ = try $0.updateBalance(accountId: accountId, date: date, targetCents: target) }
+        if error == nil { dismiss() }
     }
 }
 
@@ -171,6 +171,7 @@ struct ReconcileWindow: View {
     @State private var offerAdjustment = false
     /// The open session, while its details are being corrected.
     @State private var details: ReconcileSession?
+    @State private var error: String?
 
     private var payments: [Txn] { items.filter { $0.amountCents < 0 } }
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
@@ -202,8 +203,8 @@ struct ReconcileWindow: View {
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) {
-                    model.run { try $0.cancelReconcile(accountId: accountId) }
-                    dismiss()
+                    error = model.tried { try $0.cancelReconcile(accountId: accountId) }
+                    if error == nil { dismiss() }
                 }
                 Button("Finish Later") { dismiss() }
                 Button("Done") {
@@ -221,6 +222,7 @@ struct ReconcileWindow: View {
         .sheet(item: $details) { s in
             ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
         }
+        .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {}
         .confirmationDialog("The difference isn't 0.00", isPresented: $offerAdjustment) {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}
@@ -264,8 +266,8 @@ struct ReconcileWindow: View {
     private func markAll() { model.run { try $0.markAll(accountId: accountId) } }
 
     private func finish(adjust: Bool) {
-        model.run { try $0.finishReconcile(accountId: accountId, createAdjustment: adjust) }
-        dismiss()
+        error = model.tried { try $0.finishReconcile(accountId: accountId, createAdjustment: adjust) }
+        if error == nil { dismiss() }
     }
 }
 

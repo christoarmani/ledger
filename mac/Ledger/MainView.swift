@@ -181,6 +181,7 @@ struct NewAccountSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var kind = AccountKind.checking
+    @State private var error: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -192,6 +193,7 @@ struct NewAccountSheet: View {
                 Picker("Type", selection: $kind) {
                     ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
                 }
+                if let error { Text(error).foregroundStyle(.red) }
             }
             .formStyle(.grouped)
             Divider()
@@ -200,8 +202,8 @@ struct NewAccountSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Create") {
                     let n = name.trimmingCharacters(in: .whitespaces)
-                    model.run { _ = try $0.createAccount(name: n, kind: kind) }
-                    dismiss()
+                    error = model.tried { _ = try $0.createAccount(name: n, kind: kind) }
+                    if error == nil { dismiss() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -221,6 +223,7 @@ struct MoveAccountsSheet: View {
     struct Item: Identifiable { let account: Account; var ticked = false; var id: Int64 { account.id } }
     @State private var items: [Item]
     @State private var kind = AccountKind.savings
+    @State private var error: String?
 
     init(model: AppModel, accounts: [Account]) {
         self.model = model
@@ -240,6 +243,7 @@ struct MoveAccountsSheet: View {
                         ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
                     }
                     Toggle("Select All", sources: $items, isOn: \.ticked)
+                    if let error { Text(error).foregroundStyle(.red) }
                 }
                 // Under a heading for each type, in the sidebar's order.
                 ForEach([AccountKind.checking, .cash, .savings, .credit], id: \.self) { k in
@@ -261,8 +265,8 @@ struct MoveAccountsSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Move") {
-                    model.run { try $0.setAccountKind(ids: ticked, kind: kind) }
-                    dismiss()
+                    error = model.tried { try $0.setAccountKind(ids: ticked, kind: kind) }
+                    if error == nil { dismiss() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

@@ -147,9 +147,14 @@ final class AppModel {
 
     /// Runs one core call, shows its error if any, and refreshes what the window shows.
     func run(_ change: (LedgerFile) throws -> Void) {
-        guard let file else { return }
-        do { try change(file) } catch { alert = Self.message(error) }
-        changed()
+        if let e = tried(change) { alert = e }
+    }
+
+    /// The same for a sheet, which shows the returned error itself and stays open.
+    func tried(_ change: (LedgerFile) throws -> Void) -> String? {
+        guard let file else { return nil }
+        defer { changed() }
+        do { try change(file); return nil } catch { return Self.message(error) }
     }
 
     func changed() {

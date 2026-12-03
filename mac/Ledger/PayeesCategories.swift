@@ -177,8 +177,8 @@ struct PayeeEditSheet: View {
                 cat = id
             }
         }
-        model.run { try $0.editPayee(id: payee.id, amountCents: cents, categoryId: cat, transferAccountId: xfer) }
-        dismiss()
+        error = model.tried { try $0.editPayee(id: payee.id, amountCents: cents, categoryId: cat, transferAccountId: xfer) }
+        if error == nil { dismiss() }
     }
 }
 
@@ -190,6 +190,7 @@ struct PayeeMergeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var others: [Payee] = []
+    @State private var error: String?
 
     private var text: String { name.trimmingCharacters(in: .whitespaces) }
     private var ready: Bool { !text.isEmpty && text != payee.name }
@@ -217,6 +218,7 @@ struct PayeeMergeSheet: View {
                 } footer: {
                     Text(note)
                 }
+                if let error { Text(error).foregroundStyle(.red) }
             }
             .formStyle(.grouped)
             Divider()
@@ -224,8 +226,8 @@ struct PayeeMergeSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(into == nil ? "Rename" : "Merge") {
-                    model.run { try $0.mergePayee(id: payee.id, newName: into?.name ?? name) }
-                    dismiss()
+                    error = model.tried { try $0.mergePayee(id: payee.id, newName: into?.name ?? name) }
+                    if error == nil { dismiss() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

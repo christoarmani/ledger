@@ -130,6 +130,7 @@ struct TransferMoneySheet: View {
     @State private var amount = ""
     @State private var date = Format.today()
     @State private var memo = ""
+    @State private var error: String?
 
     private var others: [Account] { model.accounts.filter { !$0.closed && $0.id != from.id } }
     private var key: String { "transfer.to.\(from.id)" }
@@ -145,6 +146,7 @@ struct TransferMoneySheet: View {
                 TextField("Amount", text: $amount)
                 TextField("Date", text: $date)
                 TextField("Memo", text: $memo)
+                if let error { Text(error).foregroundStyle(.red) }
             }
             .formStyle(.grouped)
             Divider()
@@ -153,11 +155,11 @@ struct TransferMoneySheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Transfer") {
                     guard let cents = parseMoney(text: amount), let iso = Format.iso(date) else { return }
-                    model.run {
+                    error = model.tried {
                         try $0.setSetting(key: key, value: String(to))
                         _ = try $0.transferMoney(from: from.id, to: to, amountCents: cents, date: iso, memo: memo)
                     }
-                    dismiss()
+                    if error == nil { dismiss() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

@@ -330,8 +330,8 @@ struct ScheduleEditor: View {
         .onAppear(perform: load)
         .confirmationDialog("Delete “\(name)”?", isPresented: $confirmDelete) {
             Button("Delete Schedule", role: .destructive) {
-                if let s = schedule { model.run { try $0.deleteSchedule(id: s.id) } }
-                dismiss()
+                if let s = schedule { error = model.tried { try $0.deleteSchedule(id: s.id) } }
+                if error == nil { dismiss() }
             }
         } message: {
             Text("Entries it already made stay in the registers.")
