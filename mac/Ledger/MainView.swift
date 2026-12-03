@@ -10,11 +10,13 @@ extension AccountKind {
 
 /// View > Show Reconciled Dates.
 let showReconciledKey = "showReconciledDates"
+/// View > Show Closed Accounts.
+let showClosedKey = "showClosedAccounts"
 
 /// Wireframe 1: sidebar of accounts, register on the right (the register arrives in M3.3).
 struct MainView: View {
     @Bindable var model: AppModel
-    @AppStorage("showClosedAccounts") private var showClosed = false
+    @AppStorage(showClosedKey) private var showClosed = false
     /// The page on screen.
     @State private var selection: Int64?
     /// The sidebar's highlight; goes back to `selection` when leaving is canceled.
