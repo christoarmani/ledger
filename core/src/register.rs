@@ -4,7 +4,7 @@
 //! If a partner has more than one split, T is the "mirror side" of a split transfer, and the group also
 //! holds that partner's other mirrors. Delete and void act on the whole group.
 
-use crate::ledger::{invalid, Error, Ledger, Result, Tx};
+use crate::ledger::{invalid, name_taken, Error, Ledger, Result, Tx};
 use chrono::NaiveDate;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
@@ -344,24 +344,26 @@ impl Ledger {
     pub fn create_account(&mut self, name: &str, kind: AccountKind) -> Result<i64> {
         let name = name.trim().to_string();
         if name.is_empty() {
-            return invalid("account name is empty");
+            return invalid("Enter a name for the account.");
         }
-        self.mutate(|t| {
+        let r = self.mutate(|t| {
             let order: i64 = t.conn().query_row("SELECT ifnull(max(sort_order), 0) + 1 FROM accounts", [], |r| r.get(0))?;
             t.insert(
                 "accounts",
                 "INSERT INTO accounts (name, kind, sort_order) VALUES (?1, ?2, ?3)",
                 params![name, kind.as_str(), order],
             )
-        })
+        });
+        name_taken(r, "an account", &name)
     }
 
     pub fn rename_account(&mut self, id: i64, name: &str) -> Result<()> {
         let name = name.trim().to_string();
         if name.is_empty() {
-            return invalid("account name is empty");
+            return invalid("Enter a name for the account.");
         }
-        self.mutate(|t| t.change("accounts", id, "UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name]))
+        let r = self.mutate(|t| t.change("accounts", id, "UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name]));
+        name_taken(r, "an account", &name)
     }
 
     /// One undo step for all of `ids`. The kind decides an account's group in the sidebar and its first suggested statement date.

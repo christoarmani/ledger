@@ -287,3 +287,23 @@ fn a_group_is_entered_again_after_one_entry_was_deleted() {
     assert_eq!(l.run_due_schedules(ymd(2026, 9, 1)).unwrap(), 1, "only the missing one");
     assert_eq!(l.ending_balance(chk).unwrap(), -122_000);
 }
+
+#[test]
+fn duplicate_names_say_so() {
+    let (_d, mut l, _, sav) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    let pets = l.create_category(None, "Pets", false, "").unwrap();
+    let told = |r: Result<()>, what: &str| assert!(matches!(&r, Err(LedgerError::Invalid(m)) if m.contains(what)), "{r:?}");
+    told(l.create_account("Checking", AccountKind::Cash).map(|_| ()), "already an account named Checking");
+    told(l.rename_account(sav, "Checking"), "already an account named Checking");
+    told(l.create_category(None, "Food", false, "").map(|_| ()), "already a category named Food");
+    told(l.edit_category(pets, "Food", false, "", false), "already a category named Food");
+    l.create_category(Some(food), "Food", false, "").unwrap(); // under another parent it's fine
+}
+
+#[test]
+fn search_finds_a_check_number_in_any_capitals() {
+    let (_d, mut l, chk, _) = setup();
+    l.add_transaction(&TxnInput { chk_no: "TXFR".into(), ..entry(chk, ymd(2026, 1, 1), "Someone", vec![amt(-100)]) }).unwrap();
+    assert_eq!(l.search("txfr", None).unwrap().len(), 1);
+}

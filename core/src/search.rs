@@ -34,7 +34,7 @@ impl Ledger {
             "SELECT DISTINCT t.id FROM transactions t JOIN splits s ON s.transaction_id = t.id
              WHERE (?2 IS NULL OR t.account_id = ?2)
                AND (instr(lower(t.payee), lower(?1)) > 0 OR instr(lower(t.memo), lower(?1)) > 0
-                    OR instr(lower(s.memo), lower(?1)) > 0 OR t.chk_no = ?1
+                    OR instr(lower(s.memo), lower(?1)) > 0 OR lower(t.chk_no) = lower(?1)
                     OR (?3 IS NOT NULL AND (abs(s.amount_cents) = ?3
                         OR abs((SELECT sum(amount_cents) FROM splits WHERE transaction_id = t.id)) = ?3)))
              ORDER BY t.date DESC, t.id DESC LIMIT ?4",
