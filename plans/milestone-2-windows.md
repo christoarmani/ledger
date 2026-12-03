@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) built 2026-12-02; first release to do.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) done 2026-12-02, 0.1.0 published; updating from GitHub to be checked with the next release.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -13,7 +13,7 @@ for code, code-review before meaningful commits). Commit only when Chris asks.
 | Step 6 real-data check (Chris's and Dad's exports) | Chris's export imports in the Windows app (Chris, 2026-12-02); its unmatched transfers haven't been looked at. Dad's is open: about 2026-12-09 at the earliest |
 | Step 6 speed check: register query on the largest real account ≤ 100 ms, else paging first | Open — comes with step 6 |
 | `v0.1.0-core` tag | Open — after step 6 and the Windows check |
-| CI pushed (`gh auth refresh -h github.com -s workflow`) | Open — Chris. `ci.yml` isn't in the repo (it was only on the Mac). `cargo test --workspace` passed by hand on this PC, restore test included. |
+| CI pushed (`gh auth refresh -h github.com -s workflow`) | Done: `ci.yml` is in the repo and passes on `main` (2026-12-02) |
 
 Steps 1–3 below use invented data only, so they can start before step 6 closes. Step 9 (import wizard) and step 11 (Dad's PC)
 must wait for step 6. If step 6 changes the core API, the app follows; the binding layer is regenerated, never hand-edited.
@@ -209,7 +209,11 @@ ready, with Restart Now, which asks about a half-typed entry first. Closing the 
 never applied without the click. Only a copy made by the installer checks. The pack id is `LedgerApp`, because Velopack owns and
 deletes `%LOCALAPPDATA%\<id>` and the preferences are in `%LOCALAPPDATA%\Ledger`. The workflow packs the build output, because
 `dotnet publish` leaves out the `.xbf` and `.pri` files. Checked on Chris's PC with a separately named test build and a local
-feed: install 0.0.1, update to 0.0.2, uninstall. Not checked: the workflow itself, updates from GitHub, and a clean user account.
+feed: install 0.0.1, update to 0.0.2, uninstall.
+
+**Released (2026-12-02):** `win-v0.1.0` (commit `b758e11`), after a dry run of the workflow. The published installer, run silently,
+works on Chris's PC; it replaced the hand-copied install, which is deleted. Still to check: updating from GitHub (needs a 0.1.1),
+a clean user account, and the unknown-publisher warning on a browser download. Best done before step 11.
 
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side
