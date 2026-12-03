@@ -244,3 +244,49 @@ fn statement_categories_are_remembered() {
     l.edit_category(fees, "Fees", false, "", true).unwrap();
     assert_eq!(got(&l, chk), (Some(interest), None), "hidden");
 }
+
+#[test]
+fn cancel_leaves_an_entry_that_reused_a_deleted_id() {
+    let (_d, mut l, a) = setup();
+    let line = Some(StatementLine { amount_cents: 500, date: d(20), category_id: None });
+    l.start_reconcile(a, d(20), None, 0, line, None).unwrap();
+    let charge = l.register(a).unwrap()[0].txn.id;
+    // The charge is deleted while the reconcile is paused; SQLite gives its id to the next entry.
+    l.delete_transaction(charge, false).unwrap();
+    let other = txn(&mut l, a, 3, -7_777);
+    assert_eq!(other, charge, "the id is reused");
+    assert_eq!(l.reconcile_session(a).unwrap().unwrap().service_charge, None, "not shown as the charge");
+    l.cancel_reconcile(a).unwrap();
+    assert_eq!(l.transaction(other).unwrap().amount_cents, -7_777);
+    l.check_consistency().unwrap();
+}
+
+#[test]
+fn cancel_leaves_the_tick_of_an_entry_that_reused_a_deleted_id() {
+    let (_d, mut l, a) = setup();
+    let keep = txn(&mut l, a, 1, 100);
+    let gone = txn(&mut l, a, 2, 200);
+    l.start_reconcile(a, d(20), None, 0, None, None).unwrap();
+    l.toggle_cleared(keep).unwrap();
+    l.toggle_cleared(gone).unwrap();
+    l.delete_transaction(gone, false).unwrap();
+    let other = txn(&mut l, a, 3, 300);
+    assert_eq!(other, gone, "the id is reused");
+    l.set_cleared(other, Cleared::Cleared).unwrap();
+    l.cancel_reconcile(a).unwrap();
+    assert_eq!(l.transaction(other).unwrap().cleared, Cleared::Cleared, "not ticked in the reconcile");
+    assert_eq!(l.transaction(keep).unwrap().cleared, Cleared::None);
+}
+
+#[test]
+fn undoing_a_delete_gives_the_charge_back_to_the_reconcile() {
+    let (_d, mut l, a) = setup();
+    let line = Some(StatementLine { amount_cents: 500, date: d(20), category_id: None });
+    l.start_reconcile(a, d(20), None, 0, line.clone(), None).unwrap();
+    let charge = l.register(a).unwrap()[0].txn.id;
+    l.delete_transaction(charge, false).unwrap();
+    l.undo().unwrap();
+    assert_eq!(l.reconcile_session(a).unwrap().unwrap().service_charge, line);
+    l.cancel_reconcile(a).unwrap();
+    assert!(l.register(a).unwrap().is_empty());
+}

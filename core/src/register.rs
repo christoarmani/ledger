@@ -254,7 +254,8 @@ fn delete_rows(t: &mut Tx, txn: &Txn) -> Result<()> {
     for s in &txn.splits {
         t.change("splits", s.id, "DELETE FROM splits WHERE id = ?1", [s.id])?;
     }
-    t.change("transactions", txn.id, "DELETE FROM transactions WHERE id = ?1", [txn.id])
+    t.change("transactions", txn.id, "DELETE FROM transactions WHERE id = ?1", [txn.id])?;
+    crate::reconcile::forget_txn(t, txn.id)
 }
 
 fn insert_split(t: &mut Tx, txn_id: i64, s: &SplitInput, mirror: Option<i64>) -> Result<i64> {

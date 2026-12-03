@@ -356,6 +356,30 @@ impl Ledger {
     }
 }
 
+/// Drops a deleted entry from any open session. SQLite can give its id to the next new entry, and Cancel would then
+/// delete or untick that one. It is part of the delete's undo step, so undoing the delete puts it back.
+pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
+    let accounts: Vec<i64> = {
+        let mut st = t.conn().prepare_cached(
+            "SELECT account_id FROM reconcile_sessions
+             WHERE service_charge_txn_id = ?1 OR interest_txn_id = ?1 OR EXISTS (SELECT 1 FROM json_each(ticks_json) WHERE value = ?1)",
+        )?;
+        let v = st.query_map([txn], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        v
+    };
+    for a in accounts {
+        t.change(
+            "reconcile_sessions",
+            a,
+            "UPDATE reconcile_sessions SET service_charge_txn_id = nullif(service_charge_txn_id, ?2), interest_txn_id = nullif(interest_txn_id, ?2),
+                 ticks_json = (SELECT json_group_array(value) FROM json_each(ticks_json) WHERE value <> ?2)
+             WHERE account_id = ?1",
+            params![a, txn],
+        )?;
+    }
+    Ok(())
+}
+
 /// Sets cleared and, if a session is open and this is a new tick, remembers it for Cancel.
 fn tick(t: &mut Tx, account: i64, txn: i64, to: Cleared) -> Result<()> {
     set_cleared_in(t, txn, to)?;
