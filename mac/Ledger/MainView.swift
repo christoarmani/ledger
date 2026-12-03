@@ -184,34 +184,16 @@ struct NewAccountSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("New Account").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                TextField("Name", text: $name)
-                Picker("Type", selection: $kind) {
-                    ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
-                }
-                if let error { Text(error).foregroundStyle(.red) }
+        FormSheet(title: "New Account", error: error, main: "Create", disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: {
+            let n = name.trimmingCharacters(in: .whitespaces)
+            error = model.tried { _ = try $0.createAccount(name: n, kind: kind) }
+            if error == nil { dismiss() }
+        }) {
+            TextField("Name", text: $name)
+            Picker("Type", selection: $kind) {
+                ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Create") {
-                    let n = name.trimmingCharacters(in: .whitespaces)
-                    error = model.tried { _ = try $0.createAccount(name: n, kind: kind) }
-                    if error == nil { dismiss() }
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .padding(20)
         }
-        .frame(width: 480)
         .navigationTitle("New Account")
     }
 }
@@ -233,47 +215,30 @@ struct MoveAccountsSheet: View {
     private var ticked: [Int64] { items.filter(\.ticked).map(\.id) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Move Accounts").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                Section {
-                    Picker("Move to", selection: $kind) {
-                        ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    Toggle("Select All", sources: $items, isOn: \.ticked)
-                    if let error { Text(error).foregroundStyle(.red) }
+        FormSheet(title: "Move Accounts", main: "Move", disabled: ticked.isEmpty, action: {
+            error = model.tried { try $0.setAccountKind(ids: ticked, kind: kind) }
+            if error == nil { dismiss() }
+        }) {
+            Section {
+                Picker("Move to", selection: $kind) {
+                    ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
                 }
-                // Under a heading for each type, in the sidebar's order.
-                ForEach([AccountKind.checking, .cash, .savings, .credit], id: \.self) { k in
-                    if items.contains(where: { $0.account.kind == k }) {
-                        Section(k.title) {
-                            ForEach($items) { $i in
-                                if i.account.kind == k {
-                                    Toggle(i.account.closed ? "\(i.account.name) (closed)" : i.account.name, isOn: $i.ticked)
-                                }
+                Toggle("Select All", sources: $items, isOn: \.ticked)
+                ErrorLine(error)
+            }
+            // Under a heading for each type, in the sidebar's order.
+            ForEach([AccountKind.checking, .cash, .savings, .credit], id: \.self) { k in
+                if items.contains(where: { $0.account.kind == k }) {
+                    Section(k.title) {
+                        ForEach($items) { $i in
+                            if i.account.kind == k {
+                                Toggle(i.account.closed ? "\(i.account.name) (closed)" : i.account.name, isOn: $i.ticked)
                             }
                         }
                     }
                 }
             }
-            .formStyle(.grouped)
-            .toggleStyle(.checkbox)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Move") {
-                    error = model.tried { try $0.setAccountKind(ids: ticked, kind: kind) }
-                    if error == nil { dismiss() }
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(ticked.isEmpty)
-            }
-            .padding(20)
         }
-        .frame(width: 480)
+        .toggleStyle(.checkbox)
     }
 }

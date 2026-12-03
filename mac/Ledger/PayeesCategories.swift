@@ -26,11 +26,11 @@ struct PayeesView: View {
             Table(payees, selection: $selection) {
                 TableColumn("Name", value: \.name)
                 TableColumn("Last Amount") { p in
-                    Text(p.amountCents.map(Format.money) ?? "").frame(maxWidth: .infinity, alignment: .trailing)
+                    MoneyCell(p.amountCents)
                 }
                 .width(110)
                 TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
-                TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(90).alignment(.trailing)
+                TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
             }
             .monospacedDigit()
             .contextMenu(forSelectionType: Int64.self) { ids in
@@ -131,31 +131,16 @@ struct PayeeEditSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Edit \(payee.name)").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                TextField("Amount", text: $amount, prompt: Text("None"))
-                if payee.isSplit {
-                    LabeledContent("Category", value: "--Split--")
-                } else {
-                    LabeledContent("Category") {
-                        SuggestField(title: "Category", text: $category, names: boxNames.all, pick: boxNames.pick, parts: true, prompt: Text("None")).labelsHidden()
-                    }
+        FormSheet(title: "Edit \(payee.name)", error: error, main: "Save", action: save) {
+            TextField("Amount", text: $amount, prompt: Text("None"))
+            if payee.isSplit {
+                LabeledContent("Category", value: "--Split--")
+            } else {
+                LabeledContent("Category") {
+                    SuggestField(title: "Category", text: $category, names: boxNames.all, pick: boxNames.pick, parts: true, prompt: Text("None")).labelsHidden()
                 }
-                if let error { Text(error).foregroundStyle(.red) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-            }
-            .padding(20)
         }
-        .frame(width: 480)
         .onAppear {
             amount = payee.amountCents.map(Format.money) ?? ""
             category = payee.categoryId.flatMap { categoryNames[$0] } ?? payee.transferAccountId.flatMap { transferNames[$0] } ?? ""
@@ -171,19 +156,10 @@ struct PayeeEditSheet: View {
         var cat = payee.categoryId
         var xfer = payee.transferAccountId
         if !payee.isSplit {
-            let name = category.trimmingCharacters(in: .whitespaces).lowercased()
-            cat = nil; xfer = nil
-            if name.hasPrefix("[") {
-                guard let id = transferNames.first(where: { $0.value.lowercased() == name })?.key else {
-                    error = "There's no account named \(category)."; return
-                }
-                xfer = id
-            } else if !name.isEmpty {
-                guard let id = categoryNames.first(where: { $0.value.lowercased() == name })?.key else {
-                    error = "There's no category named \(category)."; return
-                }
-                cat = id
-            }
+            func ids(_ names: [Int64: String]) -> [String: Int64] { Dictionary(names.map { ($1.lowercased(), $0) }) { a, _ in a } }
+            var box = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: 0, memo: "")
+            do { try box.setCategory(category, ids(categoryNames), ids(transferNames)) } catch { self.error = error.message; return }
+            (cat, xfer) = (box.categoryId, box.transferAccountId)
         }
         error = model.tried { try $0.editPayee(id: payee.id, amountCents: cents, categoryId: cat, transferAccountId: xfer) }
         if error == nil { dismiss() }
@@ -214,36 +190,18 @@ struct PayeeMergeSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Merge/Rename \(payee.name)").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                Section {
-                    LabeledContent("Rename to, or merge into") {
-                        SuggestField(title: "Name", text: $name, names: others.map(\.name), complete: false).labelsHidden()
-                    }
-                } footer: {
-                    Text(note)
+        FormSheet(title: "Merge/Rename \(payee.name)", error: error, main: into == nil ? "Rename" : "Merge", disabled: !ready, action: {
+            error = model.tried { try $0.mergePayee(id: payee.id, newName: into?.name ?? name) }
+            if error == nil { dismiss() }
+        }) {
+            Section {
+                LabeledContent("Rename to, or merge into") {
+                    SuggestField(title: "Name", text: $name, names: others.map(\.name), complete: false).labelsHidden()
                 }
-                if let error { Text(error).foregroundStyle(.red) }
+            } footer: {
+                Text(note)
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(into == nil ? "Rename" : "Merge") {
-                    error = model.tried { try $0.mergePayee(id: payee.id, newName: into?.name ?? name) }
-                    if error == nil { dismiss() }
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(!ready)
-            }
-            .padding(20)
         }
-        .frame(width: 480)
         .onAppear {
             name = suggested ?? payee.name
             others = ((try? model.file?.payees(search: "")) ?? []).filter { $0.id != payee.id }
@@ -364,39 +322,21 @@ struct CategorySheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text(category == nil ? "New Category" : "Edit Category").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                TextField("Name", text: $name)
-                if category == nil {
-                    Picker("Subcategory of", selection: $parentId) {
-                        Text("None").tag(Int64?.none)
-                        ForEach(parents, id: \.id) { Text($0.fullName).tag(Int64?.some($0.id)) }
-                    }
+        FormSheet(title: category == nil ? "New Category" : "Edit Category", error: error, main: category == nil ? "Create" : "Save", disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: save) {
+            TextField("Name", text: $name)
+            if category == nil {
+                Picker("Subcategory of", selection: $parentId) {
+                    Text("None").tag(Int64?.none)
+                    ForEach(parents, id: \.id) { Text($0.fullName).tag(Int64?.some($0.id)) }
                 }
-                Picker("Type", selection: $income) {
-                    Text("Expense").tag(false)
-                    Text("Income").tag(true)
-                }
-                .pickerStyle(.segmented)
-                TextField("Description", text: $description)
-                if let error { Text(error).foregroundStyle(.red) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(category == nil ? "Create" : "Save", action: save)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Picker("Type", selection: $income) {
+                Text("Expense").tag(false)
+                Text("Income").tag(true)
             }
-            .padding(20)
+            .pickerStyle(.segmented)
+            TextField("Description", text: $description)
         }
-        .frame(width: 480)
         .onAppear {
             if let c = category { name = c.name; income = c.kind == "income"; description = c.description }
             else if let p = parents.first(where: { $0.id == parentId }) { income = p.kind == "income" }
@@ -429,27 +369,12 @@ struct CategoryDeleteSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Delete \(category.fullName)").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                Picker("Replace with", selection: $replacement) {
-                    Text("None (only if unused)").tag(Int64?.none)
-                    ForEach(others, id: \.id) { Text($0.fullName).tag(Int64?.some($0.id)) }
-                }
-                if let error { Text(error).foregroundStyle(.red) }
+        FormSheet(title: "Delete \(category.fullName)", error: error, main: "Delete", role: .destructive, action: delete) {
+            Picker("Replace with", selection: $replacement) {
+                Text("None (only if unused)").tag(Int64?.none)
+                ForEach(others, id: \.id) { Text($0.fullName).tag(Int64?.some($0.id)) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Delete", role: .destructive, action: delete).keyboardShortcut(.defaultAction)
-            }
-            .padding(20)
         }
-        .frame(width: 480)
     }
 
     private func delete() {

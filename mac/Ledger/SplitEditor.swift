@@ -65,21 +65,12 @@ struct SplitEditor: View {
             .onChange(of: lines.last?.category ?? "x") { addBlankLineIfNeeded() }
             .onChange(of: lines.last?.amount ?? "x") { addBlankLineIfNeeded() }
 
-            if let error {
-                Text(error).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
-            }
+            if error != nil { ErrorLine(error).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20) }
             Divider().padding(.top, 12)
-            HStack {
+            SheetFooter(main: "Done", disabled: remaining != 0, action: done) {
                 Text("Remaining \(remaining.map(Format.money) ?? "—")").monospacedDigit()
                     .foregroundStyle(remaining == 0 ? Color.secondary : Color.red)
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Done", action: done)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(remaining != 0)
             }
-            .padding(20)
         }
         .frame(width: 640)
         .onAppear(perform: load)
@@ -104,15 +95,8 @@ struct SplitEditor: View {
     private func done() {
         var out: [SplitInput] = []
         for l in lines where !(l.category.isEmpty && l.amount.isEmpty && l.memo.isEmpty) {
-            let name = l.category.trimmingCharacters(in: .whitespaces)
             var s = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: (parseMoney(text: l.amount) ?? 0) * sign, memo: l.memo)
-            if name.hasPrefix("[") {
-                guard let a = reg.transferIds[name.lowercased()] else { error = "There's no account named \(name)."; return }
-                s.transferAccountId = a
-            } else if !name.isEmpty {
-                guard let c = reg.categoryIds[name.lowercased()] else { error = "There's no category named \(name)."; return }
-                s.categoryId = c
-            }
+            do { try s.setCategory(l.category, reg.categoryIds, reg.transferIds) } catch { self.error = error.message; return }
             out.append(s)
         }
         guard !out.isEmpty else { error = "Add at least one line."; return }
@@ -136,38 +120,20 @@ struct TransferMoneySheet: View {
     private var key: String { "transfer.to.\(from.id)" }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Transfer Money").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                LabeledContent("From", value: from.name)
-                Picker("To", selection: $to) { ForEach(others, id: \.id) { Text($0.name).tag($0.id) } }
-                TextField("Amount", text: $amount)
-                TextField("Date", text: $date)
-                TextField("Memo", text: $memo)
-                if let error { Text(error).foregroundStyle(.red) }
+        FormSheet(title: "Transfer Money", error: error, main: "Transfer", disabled: to == 0 || (parseMoney(text: amount) ?? 0) <= 0 || Format.iso(date) == nil, action: {
+            guard let cents = parseMoney(text: amount), let iso = Format.iso(date) else { return }
+            error = model.tried {
+                try $0.setSetting(key: key, value: String(to))
+                _ = try $0.transferMoney(from: from.id, to: to, amountCents: cents, date: iso, memo: memo)
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Transfer") {
-                    guard let cents = parseMoney(text: amount), let iso = Format.iso(date) else { return }
-                    error = model.tried {
-                        try $0.setSetting(key: key, value: String(to))
-                        _ = try $0.transferMoney(from: from.id, to: to, amountCents: cents, date: iso, memo: memo)
-                    }
-                    if error == nil { dismiss() }
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(to == 0 || (parseMoney(text: amount) ?? 0) <= 0 || Format.iso(date) == nil)
-            }
-            .padding(20)
+            if error == nil { dismiss() }
+        }) {
+            LabeledContent("From", value: from.name)
+            Picker("To", selection: $to) { ForEach(others, id: \.id) { Text($0.name).tag($0.id) } }
+            TextField("Amount", text: $amount)
+            TextField("Date", text: $date)
+            TextField("Memo", text: $memo)
         }
-        .frame(width: 480)
         .onAppear {
             // The last one may have been closed since; then it's the first in the list.
             let last = (try? model.file?.setting(key: key)).flatMap { Int64($0) }

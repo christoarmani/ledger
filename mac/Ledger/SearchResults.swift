@@ -8,12 +8,12 @@ struct SearchResults: View {
 
     var body: some View {
         Table(hits) {
-            TableColumn("Date") { h in Text(Format.date(h.txn.date)) }.width(90)
+            TableColumn("Date") { h in Text(Format.date(h.txn.date)) }.width(80).alignment(.trailing)
             TableColumn("Account") { h in Text(h.accountName) }.width(min: 80, ideal: 120)
             TableColumn("Chk #") { h in Text(h.txn.chkNo) }.width(56)
             TableColumn("Payee") { h in Text(h.txn.payee) }
             TableColumn("Memo") { h in Text(h.txn.memo) }
-            TableColumn("Amount") { h in Text(Format.money(h.txn.amountCents)).frame(maxWidth: .infinity, alignment: .trailing) }
+            TableColumn("Amount") { h in MoneyCell(h.txn.amountCents) }
                 .width(100)
         }
         .monospacedDigit()

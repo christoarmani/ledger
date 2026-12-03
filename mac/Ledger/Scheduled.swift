@@ -135,8 +135,8 @@ struct ScheduledView: View {
                 TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(56)
                 TableColumn("Method") { t in Text(Self.method(makers[t.id]?.input.kind ?? "")) }.width(80)
                 TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
-                TableColumn("Payment") { t in amount(t.amountCents < 0 ? -t.amountCents : nil) }.width(90)
-                TableColumn("Deposit") { t in amount(t.amountCents > 0 ? t.amountCents : nil) }.width(90)
+                TableColumn("Payment") { t in MoneyCell(t.amountCents < 0 ? -t.amountCents : nil) }.width(90)
+                TableColumn("Deposit") { t in MoneyCell(t.amountCents > 0 ? t.amountCents : nil) }.width(90)
             }
             .contextMenu(forSelectionType: Txn.ID.self) { ids in
                 if let t = entered?.transactions.first(where: { ids.contains($0.id) }) {
@@ -166,8 +166,8 @@ struct ScheduledView: View {
             TableColumn("Method") { s in cell(Self.method(s.input.kind), s) }.width(80)
             TableColumn("Frequency") { s in cell(ScheduleEditor.frequencyName(s.input.frequency), s) }.width(96)
             TableColumn("Next Due") { s in cell(Format.date(s.input.nextDue), s) }.width(80).alignment(.trailing)
-            TableColumn("Payment") { s in amount(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
-            TableColumn("Deposit") { s in amount(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
+            TableColumn("Payment") { s in MoneyCell(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
+            TableColumn("Deposit") { s in MoneyCell(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
         }
         .monospacedDigit()
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -180,10 +180,6 @@ struct ScheduledView: View {
     /// Paused schedules are greyed out.
     private func cell(_ text: String, _ s: Schedule) -> some View {
         Text(text).foregroundStyle(s.input.active ? .primary : .secondary)
-    }
-
-    private func amount(_ cents: Int64?) -> some View {
-        Text(cents.map(Format.money) ?? "").frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func shift(_ by: Int) {
@@ -261,75 +257,59 @@ struct ScheduleEditor: View {
     private var open: [Account] { model.accounts.filter { !$0.closed } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text(schedule == nil ? "New Schedule" : "Edit Schedule").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                TextField("Name", text: $name)
-                Picker("Type", selection: $kind) {
-                    Text("Bill").tag("bill")
-                    Text("Income").tag("income")
-                    Text("Group").tag("group")
-                }
-                .pickerStyle(.segmented)
-                Picker("Frequency", selection: $frequency) {
-                    ForEach([Frequency.weekly, .biweekly, .monthly, .quarterly, .yearly], id: \.self) { Text(Self.frequencyName($0)).tag($0) }
-                }
-                TextField("Next due", text: $nextDue)
-                Toggle("Active", isOn: $active)
-                Section(kind == "group" ? "Lines" : "Entry") {
-                    Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+        FormSheet(title: schedule == nil ? "New Schedule" : "Edit Schedule", width: 640, error: error, main: "Save", action: save) {
+            TextField("Name", text: $name)
+            Picker("Type", selection: $kind) {
+                Text("Bill").tag("bill")
+                Text("Income").tag("income")
+                Text("Group").tag("group")
+            }
+            .pickerStyle(.segmented)
+            Picker("Frequency", selection: $frequency) {
+                ForEach([Frequency.weekly, .biweekly, .monthly, .quarterly, .yearly], id: \.self) { Text(Self.frequencyName($0)).tag($0) }
+            }
+            TextField("Next due", text: $nextDue)
+            Toggle("Active", isOn: $active)
+            Section(kind == "group" ? "Lines" : "Entry") {
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                    GridRow {
+                        Text("Account"); Text("Pay To/Receive From"); Text("Category"); Text("Amount").gridColumnAlignment(.trailing)
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    ForEach($lines) { $l in
                         GridRow {
-                            Text("Account"); Text("Pay To/Receive From"); Text("Category"); Text("Amount").gridColumnAlignment(.trailing)
-                        }
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        ForEach($lines) { $l in
-                            GridRow {
-                                Picker("Account", selection: $l.account) {
-                                    // A line saved on an account closed since still shows it.
-                                    ForEach(model.accounts.filter { !$0.closed || $0.id == l.account }, id: \.id) {
-                                        Text($0.closed ? "\($0.name) (closed)" : $0.name).tag($0.id)
-                                    }
+                            Picker("Account", selection: $l.account) {
+                                // A line saved on an account closed since still shows it.
+                                ForEach(model.accounts.filter { !$0.closed || $0.id == l.account }, id: \.id) {
+                                    Text($0.closed ? "\($0.name) (closed)" : $0.name).tag($0.id)
                                 }
-                                .labelsHidden().frame(width: 130)
-                                SuggestField(title: "Pay To/Receive From", text: $l.payee, names: payeeNames, prompt: Text("")).labelsHidden()
-                                SuggestField(title: "Category", text: $l.category, names: boxNames[l.account]?.all ?? [], pick: boxNames[l.account]?.pick ?? [],
-                                             parts: true, prompt: Text(l.keptSplits == nil ? "" : "--Split--"))
-                                    .labelsHidden().disabled(l.keptSplits != nil)
-                                TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().frame(width: 96).multilineTextAlignment(.trailing)
-                                    .disabled(l.keptSplits != nil)
                             }
+                            .labelsHidden().frame(width: 130)
+                            SuggestField(title: "Pay To/Receive From", text: $l.payee, names: payeeNames, prompt: Text("")).labelsHidden()
+                            SuggestField(title: "Category", text: $l.category, names: boxNames[l.account]?.all ?? [], pick: boxNames[l.account]?.pick ?? [],
+                                         parts: true, prompt: Text(l.keptSplits == nil ? "" : "--Split--"))
+                                .labelsHidden().disabled(l.keptSplits != nil)
+                            TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().frame(width: 96).multilineTextAlignment(.trailing)
+                                .disabled(l.keptSplits != nil)
                         }
                     }
-                    .monospacedDigit()
                 }
-                if let error { Text(error).foregroundStyle(.red) }
+                .monospacedDigit()
             }
-            .formStyle(.grouped)
-            .onChange(of: kind) { old, new in
-                // Group amounts carry their sign; Bill and Income amounts are typed without one.
-                if old == "bill" && new == "group" { flipAmounts { -abs($0) } }
-                if old == "income" && new == "group" { flipAmounts { abs($0) } }
-                if old == "group" && new != "group" { flipAmounts { abs($0) } }
-                fitLines()
+        } leading: {
+            if schedule != nil {
+                Button("Delete Schedule", role: .destructive) { confirmDelete = true }
             }
-            .onChange(of: lines.last?.payee ?? "x") { fitLines() }
-            .onChange(of: lines.last?.amount ?? "x") { fitLines() }
-            Divider()
-            HStack {
-                if schedule != nil {
-                    Button("Delete Schedule", role: .destructive) { confirmDelete = true }
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: save)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding(20)
         }
-        .frame(width: 640)
+        .onChange(of: kind) { old, new in
+            // Group amounts carry their sign; Bill and Income amounts are typed without one.
+            if old == "bill" && new == "group" { flipAmounts { -abs($0) } }
+            if old == "income" && new == "group" { flipAmounts { abs($0) } }
+            if old == "group" && new != "group" { flipAmounts { abs($0) } }
+            fitLines()
+        }
+        .onChange(of: lines.last?.payee ?? "x") { fitLines() }
+        .onChange(of: lines.last?.amount ?? "x") { fitLines() }
         .onAppear(perform: load)
         .confirmationDialog("Delete “\(name)”?", isPresented: $confirmDelete) {
             Button("Delete Schedule", role: .destructive) {
@@ -394,14 +374,7 @@ struct ScheduleEditor: View {
             // Bill amounts are payments and Income amounts deposits, whatever sign was typed; Group lines keep their sign.
             if kind == "bill" { cents = -abs(cents) } else if kind == "income" { cents = abs(cents) }
             var split = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: cents, memo: l.splitMemo)
-            let cat = l.category.trimmingCharacters(in: .whitespaces)
-            if cat.hasPrefix("[") {
-                guard let a = maps.3[cat.lowercased()] else { error = "There's no account named \(cat)."; return }
-                split.transferAccountId = a
-            } else if !cat.isEmpty {
-                guard let c = maps.2[cat.lowercased()] else { error = "There's no category named \(cat)."; return }
-                split.categoryId = c
-            }
+            do { try split.setCategory(l.category, maps.2, maps.3) } catch { self.error = error.message; return }
             out.append(ScheduleLine(accountId: l.account, payee: l.payee, chkNo: l.chkNo, memo: l.memo, splits: [split]))
         }
         guard !out.isEmpty else { error = "Add at least one line."; return }

@@ -27,43 +27,29 @@ struct ReconcileStartSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                if updatingBalance {
-                    TextField("Date", text: $statementDate)
-                    TextField("Balance", text: $ending)
-                } else {
-                    TextField("Ending statement date", text: $statementDate)
-                    TextField("Prior balance", text: $prior)
-                    TextField("Ending balance", text: $ending)
-                    Section("Optional") {
-                        lineFields("Interest earned", $intAmount, $intDate, $intCategory)
-                        lineFields("Service charge", $scAmount, $scDate, $scCategory)
-                    }
+        FormSheet(title: "\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)",
+                  width: 640, error: error, main: updatingBalance ? "Update" : session == nil ? "Continue" : "Save",
+                  action: { if updatingBalance { updateBalance() } else { start() } }) {
+            if updatingBalance {
+                TextField("Date", text: $statementDate)
+                TextField("Balance", text: $ending)
+            } else {
+                TextField("Ending statement date", text: $statementDate)
+                TextField("Prior balance", text: $prior)
+                TextField("Ending balance", text: $ending)
+                Section("Optional") {
+                    lineFields("Interest earned", $intAmount, $intDate, $intCategory)
+                    lineFields("Service charge", $scAmount, $scDate, $scCategory)
                 }
-                if let error { Text(error).foregroundStyle(.red) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                if !updatingBalance, session == nil {
-                    Button("Update Balance…") {
-                        updatingBalance = true; error = nil
-                        if statementDate == suggested { statementDate = Format.today() }  // not a statement date
-                    }
+        } leading: {
+            if !updatingBalance, session == nil {
+                Button("Update Balance…") {
+                    updatingBalance = true; error = nil
+                    if statementDate == suggested { statementDate = Format.today() }  // not a statement date
                 }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(updatingBalance ? "Update" : session == nil ? "Continue" : "Save") { if updatingBalance { updateBalance() } else { start() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
             }
-            .padding(20)
         }
-        .frame(width: 640)
         .onAppear(perform: load)
     }
 
@@ -241,10 +227,10 @@ struct ReconcileWindow: View {
                         .labelsHidden()
                 }
                 .width(24)
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
                 TableColumn("Chk #") { t in Text(t.chkNo) }.width(44)
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
-                TableColumn("Amount") { t in Text(Format.money(abs(t.amountCents))).frame(maxWidth: .infinity, alignment: .trailing) }
+                TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
                     .width(80)
             }
             .monospacedDigit()

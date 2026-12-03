@@ -116,20 +116,28 @@ final class RegisterState {
             // A split entry's lines are changed in the split editor; here only the other fields change.
             splits = kept
         } else {
-            let name = draft.category.trimmingCharacters(in: .whitespaces)
             var line = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: amount, memo: "")
-            if name.hasPrefix("[") {
-                guard let a = transferIds[name.lowercased()] else { return .failure(DraftError("There's no account named \(name).")) }
-                line.transferAccountId = a
-            } else if !name.isEmpty {
-                guard let c = categoryIds[name.lowercased()] else { return .failure(DraftError("There's no category named \(name).")) }
-                line.categoryId = c
-            }
+            do { try line.setCategory(draft.category, categoryIds, transferIds) } catch { return .failure(error) }
             splits = [line]
         }
         return .success(TxnInput(accountId: accountId, date: date, chkNo: draft.chk.trimmingCharacters(in: .whitespaces),
                                  payee: draft.payee.trimmingCharacters(in: .whitespaces),
                                  memo: draft.memo, cleared: draft.cleared, splits: splits))
+    }
+}
+
+extension SplitInput {
+    /// Sets what a Category box holds: "[Savings]" is a transfer account, anything else a category, empty neither.
+    mutating func setCategory(_ text: String, _ categoryIds: [String: Int64], _ transferIds: [String: Int64]) throws(DraftError) {
+        let name = text.trimmingCharacters(in: .whitespaces)
+        categoryId = nil; transferAccountId = nil
+        if name.hasPrefix("[") {
+            guard let a = transferIds[name.lowercased()] else { throw DraftError("There's no account named \(name).") }
+            transferAccountId = a
+        } else if !name.isEmpty {
+            guard let c = categoryIds[name.lowercased()] else { throw DraftError("There's no category named \(name).") }
+            categoryId = c
+        }
     }
 }
 

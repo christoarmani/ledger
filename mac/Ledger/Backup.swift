@@ -170,29 +170,14 @@ struct ExportSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Export CSV").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                Picker("Account", selection: $account) {
-                    Text("All accounts").tag(Int64?.none)
-                    ForEach(model.accounts, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
-                }
-                TextField("From", text: $from)
-                TextField("To", text: $to)
-                if let error { Text(error).foregroundStyle(.red) }
+        FormSheet(title: "Export CSV", error: error, main: "Export…", action: export) {
+            Picker("Account", selection: $account) {
+                Text("All accounts").tag(Int64?.none)
+                ForEach(model.accounts, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Export…", action: export).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-            }
-            .padding(20)
+            TextField("From", text: $from)
+            TextField("To", text: $to)
         }
-        .frame(width: 480)
     }
 
     private func export() {
