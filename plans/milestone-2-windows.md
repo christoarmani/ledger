@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -192,6 +192,12 @@ Back Up Now. The sidebar warning shows the last date and the reason. After a res
   Done only when every account matches to the cent; accounts not imported listed below. Then the closed-accounts tick list.
 - Export CSV dialog → system save dialog → `export_csv`.
 **Verify:** with Chris's real export from `private/` — the agent only runs the app; Chris reads the screen.
+
+Built 2026-12-02 (`ImportCheck.cs`, `MainWindow`): File menu and first run. The import runs behind a progress dialog; the new file
+replaces the open one only after the balance check. Cancel deletes the new file, and asks first once a balance has been typed.
+The window can't be closed during an import. The closed-accounts list can be skipped. Export CSV starts with this year and all
+accounts; cancelling the save dialog or a failed save goes back to the form. Checked on the invented fixture, and Chris
+has imported his real QIF export with it (confirmed 2026-12-02).
 
 ### 10. Velopack and release
 - `vpk pack` in a GitHub Actions workflow on tag `win-v*`, publishing to GitHub Releases; the app checks for updates at

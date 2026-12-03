@@ -128,7 +128,7 @@ public sealed partial class MainWindow : Window
         SetTitle("Ledger");
         Nav.IsPaneVisible = false;
         Nav.MenuItems.Clear();
-        Main.Content = new WelcomeView(note, () => NewFile_Click(this, new RoutedEventArgs()), () => OpenFile_Click(this, new RoutedEventArgs()));
+        Main.Content = new WelcomeView(note, () => Import_Click(this, new RoutedEventArgs()), () => NewFile_Click(this, new RoutedEventArgs()), () => OpenFile_Click(this, new RoutedEventArgs()));
         UpdateMenus();
     }
 
@@ -156,6 +156,14 @@ public sealed partial class MainWindow : Window
 
     async void NewFile_Click(object sender, RoutedEventArgs e)
     {
+        if (await PickNewFile("Create New File", "Create") is not { } path) return;
+        try { await Use(LedgerFile.Create(path)); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+    }
+
+    /// Where to put a new file, after the synced-folder warning. Never an existing file.
+    async Task<string?> PickNewFile(string title, string button)
+    {
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Ledger");
         Directory.CreateDirectory(folder);
         var picker = new FileSavePicker(AppWindow.Id)
@@ -163,17 +171,67 @@ public sealed partial class MainWindow : Window
             SuggestedFolder = folder,
             SuggestedFileName = Environment.UserName,
             DefaultFileExtension = ".ldg",
-            CommitButtonText = "Create",
+            Title = title,
+            CommitButtonText = button,
         };
         picker.FileTypeChoices.Add("Ledger file", [".ldg"]);
-        if (await picker.PickSaveFileAsync() is not { } result) return;
-        if (!await SyncedFolderOk(result.Path, "Create Anyway")) return;
+        if (await picker.PickSaveFileAsync() is not { } result) return null;
+        if (!await SyncedFolderOk(result.Path, $"{button} Anyway")) return null;
         if (File.Exists(result.Path))
         {
             await Dialogs.Message(Root, "File already exists", $"{Path.GetFileName(result.Path)} already exists. Use File → Open File to open it, or pick another name.");
+            return null;
+        }
+        return result.Path;
+    }
+
+    /// From picking the export to the new file being opened or thrown away. The window can't be closed meanwhile.
+    bool _importing;
+
+    /// The new file replaces the open one only after the balance check. Cancel deletes it.
+    async void Import_Click(object sender, RoutedEventArgs e)
+    {
+        if (_importing || !await MayLeave()) return;
+        _importing = true;
+        try { await Import(); }
+        finally { _importing = false; }
+    }
+
+    async Task Import()
+    {
+        var picker = new FileOpenPicker(AppWindow.Id) { Title = "Choose the Quicken Export (QIF)", CommitButtonText = "Choose" };
+        picker.FileTypeFilter.Add(".qif");
+        if (await picker.PickSingleFileAsync() is not { } qif) return;
+        if (await PickNewFile("Save Your New Ledger File", "Save") is not { } path) return;
+        ImportResult imported;
+        try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(DateOnly.FromDateTime(DateTime.Today)))); }
+        catch (Exception ex) { await Dialogs.Error(Root, ex); return; } // any kind: the export can hold anything
+
+        var check = new ImportCheckDialog(Root, imported.Report);
+        while (await check.ShowAsync() != ContentDialogResult.Primary)
+        {
+            if (check.AnythingTyped && !await Dialogs.Confirm(Root, "Stop importing?", $"The new file {Path.GetFileName(path)} will be deleted. Your Quicken export isn't changed.", "Stop Importing", "Keep Checking")) continue;
+            imported.File.Dispose(); // closes it, so it can be deleted
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Dialogs.Error(Root, ex); }
             return;
         }
-        try { await Use(LedgerFile.Create(result.Path)); }
+        await AskClosedAccounts(imported);
+        await Use(imported.File);
+    }
+
+    /// A QIF export doesn't say which accounts are closed.
+    async Task AskClosedAccounts(ImportResult imported)
+    {
+        var boxes = imported.Report.Accounts.Where(a => !a.Placeholder)
+            .Select(a => new CheckBox { Content = $"{a.Name}   {Format.Money(a.EndingBalanceCents)}", Tag = a.Id }).ToList();
+        var list = new StackPanel();
+        foreach (var b in boxes) list.Children.Add(b);
+        var panel = new StackPanel { Spacing = 12, Width = 400 };
+        panel.Children.Add(new TextBlock { Text = "Quicken's export doesn't say. Closed accounts keep their entries but leave the sidebar. You can also do this later by right-clicking an account.", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 400 });
+        if (!await Dialogs.Ask(Root, "Which accounts are closed?", panel, "Done", "Skip")) return;
+        try { foreach (var b in boxes.Where(b => b.IsChecked == true)) imported.File.SetAccountClosed((long)b.Tag, true); }
         catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
     }
 
@@ -207,6 +265,48 @@ public sealed partial class MainWindow : Window
         try { _file.BackupTo(result.Path); }
         catch (LedgerException ex) { await Dialogs.Error(Root, ex); return; }
         await Dialogs.Message(Root, "Backed up", $"Saved as {result.Path}.");
+    }
+
+    /// Wireframe 16: one row per split line. The form comes back when the save dialog is cancelled or the export fails.
+    async void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file is not { } file) return;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var accounts = file.Accounts();
+        var account = new ComboBox { Header = "Account", HorizontalAlignment = HorizontalAlignment.Stretch };
+        account.Items.Add("All accounts");
+        foreach (var a in accounts) account.Items.Add(a.Closed ? $"{a.Name} (closed)" : a.Name);
+        account.SelectedIndex = 0;
+        var from = new TextBox { Header = "From", Text = Format.Date(new DateOnly(today.Year, 1, 1)) };
+        var to = new TextBox { Header = "To", Text = Format.Date(new DateOnly(today.Year, 12, 31)) };
+        DateOnly first = default, last = default;
+        var form = Dialogs.FormDialog(Root, "Export CSV", "Export…", () =>
+        {
+            if (Format.ParseDate(from.Text, today) is not { } f || Format.ParseDate(to.Text, today) is not { } t) return $"Enter the dates as {Format.DateHint}.";
+            (first, last) = (f, t);
+            return f > t ? "The From date is after the To date." : null;
+        }, account, from, to);
+        while (await form.ShowAsync() == ContentDialogResult.Primary)
+        {
+            var one = account.SelectedIndex > 0 ? accounts[account.SelectedIndex - 1] : null;
+            var name = one?.Name ?? Path.GetFileNameWithoutExtension(file.Path());
+            var picker = new FileSavePicker(AppWindow.Id)
+            {
+                SuggestedFileName = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)),
+                DefaultFileExtension = ".csv",
+                CommitButtonText = "Export",
+            };
+            picker.FileTypeChoices.Add("CSV file", [".csv"]);
+            if (await picker.PickSaveFileAsync() is not { } result) continue;
+            if (IsOpenFile(result.Path)) { await Dialogs.Message(Root, "Pick another name", "That's the file you have open."); continue; }
+            try
+            {
+                var rows = file.ExportCsv(result.Path, one?.Id, Format.Iso(first), Format.Iso(last));
+                await Dialogs.Message(Root, "Exported", $"{rows:#,0} {(rows == 1 ? "row" : "rows")} saved as {result.Path}.");
+                return;
+            }
+            catch (LedgerException ex) { await Dialogs.Error(Root, ex); }
+        }
     }
 
     /// The core copies the current file aside first. Entries due since the backup are then made again.
@@ -492,7 +592,7 @@ public sealed partial class MainWindow : Window
 
     void UpdateMenus()
     {
-        NewAccountItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = _file is not null;
+        NewAccountItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
     }
 
@@ -509,6 +609,7 @@ public sealed partial class MainWindow : Window
     /// False when a half-typed entry has to be asked about first; the window then closes itself unless the answer is Cancel.
     bool MayCloseNow()
     {
+        if (_importing) { BringToFront(); return false; }
         var leave = MayLeave();
         if (leave.IsCompletedSuccessfully && leave.Result) return true;
         AskThenClose(leave);

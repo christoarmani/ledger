@@ -8,9 +8,9 @@ A QIF file is plain text, Windows-1252 encoded, CRLF lines. Each line starts wit
 
 | Header | Meaning |
 |---|---|
-| `!Option:AutoSwitch` | Start of the account list: following `!Account` records only define accounts. |
-| `!Clear:AutoSwitch` | End of the account list. |
-| `!Account` | Account record(s) (`N` name, `T` type, `D` description). Outside AutoSwitch, it also selects the account for the next `!Type` section. |
+| `!Option:AutoSwitch` | Start of the account list. Nothing depends on it: some exports turn it on again after the list, or never turn it off. |
+| `!Clear:AutoSwitch` | End of the account list; no account is selected until the next `!Account`. |
+| `!Account` | Account record(s) (`N` name, `T` type, `D` description). The last one read is the account for the next `!Type` section. |
 | `!Type:Bank` `!Type:CCard` `!Type:Cash` `!Type:Oth A` `!Type:Oth L` | Transactions for the current account. |
 | `!Type:Cat` | Category list. |
 | `!Type:Memorized` | Memorized payees. |

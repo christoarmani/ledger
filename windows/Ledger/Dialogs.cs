@@ -59,10 +59,10 @@ static class Dialogs
         _ => Message(root, "Something went wrong", e.Message),
     };
 
-    /// Shows `content` with OK/Cancel; returns true on OK.
-    public static async Task<bool> Ask(XamlRoot root, string title, UIElement content, string ok)
+    /// Shows `content` with `ok` and `no`; returns true on `ok`.
+    public static async Task<bool> Ask(XamlRoot root, string title, UIElement content, string ok, string no = "Cancel")
     {
-        var d = Make(root, title, null, "Cancel");
+        var d = Make(root, title, null, no);
         d.Content = content;
         d.PrimaryButtonText = ok;
         d.DefaultButton = ContentDialogButton.Primary;
@@ -73,6 +73,26 @@ static class Dialogs
     /// shown the same way. Returns true after a save.
     public static async Task<bool> Form(XamlRoot root, string title, string ok, Func<string?> save, params UIElement[] fields) =>
         await FormDialog(root, title, ok, save, fields).ShowAsync() == ContentDialogResult.Primary;
+
+    /// Runs `work` off the UI thread behind a dialog that can't be dismissed.
+    public static async Task<T> Wait<T>(XamlRoot root, string title, Func<T> work)
+    {
+        var d = new Dialog { XamlRoot = root, Title = title, Content = new ProgressBar { IsIndeterminate = true, Width = 400 } };
+        var done = false;
+        d.Closing += (_, e) => e.Cancel = !done;
+        // Hiding a dialog that is still opening does nothing, so wait until it is up.
+        var opened = new TaskCompletionSource();
+        d.Opened += (_, _) => opened.TrySetResult();
+        var shown = d.ShowAsync();
+        try { return await Task.Run(work); }
+        finally
+        {
+            done = true;
+            await Task.WhenAny(opened.Task, shown);
+            d.Hide();
+            await shown;
+        }
+    }
 
     /// The same form, not yet shown, for a caller that changes its button while it is open.
     public static Dialog FormDialog(XamlRoot root, string title, string ok, Func<string?> save, params UIElement[] fields)
