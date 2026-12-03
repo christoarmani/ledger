@@ -235,6 +235,11 @@ Built 2026-12-03 on `ui/settings-and-feedback`; the rules are in SPEC (Settings,
 - `Dialogs.Error` takes a title that says what failed. New Account and Rename Account now show mistakes in the form.
 - Column headings changed to sentence case ("Last used", "Next due", "Pay to/receive from").
 
+### 10b. Review steps 5 and 6
+**Step 5 (2026-12-03):** every way of leaving a half-typed entry asks first, through `MayClose` (`MayLeave` in the window, `MayReload` in
+the register). The split editor counts as half-typed while it is open. Not covered: Windows sign-out or restart, which the app agrees
+to without asking.
+
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side
   for a few weeks, compare balances account by account, then retire Quicken. No second import.

@@ -214,7 +214,7 @@ public sealed partial class AccountView : UserControl
     /// changes; false to keep editing. A save reloads the register at `showId`.
     internal async Task<bool> MayClose(long? showId = null)
     {
-        if (_edit is not { Row.Changed: true } edit) return true;
+        if (_edit is not { } edit || !IsChanged) return true;
         var ask = new Dialog
         {
             XamlRoot = XamlRoot,
@@ -232,8 +232,18 @@ public sealed partial class AccountView : UserControl
         };
     }
 
-    /// Something is typed that hasn't been saved.
-    internal bool IsChanged => _edit is { Row.Changed: true };
+    /// Something is typed that hasn't been saved. The split editor counts: its lines aren't in the row yet. While it is open
+    /// nothing else can ask, so MayClose then says no.
+    internal bool IsChanged => _splitting || _edit is { Row.Changed: true };
+    bool _splitting;
+
+    /// For an action in the register that loads it again. The cursor goes back to the entry if the answer is no.
+    async Task<bool> MayReload(long? showId = null)
+    {
+        if (await MayClose(showId)) return true;
+        if (!Dialog.IsOpen) FocusEdit();
+        return false;
+    }
 
     internal void FocusEdit() => _edit?.Row.FocusRow();
 
@@ -412,7 +422,10 @@ public sealed partial class AccountView : UserControl
     {
         if (_names is null) return;
         var editor = new SplitEditor(XamlRoot, _names, AccountId, row);
-        if (await editor.ShowAsync() != ContentDialogResult.Primary || editor.Lines is not { } lines) return;
+        _splitting = true;
+        try { if (await editor.ShowAsync() != ContentDialogResult.Primary) return; }
+        finally { _splitting = false; }
+        if (editor.Lines is not { } lines) return;
         var total = lines.Sum(l => l.AmountCents);
         row.PaymentBox.Text = total <= 0 ? Format.Money(-total) : "";
         row.DepositBox.Text = total > 0 ? Format.Money(total) : "";
@@ -430,6 +443,7 @@ public sealed partial class AccountView : UserControl
     /// An unfinished reconcile (Finish Later) resumes at the ticking page; otherwise the statement details come first.
     async void Reconcile_Click(object sender, RoutedEventArgs e)
     {
+        if (!await MayReload()) return;
         try
         {
             if (_file.ReconcileSession(AccountId) is null)
@@ -443,11 +457,13 @@ public sealed partial class AccountView : UserControl
             }
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't start the reconcile", ex); return; }
+        _edit = null; // asked about already; the register is loaded again on the way back
         Content = new ReconcileView(_file, AccountId, NameText.Text, _sidebarChanged, () => { Content = _register; Reload(); });
     }
 
     async void Transfer_Click(object sender, RoutedEventArgs e)
     {
+        if (!await MayReload()) return;
         TransferMoneyDialog dialog;
         try
         {
@@ -541,7 +557,7 @@ public sealed partial class AccountView : UserControl
 
     async Task<bool> Change(string failed, Action<bool> change, long? showId)
     {
-        if (!await Attempt(failed, change)) return false;
+        if (!await MayReload(showId) || !await Attempt(failed, change)) return false;
         _sidebarChanged();
         Reload(showId);
         return true;
