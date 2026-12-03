@@ -14,7 +14,7 @@ public static class Format
         return (neg ? "-" : "") + (abs / 100).ToString("#,0", CultureInfo.InvariantCulture) + "." + (abs % 100).ToString("00", CultureInfo.InvariantCulture);
     }
 
-    /// How dates are shown: View → Date Format.
+    /// How dates are shown: Settings → Date format.
     public static DateStyle DateStyle { get; set; }
 
     /// The chosen format, for messages: "Enter the date as M/D/YYYY."

@@ -668,30 +668,21 @@ public sealed partial class MainWindow : Window
         else if (!Dialog.IsOpen) (Main.Content as AccountView)?.FocusEdit(); // open: a second X while being asked
     }
 
-    /// Each preference is in the View menu and in Settings; both show what Prefs has.
+    /// Text size is in the View menu and in Settings; both show what Prefs has.
     void ShowPrefs()
     {
-        ShowClosedItem.IsChecked = Prefs.ShowClosedAccounts;
-        ShowBalanceItem.IsChecked = Prefs.ShowEndingBalance;
-        ShowReconciledItem.IsChecked = Prefs.ShowReconciledDates;
         // All off first: checking one that was checked before, and lost it to another by a click, does nothing.
-        foreach (var item in new[] { SizeSmall, SizeMedium, SizeLarge, DateShort, DatePadded, DateYearFirst }) item.IsChecked = false;
+        foreach (var item in new[] { SizeSmall, SizeMedium, SizeLarge }) item.IsChecked = false;
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
-        (Prefs.DateStyle switch { DateStyle.Padded => DatePadded, DateStyle.YearFirst => DateYearFirst, _ => DateShort }).IsChecked = true;
         (Main.Content as SettingsView)?.ShowPrefs();
     }
 
-    void ShowClosed_Click(object sender, RoutedEventArgs e) => SetShowClosed(ShowClosedItem.IsChecked);
-    void ShowReconciled_Click(object sender, RoutedEventArgs e) => SetShowReconciled(ShowReconciledItem.IsChecked);
-    void ShowBalance_Click(object sender, RoutedEventArgs e) => SetShowBalance(ShowBalanceItem.IsChecked);
     void TextSize_Click(object sender, RoutedEventArgs e) => SetTextSize(Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag));
-    void DateFormat_Click(object sender, RoutedEventArgs e) => SetDateStyle(Enum.Parse<DateStyle>((string)((FrameworkElement)sender).Tag));
 
     internal void SetShowClosed(bool show)
     {
         Prefs.ShowClosedAccounts = show;
         Prefs.Save();
-        ShowPrefs();
         Refresh();
     }
 
@@ -699,7 +690,6 @@ public sealed partial class MainWindow : Window
     {
         Prefs.ShowReconciledDates = show;
         Prefs.Save();
-        ShowPrefs();
         Refresh(reloadView: false);
     }
 
@@ -707,8 +697,6 @@ public sealed partial class MainWindow : Window
     {
         Prefs.ShowEndingBalance = show;
         Prefs.Save();
-        ShowPrefs();
-        (Main.Content as AccountView)?.ShowBalance(show);
     }
 
     /// Saved per computer; rebuilds the register at the new size. Settings has no list, so it stays as it is.
@@ -724,17 +712,12 @@ public sealed partial class MainWindow : Window
         ShowPage(tag, force: true);
     }
 
-    /// Saved per computer; rebuilds the sidebar and the page with the new dates.
-    internal async void SetDateStyle(DateStyle style)
+    /// Saved per computer; rebuilds the sidebar with the new dates. Only Settings changes it, so no entry is half-typed.
+    internal void SetDateStyle(DateStyle style)
     {
         if (style == Prefs.DateStyle) return;
-        // The rebuild would drop a half-typed entry.
-        if (!await MayLeave()) { ShowPrefs(); return; }
         Prefs.DateStyle = Format.DateStyle = style;
         Prefs.Save();
-        ShowPrefs();
-        if (_file is null) return;
-        if (Main.Content is not SettingsView) Main.Content = null;
         Refresh();
     }
 

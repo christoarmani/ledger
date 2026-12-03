@@ -46,7 +46,7 @@ public sealed partial class AccountView : UserControl
         _undo = undo;
         AccountId = account.Id;
         NameText.Text = account.Name;
-        ShowBalance(App.Current!.Prefs.ShowEndingBalance);
+        BalanceBar.Visibility = App.Current!.Prefs.ShowEndingBalance ? Visibility.Visible : Visibility.Collapsed;
         Found.GoTo = async (accountId, id) => { if (await MayClose()) goTo(accountId, id); };
         _register = (UIElement)Content;
         // Esc with the cursor outside the edit row, as after a click on another entry. In a text box Esc is that box's own.
@@ -65,9 +65,6 @@ public sealed partial class AccountView : UserControl
             if (id is not null) List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
         };
     }
-
-    /// View → Show Ending Balance. Keeps a half-typed entry.
-    internal void ShowBalance(bool show) => KeepEnd(() => BalanceBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed);
 
     /// Runs something that changes the register's height, and keeps the new row in view if it was.
     internal void KeepEnd(Action resize)

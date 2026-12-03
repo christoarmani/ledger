@@ -106,7 +106,7 @@
                     DoubleTapped="List_DoubleTapped"
                     RightTapped="List_RightTapped" />
             </Grid>
-            <!-- View → Show Ending Balance -->
+            <!-- Settings → Show ending balance -->
             <Border x:Name="BalanceBar" Grid.Row="2" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                     <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
