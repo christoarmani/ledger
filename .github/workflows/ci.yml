@@ -16,3 +16,14 @@ jobs:
           components: clippy
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Money is whole cents everywhere (plan invariant).
+      - if: runner.os == 'Linux'
+        run: "! grep -rnE '\\bf(32|64)\\b' core/src"
+      - if: runner.os == 'macOS'
+        run: mac/check.sh
+      - if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+      - if: runner.os == 'Windows'
+        run: dotnet test windows/Ledger.Tests
