@@ -1,7 +1,7 @@
 # Source for Ledger.xcodeproj. After editing: `xcodegen` in mac/ (the generated project is committed too).
 name: Ledger
 options:
-  deploymentTarget: { macOS: "14.0" }
+  deploymentTarget: { macOS: "15.0" }
 settings:
   base:
     DEVELOPMENT_TEAM: 4Z4N8C379F

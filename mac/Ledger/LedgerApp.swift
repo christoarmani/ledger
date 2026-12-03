@@ -1,13 +1,26 @@
 import Sparkle
 import SwiftUI
 
+/// Quitting closes the entry being edited, asking first if it was changed.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var model: AppModel?
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        var ok = false
+        model?.leaving { ok = true }
+        // A save that asks about a reconciled entry finishes later; quitting then takes a second Quit.
+        return ok || model == nil ? .terminateNow : .terminateCancel
+    }
+}
+
 @main
 struct LedgerApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel()
     private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     /// A backup chosen for Restore, waiting for confirmation.
     @State private var restoreAsk: String?
     @AppStorage(TextSize.key) private var textSize = 1
+    @AppStorage(DateStyle.key) private var dateStyle = 0
 
     init() {
         // SPEC: check on every launch, not only when Sparkle's daily interval has passed. Silent unless there's an update.
@@ -30,6 +43,7 @@ struct LedgerApp: App {
             .controlSize(TextSize.controlSize(min(max(textSize, 0), 2)))
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
+            .onAppear { delegate.model = model }
             .restoreConfirmation(model: model, path: $restoreAsk)
             .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {}
         }
@@ -38,7 +52,7 @@ struct LedgerApp: App {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
             }
             CommandGroup(replacing: .newItem) {
-                Button("Close File") { model.close() }
+                Button("Close File") { model.leaving { model.close() } }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(model.file == nil)
             }
@@ -53,6 +67,14 @@ struct LedgerApp: App {
                     Text("Small").tag(0)
                     Text("Medium").tag(1)
                     Text("Large").tag(2)
+                }
+                // The pages are rebuilt, so a half-typed entry is asked about and an open sheet comes first.
+                Picker("Date Format", selection: Binding(get: { dateStyle }, set: { new in
+                    guard new != dateStyle else { return }
+                    guard !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { NSSound.beep(); return }
+                    model.leaving { dateStyle = new }
+                })) {
+                    ForEach(DateStyle.allCases, id: \.rawValue) { Text($0.hint).tag($0.rawValue) }
                 }
             }
             CommandGroup(replacing: .undoRedo) {
@@ -75,7 +97,7 @@ struct LedgerApp: App {
         }
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
-            if let accountId { ReconcileWindow(model: model, accountId: accountId) }
+            if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle) }
         }
     }
 }

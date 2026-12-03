@@ -6,6 +6,7 @@ struct BackupSettings: View {
     @State private var restoreAsk: String?
     @State private var status: BackupStatus?
     @State private var folder: String?
+    @AppStorage(DateStyle.key) private var dateStyle = 0
 
     var body: some View {
         Form {
@@ -13,7 +14,7 @@ struct BackupSettings: View {
                 Text("Open a file to set up its backups.").foregroundStyle(.secondary)
             } else {
                 Section {
-                    LabeledContent("Last backup", value: status?.lastSuccess.map(Format.date) ?? "Never")
+                    LabeledContent("Last backup", value: status?.lastSuccess.map { Format.date($0) } ?? "Never")
                     if let e = status?.lastError {
                         Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     } else if status?.warning == true {
@@ -38,6 +39,7 @@ struct BackupSettings: View {
             }
         }
         .formStyle(.grouped)
+        .id(dateStyle)
         .frame(width: 480)
         .task(id: model.revision) { reload() }
         .restoreConfirmation(model: model, path: $restoreAsk)
@@ -149,8 +151,8 @@ struct ExportSheet: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var account: Int64?
-    @State private var from = "1/1/\(Calendar.current.component(.year, from: Date()))"
-    @State private var to = "12/31/\(Calendar.current.component(.year, from: Date()))"
+    @State private var from = Format.date("\(Calendar.current.component(.year, from: Date()))-01-01")
+    @State private var to = Format.date("\(Calendar.current.component(.year, from: Date()))-12-31")
     @State private var error: String?
 
     var body: some View {
@@ -180,7 +182,7 @@ struct ExportSheet: View {
     }
 
     private func export() {
-        guard let f = Format.iso(from), let t = Format.iso(to) else { error = "Enter the dates as M/D/YYYY."; return }
+        guard let f = Format.iso(from), let t = Format.iso(to) else { error = "Enter the dates as \(DateStyle.current.hint)."; return }
         guard let file = model.file else { return }
         let panel = NSSavePanel()
         panel.title = "Export CSV"

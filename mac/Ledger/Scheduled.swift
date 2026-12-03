@@ -3,15 +3,19 @@ import SwiftUI
 /// Wireframes 7 and 8: what schedules entered this month, and every schedule. Replaces the register.
 struct ScheduledView: View {
     let model: AppModel
-    /// Double-click on This Month jumps to that entry's account.
-    let openAccount: (Int64) -> Void
     private enum Tab { case month, all }
-    @State private var tab = Tab.month
+    @State private var tab = Tab.all
     @State private var month = Calendar.current.dateComponents([.year, .month], from: Date())
     @State private var entered: MonthSchedules?
     @State private var schedules: [Schedule] = []
     @State private var editing: Schedule?
     @State private var creating = false
+    @State private var deleting: Schedule?
+    /// The schedule that made each entry of the month.
+    @State private var makers: [Int64: Schedule] = [:]
+    @State private var pickingMonth = false
+    /// The year the month picker shows; picking a month is what moves the page.
+    @State private var pickYear = 2026
 
     private var monthTitle: String {
         Calendar.current.date(from: month).map { $0.formatted(.dateTime.month(.wide).year()) } ?? ""
@@ -31,33 +35,114 @@ struct ScheduledView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Button("New Schedule…", systemImage: "plus") { creating = true }.help("New Schedule")
             }
         }
         .task(id: "\(model.revision) \(month.year ?? 0) \(month.month ?? 0)") { reload() }
         .sheet(isPresented: $creating) { ScheduleEditor(model: model, schedule: nil) }
         .sheet(item: $editing) { ScheduleEditor(model: model, schedule: $0) }
+        .confirmationDialog("Delete “\(deleting?.input.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { d in
+            Button("Delete Schedule", role: .destructive) { model.run { try $0.deleteSchedule(id: d.id) } }
+        } message: { _ in
+            Text("Entries it already made stay in the registers.")
+        }
+    }
+
+    /// Year arrows and twelve months.
+    private var monthPicker: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Button("Previous Year", systemImage: "chevron.left") { pickYear -= 1 }.labelStyle(.iconOnly)
+                Text(String(pickYear)).font(.headline).frame(maxWidth: .infinity)
+                Button("Next Year", systemImage: "chevron.right") { pickYear += 1 }.labelStyle(.iconOnly)
+            }
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                ForEach(0..<3, id: \.self) { row in
+                    GridRow {
+                        ForEach(row * 4 + 1...row * 4 + 4, id: \.self) { m in
+                            let current = month.year == pickYear && month.month == m
+                            Button {
+                                month = DateComponents(year: pickYear, month: m)
+                                pickingMonth = false
+                            } label: {
+                                Text(Calendar.current.shortMonthSymbols[m - 1]).frame(maxWidth: .infinity)
+                            }
+                            .accessibilityLabel("\(Calendar.current.monthSymbols[m - 1]) \(String(pickYear))")
+                            .tint(current ? .accentColor : nil)
+                            .accessibilityAddTraits(current ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+        }
+        .monospacedDigit()
+        .padding(12)
+        .frame(width: 260)
+    }
+
+    private static func method(_ kind: String) -> String {
+        switch kind { case "bill": "Payment"; case "income": "Deposit"; case "group": "Transaction"; default: "" }
+    }
+
+    /// The payee, or how many when a Group has several.
+    private static func payee(_ s: ScheduleInput) -> String {
+        let names = s.lines.map(\.payee).filter { !$0.isEmpty }
+        let n = Set(names.map { $0.lowercased() }).count
+        return n > 1 ? "\(n) payees" : names.first ?? ""
+    }
+
+    @ViewBuilder private func goItem(_ title: String, _ t: Txn) -> some View {
+        Button(title) { model.jump = .init(accountId: t.accountId, txnId: t.id) }
+    }
+
+    /// On All, Go to Transaction means what the schedule made last; a Group made several.
+    @ViewBuilder private func allMenu(_ s: Schedule) -> some View {
+        let made = (try? model.file?.scheduleLastEntries(id: s.id)) ?? []
+        Button("Edit") { editing = s }
+        if made.count > 1 {
+            Menu("Go to Transaction") {
+                ForEach(made) { t in goItem("\(t.payee)  \(Format.money(t.amountCents))", t) }
+            }
+        } else if let t = made.first {
+            goItem("Go to Transaction", t)
+        } else {
+            Button("Go to Transaction") {}.disabled(true)
+        }
+        Button("Delete", role: .destructive) { deleting = s }
     }
 
     private var monthTable: some View {
         VStack(spacing: 0) {
             HStack {
                 Button("Previous Month", systemImage: "chevron.left") { shift(-1) }.labelStyle(.iconOnly)
-                Text(monthTitle).font(.headline).frame(minWidth: 140)
+                Button { pickYear = month.year ?? pickYear; pickingMonth = true } label: {
+                    Text(monthTitle).font(.headline).frame(minWidth: 140)
+                }
+                .help("Choose Month")
+                .popover(isPresented: $pickingMonth, arrowEdge: .bottom) { monthPicker }
                 Button("Next Month", systemImage: "chevron.right") { shift(1) }.labelStyle(.iconOnly)
                 Spacer()
             }
             .padding(12)
             Table(entered?.transactions ?? []) {
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(90)
-                TableColumn("Name") { t in Text(t.payee) }
-                TableColumn("Account") { t in Text(accountName(t.accountId)) }
-                TableColumn("Payment") { t in amount(t.amountCents < 0 ? -t.amountCents : nil) }.width(100)
-                TableColumn("Deposit") { t in amount(t.amountCents > 0 ? t.amountCents : nil) }.width(100)
+                TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
+                TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
+                TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
+                TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(56)
+                TableColumn("Method") { t in Text(Self.method(makers[t.id]?.input.kind ?? "")) }.width(80)
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
+                TableColumn("Payment") { t in amount(t.amountCents < 0 ? -t.amountCents : nil) }.width(90)
+                TableColumn("Deposit") { t in amount(t.amountCents > 0 ? t.amountCents : nil) }.width(90)
             }
-            .contextMenu(forSelectionType: Txn.ID.self) { _ in } primaryAction: { ids in
-                if let t = entered?.transactions.first(where: { ids.contains($0.id) }) { openAccount(t.accountId) }
+            .contextMenu(forSelectionType: Txn.ID.self) { ids in
+                if let t = entered?.transactions.first(where: { ids.contains($0.id) }) {
+                    Button("Edit") { editing = makers[t.id] }.disabled(makers[t.id] == nil)
+                    goItem("Go to Transaction", t)
+                }
+            } primaryAction: { ids in
+                if let id = ids.first { editing = makers[id] }
             }
             Divider()
             HStack(spacing: 24) {
@@ -72,16 +157,27 @@ struct ScheduledView: View {
 
     private var allTable: some View {
         Table(schedules) {
-            TableColumn("Name") { s in Text(s.input.name) }
-            TableColumn("Type") { s in Text(s.input.kind.capitalized) }.width(80)
-            TableColumn("Frequency") { s in Text(ScheduleEditor.frequencyName(s.input.frequency)) }.width(110)
-            TableColumn("Next Due") { s in Text(s.input.active ? Format.date(s.input.nextDue) : "Paused") }.width(90)
-            TableColumn("Amount") { s in amount(s.amountCents) }.width(100)
+            TableColumn("Status") { s in cell(s.input.active ? "Active" : "Paused", s) }.width(56)
+            TableColumn("Name") { s in cell(s.input.name, s) }
+            TableColumn("Pay To/Receive From") { s in cell(Self.payee(s.input), s) }
+            TableColumn("Type") { s in cell(s.input.kind.capitalized, s) }.width(56)
+            TableColumn("Method") { s in cell(Self.method(s.input.kind), s) }.width(80)
+            TableColumn("Frequency") { s in cell(ScheduleEditor.frequencyName(s.input.frequency), s) }.width(96)
+            TableColumn("Next Due") { s in cell(Format.date(s.input.nextDue), s) }.width(80).alignment(.trailing)
+            TableColumn("Payment") { s in amount(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
+            TableColumn("Deposit") { s in amount(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
         }
         .monospacedDigit()
-        .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { ids in
+        .contextMenu(forSelectionType: Int64.self) { ids in
+            if let s = schedules.first(where: { ids.contains($0.id) }) { allMenu(s) }
+        } primaryAction: { ids in
             editing = schedules.first { ids.contains($0.id) }
         }
+    }
+
+    /// Paused schedules are greyed out.
+    private func cell(_ text: String, _ s: Schedule) -> some View {
+        Text(text).foregroundStyle(s.input.active ? .primary : .secondary)
     }
 
     private func amount(_ cents: Int64?) -> some View {
@@ -98,6 +194,11 @@ struct ScheduledView: View {
         do {
             entered = try file.schedulesThisMonth(year: Int32(month.year ?? 2026), month: UInt32(month.month ?? 1))
             schedules = try file.schedules().sorted { $0.input.nextDue < $1.input.nextDue }
+            let byId = Dictionary(uniqueKeysWithValues: schedules.map { ($0.id, $0) })
+            makers = [:]
+            for t in entered?.transactions ?? [] {
+                if let id = try file.scheduleOf(txn: t.id) { makers[t.id] = byId[id] }
+            }
         } catch {
             model.alert = AppModel.message(error)
         }
@@ -119,6 +220,9 @@ struct ScheduleEditor: View {
     @State private var active = true
     @State private var lines: [Line] = []
     @State private var maps: ([Int64: String], [Int64: String], [String: Int64], [String: Int64]) = ([:], [:], [:], [:])
+    @State private var payeeNames: [String] = []
+    /// What each line's Category box offers, by the line's account (its own transfer is left out).
+    @State private var boxNames: [Int64: BoxNames] = [:]
     @State private var error: String?
     @State private var confirmDelete = false
 
@@ -171,7 +275,7 @@ struct ScheduleEditor: View {
                 Section(kind == "group" ? "Lines" : "Entry") {
                     Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                         GridRow {
-                            Text("Account"); Text("Payee"); Text("Category"); Text("Amount").gridColumnAlignment(.trailing)
+                            Text("Account"); Text("Pay To/Receive From"); Text("Category"); Text("Amount").gridColumnAlignment(.trailing)
                         }
                         .font(.subheadline).foregroundStyle(.secondary)
                         ForEach($lines) { $l in
@@ -180,10 +284,11 @@ struct ScheduleEditor: View {
                                     ForEach(open, id: \.id) { Text($0.name).tag($0.id) }
                                 }
                                 .labelsHidden().frame(width: 130)
-                                TextField("Payee", text: $l.payee, prompt: Text("Payee")).labelsHidden()
-                                TextField("Category", text: $l.category, prompt: Text(l.keptSplits == nil ? "Category" : "--Split--"))
+                                SuggestField(title: "Pay To/Receive From", text: $l.payee, names: payeeNames, prompt: Text("")).labelsHidden()
+                                SuggestField(title: "Category", text: $l.category, names: boxNames[l.account]?.all ?? [], pick: boxNames[l.account]?.pick ?? [],
+                                             parts: true, prompt: Text(l.keptSplits == nil ? "" : "--Split--"))
                                     .labelsHidden().disabled(l.keptSplits != nil)
-                                TextField("Amount", text: $l.amount, prompt: Text("Amount")).labelsHidden().frame(width: 96).multilineTextAlignment(.trailing)
+                                TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().frame(width: 96).multilineTextAlignment(.trailing)
                                     .disabled(l.keptSplits != nil)
                             }
                         }
@@ -228,7 +333,11 @@ struct ScheduleEditor: View {
     }
 
     private func load() {
-        if let file = model.file { maps = (try? RegisterState.categoryMaps(file)) ?? maps }
+        if let file = model.file {
+            maps = (try? RegisterState.categoryMaps(file)) ?? maps
+            payeeNames = (try? file.payees(search: "").map(\.name)) ?? []
+            for a in model.accounts { boxNames[a.id] = try? BoxNames(file, account: a.id) }
+        }
         guard let s = schedule else { lines = [Line(account: open.first?.id ?? 0)]; return }
         name = s.input.name; frequency = s.input.frequency
         nextDue = Format.date(s.input.nextDue); active = s.input.active
@@ -265,7 +374,7 @@ struct ScheduleEditor: View {
     private func save() {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { error = "Enter a name."; return }
-        guard let due = Format.iso(nextDue) else { error = "Enter the next due date as M/D/YYYY."; return }
+        guard let due = Format.iso(nextDue) else { error = "Enter the next due date as \(DateStyle.current.hint)."; return }
         var out: [ScheduleLine] = []
         for l in lines where !(l.payee.isEmpty && l.amount.isEmpty && l.category.isEmpty) {
             if let kept = l.keptSplits {

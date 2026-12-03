@@ -29,7 +29,7 @@ Mac-specific rules for every step:
 ## Steps
 
 ### M3.0 Project and bindings
-- Xcode project `mac/Ledger.xcodeproj`, app target `Ledger`, macOS 14, bundle id `com.christoarmani.ledger`,
+- Xcode project `mac/Ledger.xcodeproj`, app target `Ledger`, macOS 15 (14 until M3.13), bundle id `com.christoarmani.ledger`,
   team 4Z4N8C379F, hardened runtime, App Sandbox off for now (user-picked files anywhere, NAS backups); revisit
   before release.
 - `mac/build-core.sh`: `cargo build --release` for `aarch64-apple-darwin` and `x86_64-apple-darwin`, `lipo` into
@@ -110,72 +110,76 @@ Mac-specific rules for every step:
   scope is in place; Developer ID secrets are on hold (no paid account yet).
 - Verify: a notarized build installs, launches, and finds a test update.
 
-### M3.11 Reconcile changes from Windows — to do
+### M3.11 Reconcile changes from Windows — done 2026-12-02
 Chris asked for these while using the Windows app (2026-12-02). They are built there (`c639076`) and the rules are in the
 shared core, so the Mac needs only its side in `mac/Ledger/Reconcile.swift`. `windows/Ledger/ReconcileStart.cs` and
 `ReconcileView.xaml.cs` show the finished behavior.
-- [ ] Build first: the Mac app hasn't been built with this core yet. `ReconcileSession` has two new fields, `serviceCharge` and
+- [x] Build first with the new core. `ReconcileSession` has two new fields, `serviceCharge` and
   `interest`.
-- [ ] **Interest earned above Service charge** in the details sheet. Interest is the one he usually has.
-- [ ] **Suggested statement date:** start from `suggestedStatementDate(accountId:today:)`, not today. Update Balance… goes back
+- [x] **Interest earned above Service charge** in the details sheet. Interest is the one he usually has.
+- [x] **Suggested statement date:** start from `suggestedStatementDate(accountId:today:)`, not today. Update Balance… goes back
   to today if the date wasn't changed.
-- [ ] **Interest and service charge dates follow the statement date:** an empty date shows the statement date as its prompt and
+- [x] **Interest and service charge dates follow the statement date:** an empty date shows the statement date as its prompt and
   means that date (the Mac already treats empty that way; only the prompt is new). When reopening, leave the date empty if it
   equals the statement date, so it follows a correction.
-- [ ] **Remembered categories:** fill both Category fields from `statementCategories(accountId:)`. With no amount they are ignored.
-- [ ] **Statement Details… button** beside Mark All in the ticking window: reopens the details sheet filled from
+- [x] **Remembered categories:** fill both Category fields from `statementCategories(accountId:)`. With no amount they are ignored.
+- [x] **Statement Details… button** beside Mark All in the ticking window: reopens the details sheet filled from
   `reconcileSession`, with Save and Cancel and no Update Balance…, and saves with `updateReconcile`. Ticks are kept.
-- [ ] Look at the tick tables' Date column: Windows now right-aligns it so the years line up. The Mac already has equal-width
-  digits (`.monospacedDigit()`). Ask Chris if he wants the alignment here too.
+- [x] Look at the tick tables' Date column: Windows now right-aligns it so the years line up. The Mac already has equal-width
+  digits (`.monospacedDigit()`). Chris: right-align here too (2026-12-02).
 - Not needed on the Mac: the main button on the right in dialogs (already so), narrower tick columns (already so), and the
   Windows sidebar button and minimum window size.
 - Verify: reconcile an invented account with interest, correct the date and ending balance midway (ticks stay, the interest
   entry moves), finish, then start again: next month's date and the same category are filled in.
-- When done, remove "the Mac is still to do" from the Reconcile section of `docs/SPEC.md`.
 
-### M3.12 Scheduled changes from Windows — to do
+### M3.12 Scheduled changes from Windows — done 2026-12-02
 Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/ScheduledView.xaml.cs` and
 `ScheduleEditor.cs` show the finished behavior; the Mac side is `mac/Ledger/Scheduled.swift`.
-- [ ] Open on All. Double-click on This Month edits the schedule that made the entry (`scheduleOf(txn:)`); it jumped to the register before.
-- [ ] Right-click on both tabs: Edit and Go to Transaction. On All it uses `scheduleLastEntries(id:)` (a Group lists its entries; off when
+- [x] Open on All. Double-click on This Month edits the schedule that made the entry (`scheduleOf(txn:)`); it jumped to the register before.
+- [x] Right-click on both tabs: Edit and Go to Transaction. On All it uses `scheduleLastEntries(id:)` (a Group lists its entries; off when
   there are none).
-- [ ] Right-click on All also has Delete, which asks like the editor's. New Schedule is the main button.
-- [ ] All has Status (Active or Paused; Next Due always shows the date), Pay To/Receive From (`PayeeOf`) and Method, and Payment and Deposit in place of the signed Amount (a Group by its total). Dates on both tabs are right-aligned.
-- [ ] Paused schedules are greyed out on All, like reconciled entries in the register.
-- [ ] This Month has Status (Received for a deposit, else Paid), Pay To/Receive From (was Name), Type and Method, in the Windows column order.
-- [ ] The month between the arrows opens a picker: year arrows and twelve months; picking one goes there.
-- [ ] Editor: one label per field, with 0.00 as the only prompt (Amount).
-- [ ] Editor: Pay To/Receive From (was Payee) and the category arrow.
-- [ ] Every category and payee box, the schedule dialog's payee included, completes like Quicken (SPEC, "Category and payee boxes complete"): list order and rules in `LedgerKit/Suggestions.cs`, the box in `Typeahead.cs`. Enter completes a category before it saves. Merge/Rename only lists.
-- When done, remove "the Mac is still to do" from the Scheduled section of `docs/SPEC.md`.
+- [x] Right-click on All also has Delete, which asks like the editor's. New Schedule is the main button.
+- [x] All has Status (Active or Paused; Next Due always shows the date), Pay To/Receive From (`PayeeOf`) and Method, and Payment and Deposit in place of the signed Amount (a Group by its total). Dates on both tabs are right-aligned.
+- [x] Paused schedules are greyed out on All, like reconciled entries in the register.
+- [x] This Month has Status (Received for a deposit, else Paid), Pay To/Receive From (was Name), Type and Method, in the Windows column order.
+- [x] The month between the arrows opens a picker: year arrows and twelve months; picking one goes there.
+- [x] Editor: one label per field, with 0.00 as the only prompt (Amount).
+- [x] Editor: Pay To/Receive From (was Payee) and the category arrow.
+- [x] Every category and payee box, the schedule dialog's payee included, completes like Quicken (SPEC, "Category and payee boxes complete"): list order and rules in `LedgerKit/Suggestions.cs`, the box in `Typeahead.cs`. Enter completes a category before it saves. Merge/Rename only lists.
 
-### M3.13 Closing a changed entry, from Windows — to do
+### M3.13 Closing a changed entry, from Windows — done 2026-12-02
 Chris asked for this while using the Windows app (2026-12-02). See `MayClose` in `windows/Ledger/AccountView.xaml.cs`.
-- [ ] Esc, or double-clicking another entry, closes the one being edited. If it was changed (or the new row is half-typed), ask
+- [x] Esc, or double-clicking another entry, closes the one being edited. If it was changed (or the new row is half-typed), ask
   Save / Don't Save / Cancel first.
-- [ ] Check that tabbing through Payee on a saved entry never replaces a payee that wasn't retyped.
-- When done, remove "the Mac is still to do" from the keyboard line of `docs/SPEC.md`.
+- [x] Check that tabbing through Payee on a saved entry never replaces a payee that wasn't retyped.
 
-### M3.14 Categories and Payees right-click, from Windows — to do
+### M3.14 Categories and Payees right-click, from Windows — done 2026-12-02
 Chris asked for this while using the Windows app (2026-12-02). The Mac side is `CategoriesView` and `PayeesView` in `mac/Ledger/PayeesCategories.swift`.
-- [ ] Right-click a category: Edit and Delete (the same dialogs as the buttons).
-- [ ] Then no Edit or Delete button at the top, only search and New Category (the main button).
-- [ ] Hidden categories are greyed out, all but the tick box.
-- [ ] Payees: Last Used is right-aligned.
-- [ ] Right-click a payee: Edit, Merge/Rename and Delete. Then only search at the top.
-- [ ] Merge/Rename: the box suggests other payees, and the note and button say Merge or Rename (`Merge` in
+- [x] Right-click a category: Edit and Delete (the same dialogs as the buttons).
+- [x] Then no Edit or Delete button at the top, only search and New Category (the main button).
+- [x] Hidden categories are greyed out, all but the tick box.
+- [x] Payees: Last Used is right-aligned.
+- [x] Right-click a payee: Edit, Merge/Rename and Delete. Then only search at the top.
+- [x] Merge/Rename: the box suggests other payees, and the note and button say Merge or Rename (`Merge` in
   `windows/Ledger/PayeesView.xaml.cs`). Another payee's name in other capitals merges too.
-- [ ] Possible Merges at the top lists payees that look alike (rules and tests: `windows/LedgerKit/PayeeMatch.cs`); picking a pair
+- [x] Possible Merges at the top lists payees that look alike (rules and tests: `windows/LedgerKit/PayeeMatch.cs`); picking a pair
   opens Merge/Rename filled in.
-- [ ] Category in the register, the Reconcile details and Edit payee: typed, or picked from a drop-down without hidden categories,
+- [x] Category in the register, the Reconcile details and Edit payee: typed, or picked from a drop-down without hidden categories,
   closed accounts or the register's own account. No transfers in Reconcile (`windows/Ledger/CategoryArrow.cs`).
-- When done, remove "the Mac is still to do" from the Categories and Memorized payees sections of `docs/SPEC.md`.
 
-### M3.15 Date format, from Windows — to do
+### M3.15 Date format, from Windows — done 2026-12-02
 Chris asked for this while using the Windows app (2026-12-02). See `Format` in `windows/LedgerKit/Format.cs` and `DateFormat_Click` in `windows/Ledger/MainWindow.xaml.cs`.
-- [ ] View → Date Format: M/D/YYYY (default), MM/DD/YYYY, YYYY/MM/DD; saved per computer. Every shown date and the "Enter the date as" messages follow it.
-- [ ] Date fields take all three (SPEC, "Date format"). The last new entry's date is kept as a date, not as text.
-- When done, remove "the Mac is still to do" from the Date format section of `docs/SPEC.md`.
+- [x] View → Date Format: M/D/YYYY (default), MM/DD/YYYY, YYYY/MM/DD; saved per computer. Every shown date and the "Enter the date as" messages follow it.
+- [x] Date fields take all three (SPEC, "Date format"). The last new entry's date is kept as a date, not as text.
+
+### M3.11–M3.15 notes (2026-12-02)
+- The app now needs **macOS 15** (Chris: he doesn't use 14). The suggestion boxes are stock SwiftUI from 15 (`TextField` selection and
+  `.textInputSuggestions`), in `mac/Ledger/SuggestField.swift`. The rules are in `mac/Ledger/Matching.swift`; `mac/check.sh` tests them.
+- The split editor's Category boxes use it too, with the arrow.
+- The backup warning also shows "Backup not set up", and clicking it opens Settings.
+- Not now (Chris): the ending balance bar and View → Show Ending Balance.
+- For the UI pass with Chris: Scheduled scrolls sideways at the 900-wide window; the first Esc in a box closes only the suggestion list;
+  picking a payee from the list doesn't jump to Payment; New Schedule and New Category are plain toolbar plus buttons.
 
 ## Open questions for Chris (ask when the step is reached, not before)
 - ~~M3.0: App Sandbox off~~ — yes, keep it off (Chris, 2026-12-01).
