@@ -71,6 +71,8 @@ public sealed partial class MainWindow : Window
         Nav.Loaded += (_, _) =>
         {
             if (Named(Nav, "VisualItemsSeparator") is { } line) { line.MaxHeight = 0; line.Margin = new Thickness(0); }
+            // Scrolled to the end, the last account keeps clear of the footer's line (Chris, 2026-12-04).
+            if (Named(Nav, "MenuItemsHost") is { } items) items.Margin = new Thickness(0, 0, 0, 8);
         };
 
         // Schedules and the daily backup also run when the date changes while the app is open.
