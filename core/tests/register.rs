@@ -195,13 +195,12 @@ fn running_balance_and_order() {
     let mut c99 = simple(t.chk, d(1, 3), "Check 99", -99);
     c99.chk_no = "99".into();
     t.l.add_transaction(&c100).unwrap();
-    let id99 = t.l.add_transaction(&c99).unwrap();
+    t.l.add_transaction(&c99).unwrap();
     let r = t.l.register(t.chk).unwrap();
     let payees: Vec<_> = r.iter().map(|x| x.txn.payee.as_str()).collect();
     assert_eq!(payees, ["Opening", "Check 99", "Check 100", "B"]);
     let bals: Vec<_> = r.iter().map(|x| x.balance_cents).collect();
     assert_eq!(bals, [10_000, 9_901, 9_801, 9_301]);
-    assert_eq!(t.l.register_position(id99).unwrap(), (t.chk, 1));
     assert_eq!(t.l.balance_as_of(t.chk, d(1, 2)).unwrap(), 10_000);
 }
 

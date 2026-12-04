@@ -1,10 +1,10 @@
 //! Reconcile (details, tick, Finish Later, Cancel, Done) and Update Balance.
 //!
-//! Cancel design: the session row stores the ids of transactions ticked during the session
-//! (`ticks_json`), so Cancel can set exactly those back to `none`. Each tick is its own undo op;
+//! Cancel design: the session row stores the ids of transactions ticked during the session (`ticks_json`), and the
+//! negated ids of ones that were already c and got unticked, so Cancel can put exactly those back. Each tick is its own undo op;
 //! Done is one undo op.
 
-use crate::ledger::{invalid, Error, Ledger, Result, Tx};
+use crate::ledger::{ids, invalid, Error, Ledger, Result, Tx};
 use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
 use crate::schedules::{advance, Frequency};
 use chrono::{Datelike, NaiveDate};
@@ -95,11 +95,7 @@ fn line_of(c: &rusqlite::Connection, txn: Option<i64>) -> Result<Option<Statemen
 }
 
 fn reconciled_sum(c: &rusqlite::Connection, account: i64) -> Result<i64> {
-    Ok(c.query_row(
-        "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.account_id = ?1 AND t.cleared = 'reconciled'",
-        [account],
-        |r| r.get(0),
-    )?)
+    crate::register::balance(c, "AND t.cleared = 'reconciled'", [account])
 }
 
 fn statement_txn(t: &mut Tx, account: i64, line: &StatementLine, payee: &str, sign: i64) -> Result<i64> {
@@ -141,14 +137,24 @@ fn update_statement_txn(t: &mut Tx, account: i64, id: Option<i64>, new: Option<&
     Ok(Some(id))
 }
 
+fn month_end(d: NaiveDate) -> bool {
+    d.succ_opt().is_some_and(|n| n.day() == 1)
+}
+
+/// Kept in settings so the file version doesn't change. Not undone with the reconcile: it is only a suggestion.
+fn statement_day_key(account: i64) -> String {
+    format!("reconcile.statement_day.{account}")
+}
+
 impl Ledger {
-    /// The statement date to start from: a month after the last one, where a month-end stays a month-end. Before the
-    /// first reconcile it is the latest month-end for checking and savings, and today for cash and credit cards.
+    /// The statement date to start from: a month after the last one, on the account's statement day (a 30th stays the
+    /// 30th after February; a month-end stays a month-end). Before the first reconcile it is the latest month-end for
+    /// checking and savings, and today for cash and credit cards.
     pub fn suggested_statement_date(&self, account: i64, today: NaiveDate) -> Result<NaiveDate> {
-        let month_end = |d: NaiveDate| d.succ_opt().is_some_and(|n| n.day() == 1);
         let a = self.account(account)?;
+        let day = self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok());
         Ok(match (a.last_reconciled_on, a.kind) {
-            (Some(last), _) => advance(last, Frequency::Monthly, if month_end(last) { 31 } else { last.day() }),
+            (Some(last), _) => advance(last, Frequency::Monthly, day.unwrap_or(if month_end(last) { 31 } else { last.day() })),
             (None, AccountKind::Cash | AccountKind::Credit) => today,
             (None, _) if month_end(today) => today,
             (None, _) => today.with_day(1).and_then(|d| d.pred_opt()).unwrap_or(today),
@@ -289,11 +295,7 @@ impl Ledger {
     pub fn mark_all(&mut self, account: i64) -> Result<()> {
         self.mutate(|t| {
             let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
-            let ids: Vec<i64> = {
-                let mut st = t.conn().prepare("SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2")?;
-                let v = st.query_map(params![account, s.statement_date], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                v
-            };
+            let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2", params![account, s.statement_date])?;
             for id in ids {
                 tick(t, account, id, Cleared::Cleared)?;
             }
@@ -317,10 +319,12 @@ impl Ledger {
                     Err(e) => return Err(e),
                 }
             }
-            for id in ticks {
+            for tick in ticks {
+                // A negative id was c before the session and unticked during it.
+                let (id, was, back) = if tick > 0 { (tick, "cleared", Cleared::None) } else { (-tick, "none", Cleared::Cleared) };
                 let still: Option<String> = t.conn().query_row("SELECT cleared FROM transactions WHERE id = ?1", [id], |r| r.get(0)).optional()?;
-                if still.as_deref() == Some("cleared") {
-                    set_cleared_in(t, id, Cleared::None)?;
+                if still.as_deref() == Some(was) {
+                    set_cleared_in(t, id, back)?;
                 }
             }
             t.change("reconcile_sessions", account, "DELETE FROM reconcile_sessions WHERE account_id = ?1", [account])
@@ -333,8 +337,16 @@ impl Ledger {
         if status.difference_cents != 0 && !create_adjustment {
             return invalid("The difference isn't zero");
         }
+        let old_day: Option<u32> = self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok());
         self.mutate(|t| {
             let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            // The statement day to come back to. A 30th that landed on 2/28 keeps 30; choosing a month-end means month-ends.
+            let d = s.statement_date;
+            let day = if month_end(d) { old_day.filter(|o| *o >= d.day()).unwrap_or(31) } else { d.day() };
+            t.tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![statement_day_key(account), day.to_string()],
+            )?;
             if status.difference_cents != 0 {
                 add_in(
                     t,
@@ -349,11 +361,7 @@ impl Ledger {
                     },
                 )?;
             }
-            let ids: Vec<i64> = {
-                let mut st = t.conn().prepare("SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'")?;
-                let v = st.query_map([account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                v
-            };
+            let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'", [account])?;
             for id in ids {
                 set_cleared_in(t, id, Cleared::Reconciled)?;
             }
@@ -390,20 +398,18 @@ impl Ledger {
 /// Drops a deleted entry from any open session. SQLite can give its id to the next new entry, and Cancel would then
 /// delete or untick that one. It is part of the delete's undo step, so undoing the delete puts it back.
 pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
-    let accounts: Vec<i64> = {
-        let mut st = t.conn().prepare_cached(
-            "SELECT account_id FROM reconcile_sessions
-             WHERE service_charge_txn_id = ?1 OR interest_txn_id = ?1 OR EXISTS (SELECT 1 FROM json_each(ticks_json) WHERE value = ?1)",
-        )?;
-        let v = st.query_map([txn], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        v
-    };
+    let accounts = ids(
+        t.conn(),
+        "SELECT account_id FROM reconcile_sessions
+             WHERE service_charge_txn_id = ?1 OR interest_txn_id = ?1 OR EXISTS (SELECT 1 FROM json_each(ticks_json) WHERE abs(value) = ?1)",
+        [txn],
+    )?;
     for a in accounts {
         t.change(
             "reconcile_sessions",
             a,
             "UPDATE reconcile_sessions SET service_charge_txn_id = nullif(service_charge_txn_id, ?2), interest_txn_id = nullif(interest_txn_id, ?2),
-                 ticks_json = (SELECT json_group_array(value) FROM json_each(ticks_json) WHERE value <> ?2)
+                 ticks_json = (SELECT json_group_array(value) FROM json_each(ticks_json) WHERE abs(value) <> ?2)
              WHERE account_id = ?1",
             params![a, txn],
         )?;
@@ -411,15 +417,19 @@ pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
     Ok(())
 }
 
-/// Sets cleared and, if a session is open and this is a new tick, remembers it for Cancel.
+/// Sets cleared and, if a session is open, remembers the change for Cancel.
 fn tick(t: &mut Tx, account: i64, txn: i64, to: Cleared) -> Result<()> {
     set_cleared_in(t, txn, to)?;
     if let Some((_, _, _, mut ticks)) = session_in(t.conn(), account)? {
-        if to == Cleared::Cleared && !ticks.contains(&txn) {
-            ticks.push(txn);
-            let json = serde_json::to_string(&ticks).map_err(|e| Error::Invalid(e.to_string()))?;
-            t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])?;
+        // Ticking back what this session unticked (or the reverse) just forgets it: it is as it was.
+        let undone = if to == Cleared::Cleared { -txn } else { txn };
+        let before = ticks.len();
+        ticks.retain(|x| *x != undone);
+        if ticks.len() == before {
+            ticks.push(-undone);
         }
+        let json = serde_json::to_string(&ticks).map_err(|e| Error::Invalid(e.to_string()))?;
+        t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])?;
     }
     Ok(())
 }

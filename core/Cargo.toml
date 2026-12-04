@@ -7,7 +7,7 @@ edition = "2021"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
-rusqlite = { version = "0.37", features = ["bundled", "chrono", "serde_json", "backup"] }
+rusqlite = { version = "0.37", features = ["bundled", "chrono", "backup"] }
 thiserror = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 encoding_rs = "0.8"

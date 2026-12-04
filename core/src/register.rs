@@ -122,6 +122,21 @@ pub struct RegisterRow {
     pub balance_cents: i64,
 }
 
+/// One register row as drawn: line 1 and line 2, with the category already named ("Auto:Fuel", "[Savings]", "--Split--").
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RegisterLine {
+    pub id: i64,
+    pub date: NaiveDate,
+    pub chk_no: String,
+    pub payee: String,
+    pub memo: String,
+    pub cleared: Cleared,
+    pub is_void: bool,
+    pub amount_cents: i64,
+    pub balance_cents: i64,
+    pub category: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConsistencyReport {
     /// Transfer splits with no mirror (imported sides whose partner wasn't found). Reported, not a failure.
@@ -166,6 +181,12 @@ pub(crate) fn load_txn(c: &Connection, id: i64) -> Result<Txn> {
     t.splits = load_splits(c, id)?;
     t.amount_cents = t.splits.iter().map(|s| s.amount_cents).sum();
     Ok(t)
+}
+
+/// The sum of an account's entries; `and` narrows them ("AND t.cleared <> 'none'"). `p` starts with the account id.
+pub(crate) fn balance(c: &Connection, and: &str, p: impl rusqlite::Params) -> Result<i64> {
+    let sql = format!("SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.account_id = ?1 {and}");
+    Ok(c.prepare_cached(&sql)?.query_row(p, |r| r.get(0))?)
 }
 
 fn load_splits(c: &Connection, txn_id: i64) -> Result<Vec<Split>> {
@@ -524,48 +545,48 @@ impl Ledger {
         Ok(out)
     }
 
+    /// The register as flat display rows: what the apps draw, without split lines (about 5x faster to cross the
+    /// bindings than `register`). Fetch `transaction(id)` for the row being edited.
+    pub fn register_lines(&self, account_id: i64) -> Result<Vec<RegisterLine>> {
+        let mut names = std::collections::HashMap::new();
+        let mut transfers = std::collections::HashMap::new();
+        for c in self.categories("", crate::categories::CategoryFilter::All)? {
+            if c.kind == "transfer" { transfers.insert(c.id, c.full_name) } else { names.insert(c.id, c.full_name) };
+        }
+        Ok(self.register(account_id)?
+            .into_iter()
+            .map(|r| {
+                let t = r.txn;
+                let category = match t.splits.as_slice() {
+                    [s] => match (s.transfer_account_id, s.category_id) {
+                        (Some(a), _) => transfers.get(&a).cloned().unwrap_or_else(|| "[?]".into()),
+                        (None, Some(c)) => names.get(&c).cloned().unwrap_or_default(),
+                        _ => String::new(),
+                    },
+                    [] => String::new(),
+                    _ => "--Split--".into(),
+                };
+                RegisterLine {
+                    id: t.id, date: t.date, chk_no: t.chk_no, payee: t.payee, memo: t.memo, cleared: t.cleared,
+                    is_void: t.is_void, amount_cents: t.amount_cents, balance_cents: r.balance_cents, category,
+                }
+            })
+            .collect())
+    }
+
     /// Ending balance: every entry, post-dated ones included.
     pub fn ending_balance(&self, account_id: i64) -> Result<i64> {
-        Ok(self.conn.query_row(
-            "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.account_id = ?1",
-            [account_id],
-            |r| r.get(0),
-        )?)
+        balance(&self.conn, "", [account_id])
     }
 
     /// Balance of entries dated on or before `date`.
     pub fn balance_as_of(&self, account_id: i64, date: NaiveDate) -> Result<i64> {
-        Ok(self.conn.query_row(
-            "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.account_id = ?1 AND t.date <= ?2",
-            params![account_id, date],
-            |r| r.get(0),
-        )?)
+        balance(&self.conn, "AND t.date <= ?2", params![account_id, date])
     }
 
     /// Cleared + reconciled entries.
     pub fn cleared_balance(&self, account_id: i64) -> Result<i64> {
-        Ok(self.conn.query_row(
-            "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.account_id = ?1 AND t.cleared <> 'none'",
-            [account_id],
-            |r| r.get(0),
-        )?)
-    }
-
-    /// (account id, 0-based row index in that account's register) for "jump to".
-    pub fn register_position(&self, txn_id: i64) -> Result<(i64, i64)> {
-        let account: i64 = self
-            .conn
-            .query_row("SELECT account_id FROM transactions WHERE id = ?1", [txn_id], |r| r.get(0))
-            .optional()?
-            .ok_or(Error::NotFound)?;
-        let mut st = self.conn.prepare(&format!("SELECT t.id FROM transactions t WHERE t.account_id = ?1 ORDER BY {REGISTER_ORDER}"))?;
-        let ids = st.query_map([account], |r| r.get::<_, i64>(0))?;
-        for (i, id) in ids.enumerate() {
-            if id? == txn_id {
-                return Ok((account, i as i64));
-            }
-        }
-        Err(Error::NotFound)
+        balance(&self.conn, "AND t.cleared <> 'none'", [account_id])
     }
 
     /// Highest numeric Chk # in the account plus one. Non-numeric values (TXFR, EFT) are ignored.

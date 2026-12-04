@@ -30,6 +30,7 @@ targets:
         INFOPLIST_FILE: Info.plist # only the Sparkle keys; the rest is generated
         INFOPLIST_KEY_CFBundleDisplayName: Ledger
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 christoarmani"
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Generated

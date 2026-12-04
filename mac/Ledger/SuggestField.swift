@@ -45,7 +45,7 @@ struct SuggestField: View {
                 .focused($focused)
                 .textInputSuggestions {
                     if focused, typed != entered {
-                        ForEach(Suggestions.list(names, typed), id: \.self) { Text($0).textInputCompletion($0) }
+                        ForEach(suggestions(names: names, typed: typed), id: \.self) { Text($0).textInputCompletion($0) }
                     }
                 }
                 .onChange(of: text) { _, new in changed(new) }
@@ -88,7 +88,7 @@ struct SuggestField: View {
         }
         let atEnd = now.hasPrefix(typed)
         typed = now
-        guard atEnd, let full = Suggestions.list(names, now).first(where: { Suggestions.starts($0, now) }) else {
+        guard atEnd, let full = suggestions(names: names, typed: now).first(where: { $0.range(of: now, options: [.caseInsensitive, .anchored]) != nil }) else {
             if now != text { text = now }
             return
         }
@@ -98,7 +98,7 @@ struct SuggestField: View {
     }
 
     private func finish() {
-        guard complete, !escaped, text != entered, let name = Suggestions.complete(names, text, parts: parts), name != text else { return }
+        guard complete, !escaped, text != entered, let name = completeName(names: names, typed: text, parts: parts), name != text else { return }
         filled = name
         text = name
     }

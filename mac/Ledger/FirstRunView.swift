@@ -36,6 +36,9 @@ struct FirstRunView: View {
             .frame(width: 220)
             .controlSize(.large)
         }
+        .sheet(isPresented: Binding(get: { model.importing }, set: { _ in })) {
+            ProgressView("Importing from Quicken…").padding().interactiveDismissDisabled()
+        }
         .confirmationDialog(
             "This folder is synced by \(synced?.service ?? "")",
             isPresented: Binding(get: { synced != nil }, set: { if !$0 { synced = nil } }), presenting: synced

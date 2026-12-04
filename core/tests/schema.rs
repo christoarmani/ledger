@@ -12,15 +12,15 @@ fn create_open_roundtrip_and_migration_idempotent() {
     let (_d, p) = tmp();
     {
         let mut l = Ledger::create(&p).unwrap();
-        assert_eq!(l.schema_version().unwrap(), 2);
+        assert_eq!(l.schema_version().unwrap(), 3);
         l.set_setting("k", Some("v")).unwrap();
     }
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 2);
+    assert_eq!(l.schema_version().unwrap(), 3);
     assert_eq!(l.setting("k").unwrap().as_deref(), Some("v"));
     drop(l);
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 2);
+    assert_eq!(l.schema_version().unwrap(), 3);
     assert!(Ledger::create(&p).is_err(), "create must not overwrite");
 }
 
@@ -74,4 +74,25 @@ fn mutate_and_undo() {
     l.undo().unwrap();
     assert_eq!(name(&l), None);
     assert!(matches!(l.undo(), Err(Error::NothingToUndo)));
+}
+
+#[test]
+fn version_2_file_gets_the_balance_indexes() {
+    let (_d, p) = tmp();
+    {
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch(include_str!("../migrations/0001_init.sql")).unwrap();
+        c.execute_batch(include_str!("../migrations/0002_payee_transfer.sql")).unwrap();
+        c.pragma_update(None, "user_version", 2).unwrap();
+    }
+    let l = Ledger::open(&p).unwrap();
+    assert_eq!(l.schema_version().unwrap(), 3);
+    drop(l);
+    let c = Connection::open(&p).unwrap();
+    let cols = |idx: &str| -> Vec<String> {
+        let mut st = c.prepare(&format!("PRAGMA index_info({idx})")).unwrap();
+        st.query_map([], |r| r.get(2)).unwrap().map(|x| x.unwrap()).collect()
+    };
+    assert_eq!(cols("splits_transaction"), ["transaction_id", "amount_cents"]);
+    assert_eq!(cols("transactions_account_cleared"), ["account_id", "cleared"]);
 }

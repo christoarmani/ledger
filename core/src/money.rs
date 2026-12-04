@@ -34,15 +34,6 @@ impl Money {
         let c = w.checked_mul(100)?.checked_add(f)?;
         Some(Money(if neg { -c } else { c }))
     }
-
-    /// "(12.00)" style for negatives, used by registers that show parentheses.
-    pub fn format_parens(self) -> String {
-        if self.0 < 0 {
-            format!("({})", Money(-self.0))
-        } else {
-            self.to_string()
-        }
-    }
 }
 
 /// "-1,145.48"
@@ -101,7 +92,6 @@ mod tests {
     #[test]
     fn format_edges() {
         assert_eq!(Money(-114_548).to_string(), "-1,145.48");
-        assert_eq!(Money(-1200).format_parens(), "(12.00)");
         assert_eq!(Money(0).to_string(), "0.00");
         assert_eq!(Money(-1).to_string(), "-0.01");
         assert_eq!(Money(123_456_789).to_string(), "1,234,567.89");

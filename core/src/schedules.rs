@@ -1,6 +1,6 @@
 //! Scheduled transactions: entered automatically on the due date, catching up missed ones.
 
-use crate::ledger::{invalid, Error, Ledger, Result, Tx};
+use crate::ledger::{ids, invalid, Error, Ledger, Result, Tx};
 use crate::register::{self, add_in, load_txn, Cleared, SplitInput, Txn, TxnInput};
 use chrono::{Datelike, Months, NaiveDate};
 use rusqlite::{params, OptionalExtension};
@@ -100,6 +100,29 @@ fn validate(s: &ScheduleInput) -> Result<()> {
     Ok(())
 }
 
+/// How many entries saving `s` would enter straight away: one per line for each due date up to `today`. 0 when paused.
+/// The apps ask first when it is more than 1 (Chris, 2026-12-04).
+#[uniffi::export]
+pub fn schedule_catch_up_count(s: ScheduleInput, today: NaiveDate) -> u64 {
+    let mut n = 0;
+    let mut d = s.next_due;
+    while s.active && d <= today {
+        n += s.lines.len() as u64;
+        d = advance(d, s.frequency, s.anchor_day);
+    }
+    n
+}
+
+/// Resume From Today: the schedule's first due date on or after `today`, on its usual day.
+#[uniffi::export]
+pub fn schedule_due_from(s: ScheduleInput, today: NaiveDate) -> NaiveDate {
+    let mut d = s.next_due;
+    while d < today {
+        d = advance(d, s.frequency, s.anchor_day);
+    }
+    d
+}
+
 /// The entry a line makes on `d`.
 fn entry(l: &ScheduleLine, d: NaiveDate) -> TxnInput {
     TxnInput { account_id: l.account_id, date: d, chk_no: l.chk_no.clone(), payee: l.payee.clone(), memo: l.memo.clone(), cleared: Cleared::None, splits: l.splits.clone() }
@@ -128,17 +151,9 @@ fn write_lines(t: &mut Tx, id: i64, s: &ScheduleInput) -> Result<()> {
 }
 
 fn delete_lines(t: &mut Tx, id: i64) -> Result<()> {
-    let lines: Vec<i64> = {
-        let mut st = t.conn().prepare("SELECT id FROM schedule_lines WHERE schedule_id = ?1")?;
-        let v = st.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        v
-    };
+    let lines = ids(t.conn(), "SELECT id FROM schedule_lines WHERE schedule_id = ?1", [id])?;
     for l in lines {
-        let splits: Vec<i64> = {
-            let mut st = t.conn().prepare("SELECT id FROM schedule_line_splits WHERE schedule_line_id = ?1")?;
-            let v = st.query_map([l], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            v
-        };
+        let splits = ids(t.conn(), "SELECT id FROM schedule_line_splits WHERE schedule_line_id = ?1", [l])?;
         for s in splits {
             t.change("schedule_line_splits", s, "DELETE FROM schedule_line_splits WHERE id = ?1", [s])?;
         }
@@ -178,11 +193,7 @@ impl Ledger {
     /// Deletes the schedule. Entries it already made stay (they just lose their link to it).
     pub fn delete_schedule(&mut self, id: i64) -> Result<()> {
         self.mutate(|t| {
-            let made: Vec<i64> = {
-                let mut st = t.conn().prepare("SELECT id FROM transactions WHERE schedule_id = ?1")?;
-                let v = st.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                v
-            };
+            let made = ids(t.conn(), "SELECT id FROM transactions WHERE schedule_id = ?1", [id])?;
             for x in made {
                 t.change("transactions", x, "UPDATE transactions SET schedule_id = NULL, occurrence_date = NULL WHERE id = ?1", [x])?;
             }
@@ -215,22 +226,14 @@ impl Ledger {
 
     /// The "All" tab: every schedule with its next due date and amount, soonest first.
     pub fn schedules(&self) -> Result<Vec<Schedule>> {
-        let ids: Vec<i64> = {
-            let mut st = self.conn.prepare("SELECT id FROM schedules ORDER BY next_due, name")?;
-            let v = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            v
-        };
+        let ids = ids(&self.conn, "SELECT id FROM schedules ORDER BY next_due, name", [])?;
         ids.into_iter().map(|id| self.schedule(id)).collect()
     }
 
     /// Enters every due occurrence (<= today) of every active schedule, catching up missed ones.
     /// One undo op. Running it again the same day does nothing. Returns how many entries were made.
     pub fn run_due_schedules(&mut self, today: NaiveDate) -> Result<usize> {
-        let due: Vec<i64> = {
-            let mut st = self.conn.prepare("SELECT id FROM schedules WHERE active = 1 AND next_due <= ?1")?;
-            let v = st.query_map([today], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            v
-        };
+        let due = ids(&self.conn, "SELECT id FROM schedules WHERE active = 1 AND next_due <= ?1", [today])?;
         if due.is_empty() {
             return Ok(0);
         }
@@ -273,15 +276,13 @@ impl Ledger {
     /// The entries a schedule made the last time it ran, in line order (several for a Group). Empty if it made none yet, or
     /// they were deleted.
     pub fn schedule_last_entries(&self, id: i64) -> Result<Vec<Txn>> {
-        let ids: Vec<i64> = {
-            // Later lines of a group carry a "#n" suffix after the date.
-            let mut st = self.conn.prepare(
-                "SELECT id FROM transactions WHERE schedule_id = ?1 AND substr(occurrence_date, 1, 10) =
+        // Later lines of a group carry a "#n" suffix after the date.
+        let ids = ids(
+            &self.conn,
+            "SELECT id FROM transactions WHERE schedule_id = ?1 AND substr(occurrence_date, 1, 10) =
                  (SELECT MAX(substr(occurrence_date, 1, 10)) FROM transactions WHERE schedule_id = ?1) ORDER BY id",
-            )?;
-            let v = st.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            v
-        };
+            [id],
+        )?;
         ids.into_iter().map(|id| load_txn(&self.conn, id)).collect()
     }
 
@@ -289,11 +290,7 @@ impl Ledger {
     pub fn schedules_this_month(&self, year: i32, month: u32) -> Result<MonthSchedules> {
         let first = NaiveDate::from_ymd_opt(year, month, 1).ok_or_else(|| Error::Invalid("bad month".into()))?;
         let next = first + Months::new(1);
-        let ids: Vec<i64> = {
-            let mut st = self.conn.prepare("SELECT id FROM transactions WHERE schedule_id IS NOT NULL AND date >= ?1 AND date < ?2 ORDER BY date, id")?;
-            let v = st.query_map(params![first, next], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            v
-        };
+        let ids = ids(&self.conn, "SELECT id FROM transactions WHERE schedule_id IS NOT NULL AND date >= ?1 AND date < ?2 ORDER BY date, id", params![first, next])?;
         let transactions: Vec<Txn> = ids.into_iter().map(|id| load_txn(&self.conn, id)).collect::<Result<_>>()?;
         let payments_cents = transactions.iter().map(|t| t.amount_cents).filter(|a| *a < 0).sum();
         let deposits_cents = transactions.iter().map(|t| t.amount_cents).filter(|a| *a > 0).sum();

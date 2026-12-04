@@ -38,6 +38,24 @@ fn bill(acc: i64, next_due: NaiveDate, anchor: u32) -> ScheduleInput {
 // ---- 9a schedules ----
 
 #[test]
+fn resuming_counts_missed_entries_and_can_start_from_today() {
+    use ledger_core::schedules::{schedule_catch_up_count, schedule_due_from};
+    // Paused since June on the 31st; resumed on December 4.
+    let mut s = bill(1, ymd(2026, 6, 30), 31);
+    let today = ymd(2026, 12, 4);
+    assert_eq!(schedule_catch_up_count(s.clone(), today), 6); // 6/30, 7/31, 8/31, 9/30, 10/31, 11/30
+    assert_eq!(schedule_due_from(s.clone(), today), ymd(2026, 12, 31));
+    assert_eq!(schedule_due_from(s.clone(), ymd(2026, 11, 30)), ymd(2026, 11, 30), "due today stays today");
+    s.lines.push(s.lines[0].clone());
+    assert_eq!(schedule_catch_up_count(s.clone(), today), 12, "a Group counts each line");
+    s.active = false;
+    assert_eq!(schedule_catch_up_count(s.clone(), today), 0);
+    s.active = true;
+    s.next_due = ymd(2026, 12, 5);
+    assert_eq!(schedule_catch_up_count(s, today), 0);
+}
+
+#[test]
 fn schedule_catch_up_and_second_run_does_nothing() {
     let (_d, mut l, chk, _) = setup();
     let id = l.create_schedule(&bill(chk, ymd(2026, 9, 1), 1)).unwrap();
@@ -142,6 +160,10 @@ fn auto_delete_respects_window_and_keeps_transaction_text() {
     l.add_transaction(&entry(chk, ymd(2026, 6, 5), "Recent Shop", vec![amt(-100)])).unwrap();
     let today = ymd(2026, 12, 1);
     assert_eq!(l.apply_payee_auto_delete(today).unwrap(), 0, "off by default");
+    assert_eq!(l.delete_unused_payees(36, today).unwrap(), 0, "both used within 36 months");
+    assert_eq!(l.delete_unused_payees(12, today).unwrap(), 1);
+    l.undo().unwrap();
+    assert!(l.payee_defaults("Old Shop").unwrap().is_some(), "Undo brings it back");
     l.set_setting("payees.auto_delete_months", Some("12")).unwrap();
     assert_eq!(l.apply_payee_auto_delete(today).unwrap(), 1);
     assert!(l.payee_defaults("Old Shop").unwrap().is_none());
@@ -192,7 +214,6 @@ fn search_finds_transfer_with_register_position() {
     let hits = l.search("college", None).unwrap();
     assert_eq!(hits.len(), 2, "both sides");
     let c = hits.iter().find(|h| h.txn.account_id == chk).unwrap();
-    assert_eq!(c.register_position, l.register_position(c.txn.id).unwrap().1);
     assert_eq!(c.register_position, 3);
     assert_eq!(l.search("250.00", Some(sav)).unwrap().len(), 1);
     assert_eq!(l.search("4.50", None).unwrap().len(), 5);

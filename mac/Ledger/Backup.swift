@@ -6,6 +6,8 @@ struct BackupSettings: View {
     @State private var restoreAsk: String?
     @State private var status: BackupStatus?
     @State private var folder: String?
+    /// The folder before the daily backup was turned off, so turning it on again needs no new choice.
+    @State private var lastFolder: String?
     @AppStorage(DateStyle.key) private var dateStyle = 0
 
     var body: some View {
@@ -15,32 +17,45 @@ struct BackupSettings: View {
             } else {
                 Section {
                     LabeledContent("Last backup", value: status?.lastSuccess.map { Format.date($0) } ?? "Never")
-                    if let e = status?.lastError {
+                    // A turned-off backup has no problem to show (the core's warning is off too).
+                    if folder != nil, let e = status?.lastError {
                         Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     } else if status?.warning == true {
                         Label("No backup for more than 3 days", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 }
                 Section("Daily Automatic Backup") {
-                    LabeledContent("Backup folder") {
-                        HStack {
-                            Text(folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "None").help(folder ?? "")
-                            Button("Choose…", action: chooseFolder)
-                        }
+                    Toggle(isOn: Binding(get: { folder != nil }, set: { on in
+                        if !on { lastFolder = folder; setFolder(nil) } else if let lastFolder { setFolder(lastFolder) } else { chooseFolder() }
+                    })) {
+                        Text("Back up every day")
+                        Text("The last 30 backups are kept")
                     }
-                    LabeledContent("Keep", value: "Last 30 backups")
+                    LabeledContent {
+                        Button("Choose…", action: chooseFolder)
+                    } label: {
+                        Text("Backup folder")
+                        Text(folder ?? "None").textSelection(.enabled)
+                    }
                 }
-                Section {
-                    HStack {
+                Section("Back Up and Restore") {
+                    LabeledContent {
                         Button("Back Up Now…") { model.backUpNow(); reload() }
+                    } label: {
+                        Text("Back up now")
+                        Text("Save a copy of this file wherever you like")
+                    }
+                    LabeledContent {
                         Button("Restore…") { restoreAsk = model.chooseBackupToRestore() }
+                    } label: {
+                        Text("Restore from a backup")
+                        Text("Your current file is copied first, so you can go back to it")
                     }
                 }
             }
         }
         .formStyle(.grouped)
         .id(dateStyle)
-        .frame(width: 480)
         .task(id: model.revision) { reload() }
         .restoreConfirmation(model: model, path: $restoreAsk)
     }
@@ -58,9 +73,13 @@ struct BackupSettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        // A new folder gets today's backup at once, even if another folder had it already, so a problem shows now.
+        setFolder(url.path)
+    }
+
+    /// nil turns the daily backup off. A new folder gets today's backup at once, even if another folder had it already, so a problem shows now.
+    private func setFolder(_ path: String?) {
         model.run {
-            try $0.setSetting(key: "backup.folder", value: url.path)
+            try $0.setSetting(key: "backup.folder", value: path)
             try $0.setSetting(key: "backup.last_auto_date", value: nil)
         }
         model.backupIfDue()

@@ -85,13 +85,21 @@ final class AppModel {
         return qif.runModal() == .OK ? qif.url?.path : nil
     }
 
+    /// True while an import runs; the first-run screen shows a busy sheet meanwhile.
+    private(set) var importing = false
+
+    /// A large export takes seconds, so it runs off the main thread and the window stays responsive.
     func importFromQuicken(_ qifPath: String, to out: String) {
-        guard let today = Format.iso(Format.today()) else { return }
-        do {
-            let r = try importQif(qifPath: qifPath, outPath: out, detailsPath: nil, today: today)
-            pendingImport = PendingImport(file: r.file, report: r.report, path: out)
-        } catch {
-            alert = Self.message(error)
+        guard !importing, let today = Format.iso(Format.today()) else { return }
+        importing = true
+        Task {
+            defer { importing = false }
+            do {
+                let r = try await Task.detached { try importQif(qifPath: qifPath, outPath: out, detailsPath: nil, today: today) }.value
+                pendingImport = PendingImport(file: r.file, report: r.report, path: out)
+            } catch {
+                alert = Self.message(error)
+            }
         }
     }
 

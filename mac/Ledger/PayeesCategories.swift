@@ -19,7 +19,7 @@ struct PayeesView: View {
     /// Payees that look like the same one written twice, whatever the search.
     @State private var merges: [(from: Payee, into: String)] = []
     @State private var boxNames = BoxNames()
-    @State private var autoDelete = 0
+    @State private var confirmUnused = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,13 +44,8 @@ struct PayeesView: View {
             }
             Divider()
             HStack {
-                Picker("Delete payees not used for", selection: Binding(get: { autoDelete }, set: setAutoDelete)) {
-                    Text("Off").tag(0)
-                    Text("12 months").tag(12)
-                    Text("18 months").tag(18)
-                    Text("24 months").tag(24)
-                }
-                .fixedSize()
+                // Runs once, when picked; nothing deletes payees in the background (Chris, 2026-12-04).
+                Button("Delete Unused Payees…") { confirmUnused = true }
                 Spacer()
             }
             .padding(12)
@@ -71,6 +66,14 @@ struct PayeesView: View {
         } message: { _ in
             Text("It's removed from the autofill list. Register entries keep this payee.")
         }
+        .confirmationDialog("Delete payees you haven't used in…", isPresented: $confirmUnused) {
+            ForEach([12, 18, 24], id: \.self) { months in
+                Button("\(months) Months") { deleteUnused(months) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Payees with no entries in that time are removed from the autofill list. Register entries keep their payee. Edit > Undo brings them back.")
+        }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
             ToolbarGap()
@@ -87,12 +90,9 @@ struct PayeesView: View {
         }
     }
 
-    /// Only a user's pick writes the setting (reload sets autoDelete without running this).
-    private func setAutoDelete(_ months: Int) {
-        autoDelete = months
+    private func deleteUnused(_ months: Int) {
         model.run {
-            try $0.setSetting(key: "payees.auto_delete_months", value: months == 0 ? nil : String(months))
-            if months > 0, let today = Format.iso(Format.today()) { _ = try $0.applyPayeeAutoDelete(today: today) }
+            if let today = Format.iso(Format.today()) { _ = try $0.deleteUnusedPayees(months: UInt32(months), today: today) }
         }
     }
 
@@ -104,10 +104,9 @@ struct PayeesView: View {
             let maps = try RegisterState.categoryMaps(file)
             categoryNames = maps.0
             transferNames = maps.1
-            autoDelete = Int(try file.setting(key: "payees.auto_delete_months") ?? "") ?? 0
             // The one used last is kept. Compares every payee with every other, so off the main thread.
             let all = try file.payees(search: "").sorted { ($0.lastUsedOn ?? "") > ($1.lastUsedOn ?? "") }
-            let found = await Task.detached { PayeeMatch.find(all.map(\.name)) }.value
+            let found = await Task.detached { similarPayees(names: all.map(\.name)) }.value
             guard !Task.isCancelled else { return }
             merges = found.compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
         } catch {
