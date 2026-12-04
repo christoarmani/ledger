@@ -30,6 +30,9 @@ enum Col {
     static var clr: CGFloat { 44 * TextSize.scale }
     static var balance: CGFloat { 104 * TextSize.scale }
     static var category: CGFloat { 220 * TextSize.scale }
+    /// How far a rounded-border field sets its text in from its edges (measured at Medium, 2026-12-04). The header and
+    /// read rows inset their text by the same, so a value lines up with the field it is edited in.
+    static let inset: CGFloat = 6
 }
 
 extension Cleared: CaseIterable {
@@ -81,13 +84,13 @@ struct ReadRow: View {
         let reconciled = t.cleared == .reconciled
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(Format.date(t.date)).frame(width: Col.date, alignment: .leading)
-                Text(t.chkNo).frame(width: Col.chk, alignment: .leading)
-                Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
+                Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
+                Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading)
+                Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
+                Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
                 // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
                 ClrMenu(selection: Binding(get: { t.cleared }, set: setCleared), bordered: false)
-                Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
+                Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
                     .foregroundStyle(.green)  // deposits in green, as in Quicken (Chris 2026-12-04)
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
                     .foregroundStyle(row.balanceCents < 0 ? .red : reconciled ? .secondary : .primary)
@@ -95,8 +98,8 @@ struct ReadRow: View {
             .foregroundStyle(reconciled ? .secondary : .primary)  // greyed, like paused schedules and hidden categories
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
-                Text(t.category).foregroundStyle(.secondary).lineLimit(1).frame(width: Col.category, alignment: .leading)
-                Text(t.memo).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Text(t.category).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, Col.inset).frame(width: Col.category, alignment: .leading)
+                Text(t.memo).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(TextSize.secondary())
         }
@@ -119,12 +122,12 @@ extension View {
 struct RegisterHeader: View {
     var body: some View {
         HStack(spacing: 8) {
-            Text("Date").frame(width: Col.date, alignment: .leading)
-            Text("Chk #").frame(width: Col.chk, alignment: .leading)
-            Text("Payee").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Payment").frame(width: Col.amount, alignment: .trailing)
+            Text("Date").padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
+            Text("Chk #").padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading)
+            Text("Payee").padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
+            Text("Payment").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
             Text("Clr").frame(width: Col.clr)
-            Text("Deposit").frame(width: Col.amount, alignment: .trailing)
+            Text("Deposit").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
             Text("Balance").frame(width: Col.balance, alignment: .trailing)
         }
         .font(TextSize.secondary())
@@ -155,13 +158,13 @@ struct EditRow: View {
                 ClrMenu(selection: $reg.draft.cleared, bordered: true)
                 TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .deposit).disabled(split).fieldError(reg, .deposit)
-                Button("Save", action: onSave).controlSize(.small).frame(width: Col.balance, alignment: .leading)
+                Button("Save", action: onSave).frame(width: Col.balance, alignment: .leading)
             }
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
                 SuggestField(title: "Category", text: $reg.draft.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: Col.category)
                     .focused($focus, equals: .category).disabled(split).fieldError(reg, .category)
-                Button("Split…", action: onSplit).controlSize(.small)
+                Button("Split…", action: onSplit)
                 TextField("Memo", text: $reg.draft.memo).focused($focus, equals: .memo)
             }
         }
