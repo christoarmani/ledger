@@ -42,7 +42,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Register (two-line)
 - Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance
 - Line 2: Category (or "--Split--") · Memo
-- Clr: clicking it opens Uncleared / Cleared / Reconciled with a check on the current one (no confirmation for Reconciled; leaving Reconciled asks first). Mac shows a gray c in a circle for Cleared and a green check circle for Reconciled; Windows keeps c and R.
+- Clr: clicking it opens Uncleared / Cleared / Reconciled with a check on the current one (no confirmation for Reconciled; leaving Reconciled asks first). Mac shows a gray c in a circle for Cleared and a dimmed green check circle for Reconciled; deposits are green (dimmed on reconciled rows). View > Show Deposits in Green (also Settings > Display) turns both green to the row's own color (Chris, 2026-12-04). Windows keeps c and R.
 - Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
 - Void keeps the entry at $0.00 marked VOID.
 - Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02). On Windows so do New, Open, Import, Restore, Transfer Money, Reconcile, voiding or deleting another entry, and changing the text size. Cancel leaves everything as it was. Undo asks its own question (see Messages). When the date changes overnight nothing is asked: the register is read again once the entry is done. A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). Only a back-dated or future date sticks: after an entry dated today, new rows follow the calendar, so they start on tomorrow's date after midnight (Chris, 2026-12-04). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
@@ -113,7 +113,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Settings (Windows; Chris, 2026-12-03)
 One scrolling page of rows like Windows 11 Settings, in five groups:
-- **Display:** Text size, Date format, Show ending balance under the register, Show reconciled dates in the sidebar, Show closed accounts. Text size, Show reconciled dates and Show closed accounts are also in the View menu (Date format only in Settings, Chris 2026-12-04), and each shows what the other changed (Chris, 2026-12-03).
+- **Display:** Text size, Date format, Show ending balance under the register, Show reconciled dates in the sidebar, Show closed accounts. Text size, Show deposits in green, Show reconciled dates and Show closed accounts are also in the View menu (Date format only in Settings, Chris 2026-12-04), and each shows what the other changed (Chris, 2026-12-03).
 - **Lists:** Payees and Categories, each with a count, open those pages. Delete Unused Payees stays on the Payees page.
 - **Backup:** Daily automatic backup (with its folder), Back up now, Restore from a backup. The sidebar's backup warning opens the page here.
 - **This file:** name and folder with Show in Folder, Export to CSV, Import from Quicken.

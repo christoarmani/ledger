@@ -133,12 +133,14 @@ private struct DisplaySettings: View {
     let model: AppModel
     @AppStorage(showReconciledKey) private var showReconciled = true
     @AppStorage(showClosedKey) private var showClosed = false
+    @AppStorage(greenDepositsKey) private var greenDeposits = true
 
     var body: some View {
         Form {
             Section("Register") {
                 TextSizePicker(title: "Text size")
                 DateFormatPicker(title: "Date format", model: model)
+                Toggle("Show deposits in green", isOn: $greenDeposits)
             }
             Section("Sidebar") {
                 Toggle(isOn: $showReconciled) {

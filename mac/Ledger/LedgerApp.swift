@@ -25,6 +25,7 @@ struct LedgerApp: App {
     @AppStorage(AppearancePreference.key) private var appearance = AppearancePreference.system
     @AppStorage(showReconciledKey) private var showReconciled = true
     @AppStorage(showClosedKey) private var showClosed = false
+    @AppStorage(greenDepositsKey) private var greenDeposits = true
 
     init() {
         updates = UpdateStatus()  // Sparkle holds its delegate weakly
@@ -100,6 +101,7 @@ struct LedgerApp: App {
             }
             CommandGroup(after: .toolbar) {
                 TextSizePicker(title: "Text Size")
+                Toggle("Show Deposits in Green", isOn: $greenDeposits)
                 Toggle("Show Reconciled Dates", isOn: $showReconciled)
                 Toggle("Show Closed Accounts", isOn: $showClosed)
             }

@@ -40,11 +40,12 @@ extension Cleared: CaseIterable {
     var name: String { switch self { case .none: "Uncleared"; case .cleared: "Cleared"; case .reconciled: "Reconciled" } }
     /// Quicken for Mac's marks (Chris 2026-12-04): gray c for Cleared, green check for Reconciled, blank for Uncleared.
     /// 14 points across at Medium, Quicken's measured size (approved by Chris); the c and check are see-through, as in Quicken.
-    @ViewBuilder var mark: some View {
+    /// `green` is View > Show Deposits in Green; the check is dimmed like the reconciled row it marks (Chris 2026-12-04).
+    @ViewBuilder func mark(green: Bool) -> some View {
         switch self {
         case .none: Color.clear
         case .cleared: Image(systemName: "c.circle.fill").font(.system(size: 14 * TextSize.scale)).foregroundStyle(.secondary)
-        case .reconciled: Image(systemName: "checkmark.circle.fill").font(.system(size: 14 * TextSize.scale)).foregroundStyle(.green)
+        case .reconciled: Image(systemName: "checkmark.circle.fill").font(.system(size: 14 * TextSize.scale)).foregroundStyle(green ? AnyShapeStyle(.green.secondary) : AnyShapeStyle(.secondary))
         }
     }
     /// For menus and pickers, whose rows draw their own colors.
@@ -54,6 +55,7 @@ extension Cleared: CaseIterable {
 /// The Clr column's menu, in the read row (just the mark) and the edit row (a bordered button).
 struct ClrMenu: View {
     @Binding var selection: Cleared
+    @AppStorage(greenDepositsKey) private var green = true
     let bordered: Bool
 
     var body: some View {
@@ -63,7 +65,7 @@ struct ClrMenu: View {
             }
             .pickerStyle(.inline).labelsHidden()
         } label: {
-            if bordered { selection.mark } else { selection.mark.frame(width: Col.clr).contentShape(Rectangle()) }
+            if bordered { selection.mark(green: green) } else { selection.mark(green: green).frame(width: Col.clr).contentShape(Rectangle()) }
         }
         .menuStyle(.button)
         Group {
@@ -77,6 +79,7 @@ struct ClrMenu: View {
 
 struct ReadRow: View {
     let row: RegisterLine
+    @AppStorage(greenDepositsKey) private var greenDeposits = true
     var setCleared: @MainActor @Sendable (Cleared) -> Void = { _ in }
 
     var body: some View {
@@ -91,7 +94,9 @@ struct ReadRow: View {
                 // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
                 ClrMenu(selection: Binding(get: { t.cleared }, set: setCleared), bordered: false)
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
-                    .foregroundStyle(.green)  // deposits in green, as in Quicken (Chris 2026-12-04)
+                    // Deposits in green, as in Quicken, dimmed like the rest of a reconciled row; or the row's own color (Chris 2026-12-04).
+                    .foregroundStyle(greenDeposits ? AnyShapeStyle(reconciled ? AnyShapeStyle(.green.secondary) : AnyShapeStyle(.green))
+                                                   : AnyShapeStyle(reconciled ? .secondary : .primary))
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
                     .foregroundStyle(row.balanceCents < 0 ? .red : reconciled ? .secondary : .primary)
             }

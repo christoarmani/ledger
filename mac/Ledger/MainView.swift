@@ -12,6 +12,8 @@ extension AccountKind {
 let showReconciledKey = "showReconciledDates"
 /// View > Show Closed Accounts.
 let showClosedKey = "showClosedAccounts"
+/// View > Show Deposits in Green.
+let greenDepositsKey = "greenDeposits"
 
 /// Wireframe 1: sidebar of accounts, register on the right (the register arrives in M3.3).
 struct MainView: View {
