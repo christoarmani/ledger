@@ -73,6 +73,13 @@ difference, offer the adjustment first, then pass `true`. `update_balance(accoun
 `search(query, account?)` → hits with `account_name` and `register_position`.
 `export_csv(path, account?, from, to)` → row count.
 
+## Shared text rules (plain functions, no file needed)
+So the two apps can't drift: `format_money(cents)` ("-1,234.56", any region), `parse_money(text)` → cents or none,
+`parse_date(text, today, year_first)` (see SPEC Date format), `suggestions(names, typed)` (the list under a payee or
+category box, at most 12), `complete_name(names, typed, parts)` (what leaving the box makes of it),
+`similar_payees(names)` → `MergeSuggestion { from, into }` (Possible Merges; keep-first order), `payees_alike(a, b)`,
+`core_version()`.
+
 ## Backup
 `backup_to(path)` (Back Up Now), `daily_backup_if_due(today)` (at launch and on date change),
 `backup_status(today)` (sidebar: last success, days since, last error, `warning` after 3 days),

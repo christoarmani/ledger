@@ -107,7 +107,7 @@ struct PayeesView: View {
             autoDelete = Int(try file.setting(key: "payees.auto_delete_months") ?? "") ?? 0
             // The one used last is kept. Compares every payee with every other, so off the main thread.
             let all = try file.payees(search: "").sorted { ($0.lastUsedOn ?? "") > ($1.lastUsedOn ?? "") }
-            let found = await Task.detached { PayeeMatch.find(all.map(\.name)) }.value
+            let found = await Task.detached { similarPayees(names: all.map(\.name)) }.value
             guard !Task.isCancelled else { return }
             merges = found.compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
         } catch {

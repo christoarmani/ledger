@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 ARCHS=$(uname -m) ./build-core.sh
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 swiftc -swift-version 6 -target "$(uname -m)-apple-macos15.0" -o "$out/checks" -I Generated -L Generated -lledger_core \
-  Generated/ledger_core.swift Ledger/Format.swift Ledger/Matching.swift Ledger/SuggestField.swift Ledger/RegisterState.swift Checks/main.swift
+  Generated/ledger_core.swift Ledger/Format.swift Ledger/SuggestField.swift Ledger/RegisterState.swift Checks/main.swift
 "$out/checks"
 "$out/checks" -AppleLocale de_DE
 "$out/checks" -AppleLocale th_TH@calendar=buddhist

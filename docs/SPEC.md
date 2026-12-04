@@ -109,7 +109,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Date format
 - Date format (Windows: in Settings; Mac: View menu): M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02); on Windows, going to Settings already asks.
-- Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year.
+- Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year. M/D with no year takes the year that puts it nearest today (on 2 January, 12/30 is last week; in July, 12/31 is last December). A two-digit year is 20YY unless that is more than 10 years ahead, then 19YY (1/4/99 is 1999) (Chris, 2026-12-04). The core does this for both apps.
 
 ### Settings (Windows; Chris, 2026-12-03)
 One scrolling page of rows like Windows 11 Settings, in five groups:
