@@ -1,0 +1,60 @@
+{
+  "fill-specializations" : [
+    {
+      "value" : "system-light"
+    },
+    {
+      "appearance" : "dark",
+      "value" : "system-dark"
+    }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "Ledger-Orange.svg",
+          "name" : "Ledger-Orange",
+          "opacity" : 0.85
+        },
+        {
+          "image-name" : "Ledger-Green.svg",
+          "name" : "Ledger-Green",
+          "opacity" : 0.85
+        },
+        {
+          "blend-mode" : "normal",
+          "fill-specializations" : [
+            {
+              "value" : {
+                "solid" : "srgb:0.45758,0.43910,0.39602,0.43082"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "solid" : "srgb:1.00000,0.95094,0.85787,0.69122"
+              }
+            }
+          ],
+          "glass" : true,
+          "image-name" : "Ledger-Dollar.svg",
+          "name" : "Ledger-Dollar"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

@@ -12,6 +12,7 @@
 		3169C77A8465374770525B8E /* RegisterState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25584A1DA50740E5D69FB3A5 /* RegisterState.swift */; };
 		3D524C667B329177E864963A /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F89527701EDD5F4FE99945 /* Format.swift */; };
 		42FF1E85AE956873D5F79C60 /* Matching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE63E78B0C7DE614941D20B /* Matching.swift */; };
+		53BF3E27628C4CE6E2C35039 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */; };
 		5703E03BD0BDB990BDF91F59 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82DC196823BED65AAFA5DF3C /* Shared.swift */; };
 		58BDA43AFA4B45016D196CCC /* ledger_core.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEB11BB62FFAAD32EF874021 /* ledger_core.swift */; };
 		5C8BD5026E8359BFBBF9C626 /* LedgerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CCD766E564773A2A9602B /* LedgerApp.swift */; };
@@ -36,6 +37,7 @@
 		25584A1DA50740E5D69FB3A5 /* RegisterState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterState.swift; sourceTree = "<group>"; };
 		35B3D1FC2B42E75D8606D529 /* Scheduled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scheduled.swift; sourceTree = "<group>"; };
 		3D6BDC08DE8D5C26855B3D51 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
+		45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		80F89527701EDD5F4FE99945 /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
 		813AA453119E973A3A35C61B /* SearchResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResults.swift; sourceTree = "<group>"; };
 		82DC196823BED65AAFA5DF3C /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
@@ -65,6 +67,7 @@
 		386FEA08CC77E210641F703D /* Ledger */ = {
 			isa = PBXGroup;
 			children = (
+				45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */,
 				20EBB6A589E025D080A0A6EB /* AppModel.swift */,
 				0881F38AAC8AC805C2DEBC5D /* Backup.swift */,
 				F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */,
@@ -120,6 +123,7 @@
 			buildPhases = (
 				8A087EE3D082FB0A34C6D05C /* Build Rust core */,
 				F1F080D0181C4541717A419D /* Sources */,
+				14420028183664A5B903B70E /* Resources */,
 				BEDB20D07F84761F660CA805 /* Frameworks */,
 			);
 			buildRules = (
@@ -170,6 +174,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		14420028183664A5B903B70E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				53BF3E27628C4CE6E2C35039 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		8A087EE3D082FB0A34C6D05C /* Build Rust core */ = {
