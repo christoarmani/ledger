@@ -119,7 +119,7 @@ struct MainView: View {
                 } else if selection == Self.categories {
                     CategoriesView(model: model).navigationTitle("Categories")
                 } else if let a = model.accounts.first(where: { $0.id == selection }) {
-                    RegisterView(model: model, reg: RegisterState(accountId: a.id))
+                    RegisterView(model: model, reg: RegisterState(accountId: a.id), canTransfer: canTransfer) { transfer = true }
                         .id(a.id)
                         .navigationTitle(a.name)
                 } else {
@@ -141,10 +141,13 @@ struct MainView: View {
             if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
         }
         .toolbar {
-            ToolbarItem {
-                Button("Transfer Money…", systemImage: "arrow.left.arrow.right") { transfer = true }
-                    .help("Transfer Money")
-                    .disabled(!canTransfer)
+            // An account's register shows its own, after Filter (Chris, 2026-12-04): this toolbar's items always come first.
+            if !model.accounts.contains(where: { $0.id == selection }) {
+                ToolbarItem {
+                    Button("Transfer Money…", systemImage: "arrow.left.arrow.right") { transfer = true }
+                        .help("Transfer Money")
+                        .disabled(!canTransfer)
+                }
             }
         }
     }
