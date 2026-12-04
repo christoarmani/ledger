@@ -103,6 +103,12 @@ impl Ledger {
         let staged = dir.join(format!("{}.restore-tmp", self.owner()));
         let _ = std::fs::remove_file(&staged);
         std::fs::copy(from, &staged)?;
+        // Opening an empty file would turn it into a new, empty ledger, so it must already be one.
+        let version = Connection::open(&staged).and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)));
+        if !matches!(version, Ok(v) if v > 0) {
+            let _ = std::fs::remove_file(&staged);
+            return invalid("That file isn't a Ledger backup.");
+        }
         // The backup's Undo history belongs to the backup: after a restore, Undo would reverse a change made before it.
         let valid = Ledger::open(&staged).and_then(|l| {
             l.check_consistency()?;

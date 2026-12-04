@@ -146,3 +146,14 @@ fn undo_after_a_restore_changes_nothing() {
     assert!(matches!(l.undo(), Err(Error::NothingToUndo)));
     assert_eq!(l.accounts().unwrap().len(), 2);
 }
+
+#[test]
+fn an_empty_file_is_not_a_backup() {
+    let (dir, mut l, folder) = setup();
+    let empty = folder.join("empty.ldg");
+    std::fs::write(&empty, b"").unwrap();
+    assert!(matches!(l.restore(&empty), Err(Error::Invalid(m)) if m.contains("isn't a Ledger backup")));
+    assert_eq!(l.accounts().unwrap().len(), 1, "still the original, open");
+    let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(!left.iter().any(|n| n.to_string_lossy().ends_with(".restore-tmp")), "{left:?}");
+}
