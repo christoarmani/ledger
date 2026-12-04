@@ -254,4 +254,4 @@ An error thrown straight into a `DispatcherQueue` callback or timer, before the 
 - Unpackaged WinUI 3 plus Velopack: confirm in step 1 that an unpackaged self-contained build runs on a clean user
   account, so step 10 has no surprises.
 - Core API changes from step 6 regenerate the bindings; any name changes surface as build errors, which is the intent.
-- When `windows/` exists, `spikes/` is deleted (Milestone 1 step 10).
+- When `windows/` exists, `spikes/` is deleted (Milestone 1 step 10). Done 2026-12-04.

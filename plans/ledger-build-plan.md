@@ -342,7 +342,7 @@ The restore test runs on Windows CI too.
 - Extend both spike apps to: create a file, add a transfer, run a reconcile, run a schedule, back up, restore, and print the balances. Run them on the Mac and on the Windows PC; the output must match.
 - Write `docs/API.md`, describing the surface the apps use.
 - Run the security-review skill over the whole core.
-- Tag `v0.1.0-core`. Delete `spikes/` once Milestone 2 has its own app. Re-plan Milestone 2 in detail.
+- Tag `v0.1.0-core`. Delete `spikes/` once Milestone 2 has its own app (done 2026-12-04). Re-plan Milestone 2 in detail.
 
 ---
 
