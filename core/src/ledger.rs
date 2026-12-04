@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql"), include_str!("../migrations/0002_payee_transfer.sql"),
-    include_str!("../migrations/0003_balance_indexes.sql"),
+    include_str!("../migrations/0003_balance_indexes.sql"), include_str!("../migrations/0004_undo_label.sql"),
 ];
 const UNDO_KEEP: i64 = 50;
 
@@ -60,6 +60,7 @@ pub struct Tx<'a> {
     op_id: i64,
     seq: i64,
     logged: HashSet<(&'static str, i64)>,
+    label: &'static str,
 }
 
 impl Ledger {
@@ -131,10 +132,11 @@ impl Ledger {
     }
 
     /// Runs `f` as one SQL transaction and one undo op. Every write in the core goes through here.
-    pub fn mutate<T>(&mut self, f: impl FnOnce(&mut Tx) -> Result<T>) -> Result<T> {
+    /// `label` names the change for the Edit menu ("Undo Delete Payee").
+    pub fn mutate<T>(&mut self, label: &'static str, f: impl FnOnce(&mut Tx) -> Result<T>) -> Result<T> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let op_id: i64 = tx.query_row("SELECT ifnull(max(op_id), 0) + 1 FROM undo_log", [], |r| r.get(0))?;
-        let mut t = Tx { tx, op_id, seq: 0, logged: HashSet::new() };
+        let mut t = Tx { tx, op_id, seq: 0, logged: HashSet::new(), label };
         let out = f(&mut t)?;
         t.tx.execute("DELETE FROM undo_log WHERE op_id <= ?1", [op_id - UNDO_KEEP])?;
         t.tx.commit()?;
@@ -151,6 +153,15 @@ impl Ledger {
 
     pub fn can_undo(&self) -> Result<bool> {
         Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM undo_log)", [], |r| r.get(0))?)
+    }
+
+    /// The name of the change Undo would reverse, or None when there is none. Changes made before
+    /// file version 4 have no name (an empty string), and the app shows a plain "Undo".
+    pub fn undo_label(&self) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT ifnull(label, '') FROM undo_log WHERE op_id = (SELECT max(op_id) FROM undo_log) ORDER BY seq LIMIT 1", [], |r| r.get(0))
+            .optional()?)
     }
 
     /// Reverses the latest op as a whole.
@@ -280,8 +291,8 @@ impl Tx<'_> {
     fn log(&mut self, tbl: &str, id: i64, json: Option<String>) -> Result<()> {
         self.seq += 1;
         self.tx.execute(
-            "INSERT INTO undo_log (op_id, seq, tbl, row_id, before_json) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![self.op_id, self.seq, tbl, id, json],
+            "INSERT INTO undo_log (op_id, seq, tbl, row_id, before_json, label) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![self.op_id, self.seq, tbl, id, json, self.label],
         )?;
         Ok(())
     }

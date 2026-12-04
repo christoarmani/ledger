@@ -11,6 +11,21 @@ final class RegisterNSTable: NSTableView {
     }
 }
 
+/// The table's own header, showing RegisterHeader's labels, so it sits in the scroll view like a stock table header.
+final class RegisterHeaderView: NSTableHeaderView {
+    private let host = NSHostingView(rootView: RegisterHeader())
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        host.autoresizingMask = [.width, .height]
+        addSubview(host)
+        self.frame.size.height = host.fittingSize.height
+    }
+    convenience init() { self.init(frame: .zero) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() { super.layout(); host.frame = bounds }
+    override func draw(_ dirtyRect: NSRect) {}
+}
+
 struct RegisterTable<Edit: View>: NSViewRepresentable {
     let reg: RegisterState
     let version: Int          // changes whenever rows or editing change, so SwiftUI calls updateNSView
@@ -25,7 +40,8 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = RegisterNSTable()
-        table.headerView = nil
+        table.headerView = RegisterHeaderView()
+        table.cornerView = nil  // the stock header tile over the scroll bar, which our see-through header showed as a box
         table.usesAutomaticRowHeights = false
         table.rowHeight = Self.rowHeight
         table.usesAlternatingRowBackgroundColors = true

@@ -71,7 +71,7 @@ impl Ledger {
         if category_id.is_some() && transfer_account_id.is_some() {
             return invalid("a payee remembers a category or a transfer account, not both");
         }
-        self.mutate(|t| {
+        self.mutate("Edit Payee", |t| {
             t.change(
                 "payees",
                 id,
@@ -83,7 +83,7 @@ impl Ledger {
 
     /// Removes the memorized entry only. Transactions keep their payee text.
     pub fn delete_payee(&mut self, id: i64) -> Result<()> {
-        self.mutate(|t| t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id]))
+        self.mutate("Delete Payee", |t| t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id]))
     }
 
     /// Merge/Rename: rewrites the payee text on every matching transaction and schedule line to `new_name`,
@@ -93,7 +93,7 @@ impl Ledger {
         if new_name.is_empty() {
             return invalid("name is empty");
         }
-        self.mutate(|t| {
+        self.mutate("Merge Payees", |t| {
             let old: String = t.conn().query_row("SELECT name FROM payees WHERE id = ?1", [id], |r| r.get(0)).optional()?.ok_or(Error::NotFound)?;
             if old == new_name {
                 return Ok(());
@@ -126,7 +126,7 @@ impl Ledger {
     /// Returns how many.
     pub fn delete_unused_payees(&mut self, months: u32, today: NaiveDate) -> Result<usize> {
         let cutoff = today.checked_sub_months(Months::new(months)).ok_or_else(|| Error::Invalid("bad date".into()))?;
-        self.mutate(|t| {
+        self.mutate("Delete Unused Payees", |t| {
             let ids = ids(
                 t.conn(),
                 "SELECT p.id FROM payees p WHERE ifnull(p.last_used_on, '') < ?1
