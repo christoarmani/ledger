@@ -103,7 +103,12 @@ impl Ledger {
         let staged = dir.join(format!("{}.restore-tmp", self.owner()));
         let _ = std::fs::remove_file(&staged);
         std::fs::copy(from, &staged)?;
-        let valid = Ledger::open(&staged).and_then(|l| l.check_consistency().map(|_| ()));
+        // The backup's Undo history belongs to the backup: after a restore, Undo would reverse a change made before it.
+        let valid = Ledger::open(&staged).and_then(|l| {
+            l.check_consistency()?;
+            l.conn.execute("DELETE FROM undo_log", [])?;
+            Ok(())
+        });
         if let Err(e) = valid {
             // Nothing was closed or changed yet.
             let _ = std::fs::remove_file(&staged);

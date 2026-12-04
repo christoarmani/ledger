@@ -134,3 +134,15 @@ fn restores_in_a_row_each_keep_their_own_copy() {
     kept.sort();
     assert_eq!(kept, ["First", "Second", "Third"]);
 }
+
+#[test]
+fn undo_after_a_restore_changes_nothing() {
+    let (_dir, mut l, folder) = setup();
+    l.create_account("Savings", AccountKind::Savings).unwrap();
+    let backup = folder.join("manual.ldg");
+    l.backup_to(&backup).unwrap();
+    l.restore(&backup).unwrap();
+    assert!(!l.can_undo().unwrap(), "Undo would reach into the backup's own history");
+    assert!(matches!(l.undo(), Err(Error::NothingToUndo)));
+    assert_eq!(l.accounts().unwrap().len(), 2);
+}
