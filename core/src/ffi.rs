@@ -263,6 +263,12 @@ impl LedgerFile {
     ) -> Result<(), Error> {
         self.l().update_reconcile(account_id, statement_date, prior_cents, ending_cents, service_charge, interest)
     }
+    pub fn opening_difference(&self, account_id: i64, prior_cents: i64) -> Result<i64, Error> {
+        self.l().opening_difference(account_id, prior_cents)
+    }
+    pub fn add_opening_adjustment(&self, account_id: i64, prior_cents: i64, date: NaiveDate) -> Result<i64, Error> {
+        self.l().add_opening_adjustment(account_id, prior_cents, date)
+    }
     pub fn reconcile_session(&self, account_id: i64) -> Result<Option<ReconcileSession>, Error> {
         self.l().reconcile_session(account_id)
     }

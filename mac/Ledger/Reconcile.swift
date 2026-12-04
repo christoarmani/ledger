@@ -24,6 +24,8 @@ struct ReconcileStartSheet: View {
     @State private var intDate = ""
     @State private var intCategory = ""
     @State private var updatingBalance = false
+    /// Statement prior balance minus Ledger's reconciled total, while asking about an adjustment.
+    @State private var openingOff: Int64?
     @State private var error: String?
 
     var body: some View {
@@ -51,6 +53,13 @@ struct ReconcileStartSheet: View {
             }
         }
         .onAppear(perform: load)
+        .confirmationDialog("The prior balance doesn't match", isPresented: Binding(get: { openingOff != nil }, set: { if !$0 { openingOff = nil } })) {
+            Button("Add Adjustment") { start(adjustOpening: true) }
+            Button("Continue Without") { start(adjustOpening: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Ledger's reconciled entries are \(Format.money(openingOff ?? 0)) off the statement's prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.")
+        }
     }
 
     private func lineFields(_ label: String, _ amount: Binding<String>, _ date: Binding<String>, _ category: Binding<String>) -> some View {
@@ -93,7 +102,8 @@ struct ReconcileStartSheet: View {
         return (Format.money(l.amountCents), l.date == session?.statementDate ? "" : Format.date(l.date), l.categoryId.flatMap { maps.0[$0] } ?? "")
     }
 
-    private func start() {
+    /// `adjustOpening` is nil until the prior balance has been checked against Ledger's reconciled total.
+    private func start(adjustOpening: Bool? = nil) {
         guard let date = Format.iso(statementDate) else { error = "Enter the statement date as \(DateStyle.current.hint)."; return }
         guard let end = parseMoney(text: ending) else { error = "Enter the ending balance."; return }
         let priorCents: Int64?
@@ -104,6 +114,13 @@ struct ReconcileStartSheet: View {
         guard case .ok(let sc) = line(scAmount, scDate, scCategory, date), case .ok(let int) = line(intAmount, intDate, intCategory, date) else { return }
         guard let file = model.file else { return }
         do {
+            if let p = priorCents {
+                if adjustOpening == nil, case let off = try file.openingDifference(accountId: accountId, priorCents: p), off != 0 {
+                    openingOff = off
+                    return
+                }
+                if adjustOpening == true { _ = try file.addOpeningAdjustment(accountId: accountId, priorCents: p, date: date) }
+            }
             if session == nil {
                 try file.startReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end,
                                         serviceCharge: sc, interest: int)

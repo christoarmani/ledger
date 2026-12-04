@@ -202,6 +202,37 @@ impl Ledger {
         })
     }
 
+    /// The statement's prior balance minus the total of reconciled entries. Not 0 means an old entry changed.
+    pub fn opening_difference(&self, account: i64, prior: i64) -> Result<i64> {
+        Ok(prior - reconciled_sum(&self.conn, account)?)
+    }
+
+    /// Makes the reconciled total match the statement's prior balance with one reconciled
+    /// "Opening Balance Adjustment", dated the last reconcile (else `date`). Returns the amount; 0 adds nothing.
+    pub fn add_opening_adjustment(&mut self, account: i64, prior: i64, date: NaiveDate) -> Result<i64> {
+        let diff = self.opening_difference(account, prior)?;
+        if diff == 0 {
+            return Ok(0);
+        }
+        self.mutate(|t| {
+            let last: Option<NaiveDate> = t.conn().query_row("SELECT last_reconciled_on FROM accounts WHERE id = ?1", [account], |r| r.get(0))?;
+            let id = add_in(
+                t,
+                &TxnInput {
+                    account_id: account,
+                    date: last.unwrap_or(date),
+                    chk_no: String::new(),
+                    payee: "Opening Balance Adjustment".into(),
+                    memo: String::new(),
+                    cleared: Cleared::Cleared,
+                    splits: vec![SplitInput { amount_cents: diff, ..Default::default() }],
+                },
+            )?;
+            set_cleared_in(t, id, Cleared::Reconciled)
+        })?;
+        Ok(diff)
+    }
+
     /// Changes the statement details of an open reconcile. Ticks are kept. One undo op.
     pub fn update_reconcile(
         &mut self,

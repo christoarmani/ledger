@@ -244,3 +244,32 @@ fn statement_categories_are_remembered() {
     l.edit_category(fees, "Fees", false, "", true).unwrap();
     assert_eq!(got(&l, chk), (Some(interest), None), "hidden");
 }
+
+#[test]
+fn an_off_prior_balance_gets_an_opening_adjustment() {
+    let (_d, mut l, a) = setup();
+    let t1 = txn(&mut l, a, 1, 100_000);
+    l.start_reconcile(a, d(10), None, 100_000, None, None).unwrap();
+    l.toggle_cleared(t1).unwrap();
+    l.finish_reconcile(a, false).unwrap();
+    // An old reconciled entry is changed later, so the next statement's prior balance no longer matches.
+    let mut changed = l.transaction(t1).unwrap();
+    changed.splits[0].amount_cents = 95_000;
+    l.edit_transaction(t1, &TxnInput { account_id: a, date: changed.date, chk_no: String::new(), payee: changed.payee.clone(), memo: String::new(),
+        cleared: Cleared::Reconciled, splits: vec![SplitInput { amount_cents: 95_000, ..Default::default() }] }, true).unwrap();
+    assert_eq!(l.opening_difference(a, 100_000).unwrap(), 5_000);
+    assert_eq!(l.add_opening_adjustment(a, 100_000, d(20)).unwrap(), 5_000);
+    let adj = l.register(a).unwrap().into_iter().find(|r| r.txn.payee == "Opening Balance Adjustment").unwrap().txn;
+    assert_eq!((adj.date, adj.cleared, adj.amount_cents), (d(10), Cleared::Reconciled, 5_000), "dated the last reconcile, already reconciled");
+    assert_eq!(l.opening_difference(a, 100_000).unwrap(), 0);
+    assert_eq!(l.add_opening_adjustment(a, 100_000, d(20)).unwrap(), 0, "nothing more to add");
+    // With it, the next statement's Difference covers only its own entries.
+    l.start_reconcile(a, d(20), Some(100_000), 100_000, None, None).unwrap();
+    assert_eq!(l.reconcile_status(a).unwrap().difference_cents, 0);
+    l.cancel_reconcile(a).unwrap();
+    l.undo().unwrap(); // the cancel
+    l.undo().unwrap(); // the start
+    l.undo().unwrap(); // the adjustment, as one step
+    assert_eq!(l.opening_difference(a, 100_000).unwrap(), 5_000);
+    l.check_consistency().unwrap();
+}
