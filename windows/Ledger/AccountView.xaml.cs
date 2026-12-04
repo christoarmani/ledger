@@ -390,22 +390,18 @@ public sealed partial class AccountView : UserControl
     /// The core input for the edit row, or null after showing what's wrong and in which field.
     TxnInput? Input(EditRow row, Action<string, Control?> show)
     {
-        TxnInput? Wrong(string text, Control box) { show(text, box); return null; }
-        var today = Format.Today;
-        if (Format.ParseDate(row.DateBox.Text, today) is not { } date) return Wrong($"Enter the date as {Format.DateHint}.", row.DateBox);
-        long? Amount(string s) => s.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(s);
-        const string number = "Enter the amount as a number, like 12.50.";
-        if (Amount(row.PaymentBox.Text) is not { } pay) return Wrong(number, row.PaymentBox);
-        if (Amount(row.DepositBox.Text) is not { } dep) return Wrong(number, row.DepositBox);
-        // 0.00 is fine when typed. A split entry's amount comes from its lines.
-        if (row.KeptSplits is null && row.PaymentBox.Text.Trim().Length == 0 && row.DepositBox.Text.Trim().Length == 0)
-            return Wrong("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", row.PaymentBox);
-        SplitInput[] splits;
-        // A split entry's lines are changed in the split editor; here only the other fields change.
-        if (row.KeptSplits is { } kept) splits = kept;
-        else if (_names!.Parse(row.CategoryBox.Text, out var problem) is { } ids) splits = [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")];
-        else return Wrong(problem!, row.CategoryBox);
-        return new TxnInput(AccountId, Format.Iso(date), row.ChkBox.Text.Trim(), row.PayeeBox.Text.Trim(), row.MemoBox.Text, row.Cleared, splits);
+        var typed = new Entries.Typed(row.DateBox.Text, row.ChkBox.Text, row.PayeeBox.Text, row.PaymentBox.Text, row.DepositBox.Text,
+            row.CategoryBox.Text, row.MemoBox.Text, row.Cleared);
+        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Format.Today, out var problem) is { } input) return input;
+        var (text, where) = problem!.Value;
+        show(text, where switch
+        {
+            Entries.Field.Date => row.DateBox,
+            Entries.Field.Payment => row.PaymentBox,
+            Entries.Field.Deposit => row.DepositBox,
+            _ => row.CategoryBox,
+        });
+        return null;
     }
 
     /// Runs a change. If the core refuses because the entry is reconciled, asks, then retries with permission. `refused` shows

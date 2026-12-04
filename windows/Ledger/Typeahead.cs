@@ -1,3 +1,4 @@
+using LedgerKit;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -52,12 +53,9 @@ static class Typeahead
                 typed = text;
                 return;
             }
-            // The capitals the user typed come back when the name they were changed for no longer fits.
-            if (was is not null && text.Length >= typed.Length && text.StartsWith(was[..typed.Length], StringComparison.Ordinal)) text = typed + text[typed.Length..];
-            typed = text;
             var caret = t.SelectionStart;
-            var full = key is VirtualKey.Back or VirtualKey.Delete || caret < text.Length ? null
-                : suggest(text)?.Find(n => n.StartsWith(text, StringComparison.OrdinalIgnoreCase));
+            (typed, var full) = Entries.Step(text, typed, was, caret >= text.Length, key is VirtualKey.Back or VirtualKey.Delete, suggest);
+            text = typed;
             if ((full ?? text) == t.Text) return;
             filled = full ?? text;
             t.Text = filled;
@@ -116,8 +114,7 @@ static class Typeahead
     }
 
     /// The core's list for a box (the same as the Mac's), or null with nothing typed.
-    internal static List<string>? Suggest(IEnumerable<string> names, string q) =>
-        q.Trim().Length == 0 ? null : [.. LedgerCoreMethods.Suggestions([.. names], q)];
+    internal static List<string>? Suggest(IEnumerable<string> names, string q) => Names.Matching(names, q);
 
     internal static TextBox? InnerBox(DependencyObject o)
     {

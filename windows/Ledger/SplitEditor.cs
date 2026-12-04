@@ -114,23 +114,10 @@ sealed partial class SplitEditor : Dialog
         if (_lines.Count == 0 || _lines[^1].Category.Text.Length > 0 || _lines[^1].Amount.Text.Length > 0) AddLine();
     }
 
-    /// The lines' sum, or null while an amount isn't a number.
-    long? Sum()
-    {
-        long sum = 0;
-        foreach (var l in _lines)
-        {
-            if (l.Amount.Text.Trim().Length == 0) continue;
-            if (LedgerCoreMethods.ParseMoney(l.Amount.Text) is not { } v) return null;
-            sum += v;
-        }
-        return sum;
-    }
-
     void Update()
     {
-        var sum = Sum();
-        long? remaining = sum is { } s ? (_total ?? s) - s : null;
+        var sum = Entries.Sum(_lines.Select(l => l.Amount.Text));
+        var remaining = Entries.Remaining(_total, sum);
         _totalText.Text = $"Total {Format.Money(_total ?? sum ?? 0)}";
         _remainingText.Text = $"Remaining {(remaining is { } r ? Format.Money(r) : "—")}";
         _remainingText.Style = remaining == 0 ? TextStyles.Secondary : TextStyles.Negative;
@@ -139,16 +126,9 @@ sealed partial class SplitEditor : Dialog
 
     void Done(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
-        var lines = new List<SplitInput>();
-        foreach (var l in _lines)
-        {
-            if (l.Category.Text.Trim().Length == 0 && l.Amount.Text.Trim().Length == 0 && l.Memo.Text.Length == 0) continue;
-            if (_names.Parse(l.Category.Text, out var problem) is not { } ids) { Error.Text = problem!; args.Cancel = true; return; }
-            var cents = l.Amount.Text.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(l.Amount.Text) ?? 0;
-            lines.Add(new SplitInput(ids.Category, ids.Transfer, cents * _sign, l.Memo.Text));
-        }
-        if (lines.Count == 0) { Error.Text = "Add at least one line."; args.Cancel = true; return; }
-        Lines = [.. lines];
+        Lines = Entries.SplitLines(_lines.Select(l => (l.Category.Text, l.Memo.Text, l.Amount.Text)), _sign, _names, out var problem);
+        Error.Text = problem ?? "";
+        args.Cancel = Lines is null;
     }
 }
 

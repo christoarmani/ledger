@@ -1,6 +1,6 @@
 using uniffi.ledger_core;
 
-namespace Ledger;
+namespace LedgerKit;
 
 /// Category full names by id and transfer names ("[Savings]") by account id, and both back by lowercased name.
 internal sealed class Names
@@ -9,9 +9,11 @@ internal sealed class Names
     readonly Dictionary<string, long> _categoryIds = [], _transferIds = [];
     readonly List<string> _shown = [];
 
-    internal Names(LedgerFile file)
+    internal Names(LedgerFile file) : this(file.Categories("", CategoryFilter.All)) { }
+
+    internal Names(IEnumerable<CategoryRow> all)
     {
-        foreach (var c in file.Categories("", CategoryFilter.All))
+        foreach (var c in all)
         {
             if (!c.Hidden) _shown.Add(c.FullName);
             if (c.Kind == "transfer") { _transfers[c.Id] = c.FullName; _transferIds[c.FullName.ToLowerInvariant()] = c.Id; }
@@ -54,5 +56,9 @@ internal sealed class Names
 
     /// Category box suggestions: categories and transfer names containing `q`, without the given account's own.
     internal List<string>? Suggest(string q, long? accountId = null) =>
-        Typeahead.Suggest(_categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value)), q);
+        Matching(_categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value)), q);
+
+    /// The core's list for a box that suggests from `names` (the same as the Mac's), or null with nothing typed.
+    internal static List<string>? Matching(IEnumerable<string> names, string q) =>
+        q.Trim().Length == 0 ? null : [.. LedgerCoreMethods.Suggestions([.. names], q)];
 }

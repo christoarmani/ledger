@@ -17,12 +17,7 @@ sealed partial class ScheduleEditor : Dialog
     static readonly string[] LineFields = ["Account", "Pay to/receive from", "Category", "Amount"];
 
     /// `Was` is the saved line, whose check number and memos (not shown here) are kept.
-    sealed record Line(Grid Row, ComboBox Account, AutoSuggestBox Payee, AutoSuggestBox Category, TextBox Amount, ScheduleLine? Was)
-    {
-        /// A saved line with more than one split; its splits stay as they are and the editor shows the total.
-        internal SplitInput[]? KeptSplits => Was is { Splits.Length: not 1 } ? Was.Splits : null;
-        internal bool IsBlank => Payee.Text.Trim().Length == 0 && Category.Text.Trim().Length == 0 && Amount.Text.Trim().Length == 0;
-    }
+    sealed record Line(Grid Row, ComboBox Account, AutoSuggestBox Payee, AutoSuggestBox Category, TextBox Amount, ScheduleLine? Was);
 
     readonly LedgerFile _file;
     readonly Names _names;
@@ -132,8 +127,8 @@ sealed partial class ScheduleEditor : Dialog
         if (was is not null)
         {
             var total = was.Splits.Sum(s => s.AmountCents);
-            amount.Text = Format.Money(_kind == "group" ? total : Math.Abs(total));
-            if (line.KeptSplits is not null)
+            amount.Text = Format.Money(Entries.Shown(_kind, total));
+            if (was.Splits.Length != 1)
             {
                 category.PlaceholderText = "--Split--";
                 category.IsEnabled = amount.IsEnabled = false;
@@ -177,8 +172,9 @@ sealed partial class ScheduleEditor : Dialog
         var old = _kind;
         _kind = Kinds[_type.SelectedIndex];
         // Only the first line is shown in a Bill or Income; the hidden ones keep their Group signs.
-        if ((old == "group" || _kind == "group") && _lines[0] is { KeptSplits: null } l && LedgerCoreMethods.ParseMoney(l.Amount.Text) is { } c)
-            l.Amount.Text = Format.Money(old == "bill" ? -Math.Abs(c) : Math.Abs(c));
+        if (_lines[0] is { Was.Splits.Length: 1 } or { Was: null } && LedgerCoreMethods.ParseMoney(_lines[0].Amount.Text) is { } c
+            && Entries.KindChanged(old, _kind, c) is { } shown)
+            _lines[0].Amount.Text = Format.Money(shown);
         FitLines();
     }
 
@@ -197,38 +193,9 @@ sealed partial class ScheduleEditor : Dialog
     }
 
     /// The core input, or null with `problem` saying what's wrong.
-    ScheduleInput? Input(out string? problem)
-    {
-        var name = _name.Text.Trim();
-        if (name.Length == 0) { problem = "Enter a name."; return null; }
-        if (Format.ParseDate(_due.Text, Format.Today) is not { } due) { problem = $"Enter the next due date as {Format.DateHint}."; return null; }
-        var lines = new List<ScheduleLine>();
-        foreach (var l in Shown.Where(l => !l.IsBlank))
-        {
-            var payee = l.Payee.Text.Trim();
-            if (l.Account.SelectedIndex < 0) { problem = "Choose an account for each line."; return null; }
-            SplitInput[] splits;
-            if (l.KeptSplits is { } kept) splits = kept;
-            else
-            {
-                if (LedgerCoreMethods.ParseMoney(l.Amount.Text) is not { } cents || cents == 0)
-                {
-                    problem = $"Enter an amount for {(payee.Length == 0 ? "each line" : payee)}.";
-                    return null;
-                }
-                // Bill amounts are payments and Income amounts deposits, whatever sign was typed; Group lines keep their sign.
-                cents = _kind switch { "bill" => -Math.Abs(cents), "income" => Math.Abs(cents), _ => cents };
-                if (_names.Parse(l.Category.Text, out problem) is not { } ids) return null;
-                splits = [new SplitInput(ids.Category, ids.Transfer, cents, l.Was?.Splits[0].Memo ?? "")];
-            }
-            lines.Add(new ScheduleLine(_accounts[l.Account.SelectedIndex].Id, payee, l.Was?.ChkNo ?? "", l.Was?.Memo ?? "", splits));
-        }
-        if (lines.Count == 0) { problem = "Add at least one line."; return null; }
-        problem = null;
-        // anchor_day is the due date's day, so "the 31st" stays the last day in short months. An unchanged due date keeps
-        // the saved one: a schedule on the 31st may be sitting on 2/28.
-        var iso = Format.Iso(due);
-        var anchor = _schedule is { } s && s.Input.NextDue == iso ? s.Input.AnchorDay : (uint)due.Day;
-        return new ScheduleInput(name, _kind, Frequencies[_frequency.SelectedIndex], anchor, iso, _active.IsChecked == true, [.. lines]);
-    }
+    ScheduleInput? Input(out string? problem) =>
+        Entries.Schedule(_name.Text, _kind, Frequencies[_frequency.SelectedIndex], _due.Text, _active.IsChecked == true,
+            Shown.Select(l => new Entries.ScheduleTyped(l.Account.SelectedIndex < 0 ? null : _accounts[l.Account.SelectedIndex].Id,
+                l.Payee.Text, l.Category.Text, l.Amount.Text, l.Was)),
+            _schedule?.Input, _names, Format.Today, out problem);
 }
