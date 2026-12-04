@@ -83,14 +83,7 @@ struct MainView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
                 .contextMenu(forSelectionType: Int64.self) { ids in
                     if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
-                        // The type decides which group the account is listed in.
-                        Picker("Account Type", selection: Binding(get: { a.kind }, set: { k in
-                            if k != a.kind { model.run { try $0.setAccountKind(ids: [id], kind: k) } }
-                        })) {
-                            ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.menu)
-                        Button("Rename Account…") { renaming = a }
+                        Button("Edit Account…") { renaming = a }
                         Button("Move Accounts…") { moving = true }
                         Button(a.closed ? "Reopen Account" : "Close Account") {
                             model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
@@ -134,7 +127,7 @@ struct MainView: View {
         .sheet(isPresented: $model.exporting) { ExportSheet(model: model).textControlSize() }
         .sheet(isPresented: $model.creatingAccount) { NewAccountSheet(model: model).textControlSize() }
         .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            if let a = renaming { RenameAccountSheet(model: model, account: a).textControlSize() }
+            if let a = renaming { EditAccountSheet(model: model, account: a).textControlSize() }
         }
         .sheet(isPresented: $moving) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }
         .sheet(isPresented: $transfer) {
@@ -209,25 +202,33 @@ struct NewAccountSheet: View {
 }
 
 /// Laid out like New Account; the core refuses an empty name or one another account has.
-struct RenameAccountSheet: View {
+struct EditAccountSheet: View {
     let model: AppModel
     let account: Account
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
+    @State private var kind: AccountKind
     @State private var error: String?
 
     init(model: AppModel, account: Account) {
         self.model = model
         self.account = account
         _name = State(initialValue: account.name)
+        _kind = State(initialValue: account.kind)
     }
 
     var body: some View {
-        FormSheet(title: "Rename Account", error: error, main: "Rename", disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: {
-            error = model.tried { try $0.renameAccount(id: account.id, name: name) }
+        FormSheet(title: "Edit Account", error: error, main: "Save", disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: {
+            error = model.tried {
+                if name != account.name { try $0.renameAccount(id: account.id, name: name) }
+                if kind != account.kind { try $0.setAccountKind(ids: [account.id], kind: kind) }
+            }
             if error == nil { dismiss() }
         }) {
             TextField("Name", text: $name)
+            Picker("Type", selection: $kind) {
+                ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
+            }
         }
     }
 }
