@@ -17,6 +17,10 @@ sealed partial class ReconcileStartDialog : Dialog
     readonly bool _editing;
     readonly string? _suggested;
     bool _updatingBalance;
+    /// The answer to the opening balance question, for the Continue or Save it was asked on. Null until asked.
+    bool? _adjustOpening;
+    /// While the question is showing: the details it replaced, to put back.
+    (object Title, object Content, string Primary, string Secondary)? _asked;
 
     readonly TextBox _date = new() { Header = "Ending statement date" };
     readonly TextBox _prior = new() { Header = "Prior balance" };
@@ -79,8 +83,20 @@ sealed partial class ReconcileStartDialog : Dialog
         foreach (var e in new UIElement[] { _date, balances, _optional, _error }) panel.Children.Add(e);
         Content = panel;
 
-        PrimaryButtonClick += Primary;
-        SecondaryButtonClick += (_, args) => { args.Cancel = true; UpdateBalanceMode(); };
+        PrimaryButtonClick += (_, args) => { if (_asked is not null) Answer(true, args); else Primary(args); };
+        SecondaryButtonClick += (_, args) =>
+        {
+            if (_asked is not null) { Answer(false, args); return; }
+            args.Cancel = true;
+            UpdateBalanceMode();
+        };
+        // Cancel or Esc on the question goes back to the details, as on the Mac.
+        Closing += (_, args) =>
+        {
+            if (_asked is null || args.Result != ContentDialogResult.None) return;
+            args.Cancel = true;
+            Back();
+        };
         Opened += (_, _) => _ending.Focus(FocusState.Keyboard);
     }
 
@@ -126,9 +142,11 @@ sealed partial class ReconcileStartDialog : Dialog
 
     static DateOnly? ParseDate(string text) => Format.ParseDate(text, DateOnly.FromDateTime(DateTime.Today));
 
-    void Primary(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    void Primary(ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true; // closed below only when it worked
+        var adjustOpening = _adjustOpening;
+        _adjustOpening = null; // a later Continue checks again
         if (ParseDate(_date.Text) is not { } date) { _error.Text = $"Enter the date as {Format.DateHint}."; return; }
         if (LedgerCoreMethods.ParseMoney(_ending.Text) is not { } ending) { _error.Text = _updatingBalance ? "Enter the balance." : "Enter the ending balance."; return; }
         try
@@ -146,12 +164,49 @@ sealed partial class ReconcileStartDialog : Dialog
                 prior = p;
             }
             if (!Line(_scAmount, _scDate, _scCategory, date, out var sc) || !Line(_intAmount, _intDate, _intCategory, date, out var interest)) return;
+            if (prior is { } priorCents)
+            {
+                // An old reconciled entry changed, so the prior balance is off Ledger's reconciled total (audit item A).
+                if (adjustOpening is null && _file.OpeningDifference(_accountId, priorCents) is var off && off != 0) { Ask(off); return; }
+                if (adjustOpening == true) _file.AddOpeningAdjustment(_accountId, priorCents, Format.Iso(date));
+            }
             if (_editing) _file.UpdateReconcile(_accountId, Format.Iso(date), prior, ending, sc, interest);
             else _file.StartReconcile(_accountId, Format.Iso(date), prior, ending, sc, interest);
             Started = true;
             args.Cancel = false;
         }
         catch (LedgerException e) { _error.Text = e.Message; }
+    }
+
+    /// The question replaces the details in this dialog: WinUI can't show a second dialog over it.
+    void Ask(long off)
+    {
+        _asked = (Title, Content, PrimaryButtonText, SecondaryButtonText);
+        Title = "The prior balance doesn't match";
+        Content = new TextBlock
+        {
+            Width = 440,
+            TextWrapping = TextWrapping.Wrap,
+            Text = $"Ledger's reconciled entries are {Format.Money(off)} off the statement's prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.",
+        };
+        PrimaryButtonText = "Add Adjustment";
+        SecondaryButtonText = "Continue Without";
+        if (GetTemplateChild("PrimaryButton") is Button b) b.Focus(FocusState.Keyboard);
+    }
+
+    void Back()
+    {
+        if (_asked is not { } a) return;
+        _asked = null;
+        (Title, Content, PrimaryButtonText, SecondaryButtonText) = a;
+        _prior.Focus(FocusState.Keyboard);
+    }
+
+    void Answer(bool adjust, ContentDialogButtonClickEventArgs args)
+    {
+        Back();
+        _adjustOpening = adjust;
+        Primary(args);
     }
 
     /// A service charge or interest line; an empty amount means none. The date defaults to the statement date.
