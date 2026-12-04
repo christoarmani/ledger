@@ -292,7 +292,7 @@ struct RegisterView: View {
                 }
                 ToolbarGap()
                 ToolbarItem {
-                    Button("New Entry", systemImage: "square.and.pencil") { close { reg.beginNew() } }
+                    Button("New Entry", systemImage: "plus") { close { reg.beginNew() } }
                         .keyboardShortcut("n")
                         .help("New Entry")
                 }
