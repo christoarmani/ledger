@@ -300,7 +300,8 @@ public sealed partial class MainWindow : Window
             await Dialogs.Message(Root, "Pick another name", "That's the file you have open. A backup needs its own name or folder.");
             return;
         }
-        try { _file.BackupTo(result.Path); }
+        var file = _file;
+        try { await Dialogs.Wait(Root, "Backing up…", () => { file.BackupTo(result.Path); return true; }); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't back up", ex); return; }
         Notice.Saved("Backed up", $"Saved as {result.Path}.", result.Path);
     }
@@ -355,7 +356,12 @@ public sealed partial class MainWindow : Window
     {
         if (_file is null || !await MayLeave()) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Restore" };
-        if (_file.Setting("backup.folder") is { } folder && Directory.Exists(folder)) picker.SuggestedFolder = folder;
+        // A sleeping network drive isn't waited for: the picker then starts where it last was.
+        if (_file.Setting("backup.folder") is { } folder)
+        {
+            var there = Task.Run(() => Directory.Exists(folder));
+            if (await Task.WhenAny(there, Task.Delay(1000)) == there && there.Result) picker.SuggestedFolder = folder;
+        }
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
         if (IsOpenFile(result.Path))
@@ -366,7 +372,8 @@ public sealed partial class MainWindow : Window
         var name = Path.GetFileNameWithoutExtension(_file.Path());
         if (!await Dialogs.Confirm(Root, $"Restore from “{Path.GetFileName(result.Path)}”?",
             $"This replaces everything in {name}. Your current file is copied beside it first (“{name} before-restore …”), so you can go back to it.", "Restore")) return;
-        try { _file.Restore(result.Path); }
+        var file = _file;
+        try { await Dialogs.Wait(Root, "Restoring…", () => { file.Restore(result.Path); return true; }); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't restore", ex); Refresh(); return; }
         _jumpedTo = null;
         Main.Content = null; // nothing on screen is from this file any more
@@ -393,8 +400,29 @@ public sealed partial class MainWindow : Window
             _file.RunDueSchedules(today);
         }
         catch (LedgerException e) { await Dialogs.Error(Root, "Couldn't enter the due schedules", e); }
-        // A failed backup is recorded by the core and shown in the sidebar; it never blocks.
-        try { _file.DailyBackupIfDue(today); } catch (LedgerException) { }
+        BackUpIfDue();
+    }
+
+    /// The daily backup, after the page is up and off the screen thread: a sleeping network drive can take a minute to answer
+    /// (review step 15). It is woken first without the file's lock, so the window can use the file meanwhile, as on the Mac.
+    /// A failure is recorded by the core and shown in the sidebar.
+    async void BackUpIfDue()
+    {
+        if (_file is not { } file) return;
+        var today = Format.Iso(_today);
+        string? folder;
+        try
+        {
+            folder = file.Setting("backup.folder");
+            if (folder is null || file.Setting("backup.last_auto_date") == today) return;
+        }
+        catch (LedgerException) { return; }
+        await Task.Run(() => Directory.Exists(folder));
+        if (_file != file) return; // another file was opened meanwhile
+        try { await Task.Run(() => file.DailyBackupIfDue(today)); }
+        catch (LedgerException) { }
+        catch (ObjectDisposedException) { return; } // closed just now
+        if (_file == file) ShowBackupStatus();
     }
 
     // ---- Sidebar ----
@@ -418,13 +446,7 @@ public sealed partial class MainWindow : Window
             foreach (var a in group) Nav.MenuItems.Add(AccountItem(a));
         }
 
-        var status = _file.BackupStatus(Format.Iso(_today));
-        // Only there when something needs doing.
-        var notSetUp = _file.Setting("backup.folder") is null;
-        BackupItem.Visibility = notSetUp || status.Warning || status.LastError is not null ? Visibility.Visible : Visibility.Collapsed;
-        BackupText.Text = notSetUp ? "Backup not set up"
-            : (status.LastSuccess is { } d ? $"Last backup {Format.Date(d)}" : "Not backed up yet") + (status.LastError is { } why ? $"\n{why}" : "");
-        AutomationProperties.SetName(BackupItem, BackupText.Text);
+        ShowBackupStatus(settings: false);
 
         var keep = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, selected));
         _reselecting = true;
@@ -432,6 +454,19 @@ public sealed partial class MainWindow : Window
         _reselecting = false;
         if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; }
         else if (reloadView) ShowPage(keep.Tag, force: true);
+    }
+
+    /// The sidebar's backup line, only there when something needs doing. `settings` also reads the Settings page again.
+    void ShowBackupStatus(bool settings = true)
+    {
+        if (_file is null) return;
+        var status = _file.BackupStatus(Format.Iso(_today));
+        var notSetUp = _file.Setting("backup.folder") is null;
+        BackupItem.Visibility = notSetUp || status.Warning || status.LastError is not null ? Visibility.Visible : Visibility.Collapsed;
+        BackupText.Text = notSetUp ? "Backup not set up"
+            : (status.LastSuccess is { } d ? $"Last backup {Format.Date(d)}" : "Not backed up yet") + (status.LastError is { } why ? $"\n{why}" : "");
+        AutomationProperties.SetName(BackupItem, BackupText.Text);
+        if (settings && Main.Content is SettingsView page) page.Reload();
     }
 
     NavigationViewItem AccountItem(Account a)

@@ -135,9 +135,12 @@ static class Dialogs
     public static async Task<bool> Form(XamlRoot root, string title, string ok, Func<string?> save, params UIElement[] fields) =>
         await FormDialog(root, title, ok, save, fields).ShowAsync() == ContentDialogResult.Primary;
 
-    /// Runs `work` off the UI thread behind a dialog that can't be dismissed.
+    /// Runs `work` off the UI thread behind a dialog that can't be dismissed. Work done in a moment shows no dialog, so
+    /// nothing flashes.
     public static async Task<T> Wait<T>(XamlRoot root, string title, Func<T> work)
     {
+        var task = Task.Run(work);
+        if (await Task.WhenAny(task, Task.Delay(300)) == task) return await task;
         var d = new Dialog { XamlRoot = root, Title = title, Content = new ProgressBar { IsIndeterminate = true, Width = 400 } };
         var done = false;
         d.Closing += (_, e) => e.Cancel = !done;
@@ -145,7 +148,7 @@ static class Dialogs
         var opened = new TaskCompletionSource();
         d.Opened += (_, _) => opened.TrySetResult();
         var shown = d.ShowAsync();
-        try { return await Task.Run(work); }
+        try { return await task; }
         finally
         {
             done = true;
