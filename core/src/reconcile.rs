@@ -1,7 +1,7 @@
 //! Reconcile (details, tick, Finish Later, Cancel, Done) and Update Balance.
 //!
-//! Cancel design: the session row stores the ids of transactions ticked during the session
-//! (`ticks_json`), so Cancel can set exactly those back to `none`. Each tick is its own undo op;
+//! Cancel design: the session row stores the ids of transactions ticked during the session (`ticks_json`), and the
+//! negated ids of ones that were already c and got unticked, so Cancel can put exactly those back. Each tick is its own undo op;
 //! Done is one undo op.
 
 use crate::ledger::{invalid, Error, Ledger, Result, Tx};
@@ -327,10 +327,12 @@ impl Ledger {
                     Err(e) => return Err(e),
                 }
             }
-            for id in ticks {
+            for tick in ticks {
+                // A negative id was c before the session and unticked during it.
+                let (id, was, back) = if tick > 0 { (tick, "cleared", Cleared::None) } else { (-tick, "none", Cleared::Cleared) };
                 let still: Option<String> = t.conn().query_row("SELECT cleared FROM transactions WHERE id = ?1", [id], |r| r.get(0)).optional()?;
-                if still.as_deref() == Some("cleared") {
-                    set_cleared_in(t, id, Cleared::None)?;
+                if still.as_deref() == Some(was) {
+                    set_cleared_in(t, id, back)?;
                 }
             }
             t.change("reconcile_sessions", account, "DELETE FROM reconcile_sessions WHERE account_id = ?1", [account])
@@ -411,7 +413,7 @@ pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
     let accounts: Vec<i64> = {
         let mut st = t.conn().prepare_cached(
             "SELECT account_id FROM reconcile_sessions
-             WHERE service_charge_txn_id = ?1 OR interest_txn_id = ?1 OR EXISTS (SELECT 1 FROM json_each(ticks_json) WHERE value = ?1)",
+             WHERE service_charge_txn_id = ?1 OR interest_txn_id = ?1 OR EXISTS (SELECT 1 FROM json_each(ticks_json) WHERE abs(value) = ?1)",
         )?;
         let v = st.query_map([txn], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         v
@@ -421,7 +423,7 @@ pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
             "reconcile_sessions",
             a,
             "UPDATE reconcile_sessions SET service_charge_txn_id = nullif(service_charge_txn_id, ?2), interest_txn_id = nullif(interest_txn_id, ?2),
-                 ticks_json = (SELECT json_group_array(value) FROM json_each(ticks_json) WHERE value <> ?2)
+                 ticks_json = (SELECT json_group_array(value) FROM json_each(ticks_json) WHERE abs(value) <> ?2)
              WHERE account_id = ?1",
             params![a, txn],
         )?;
@@ -429,15 +431,19 @@ pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
     Ok(())
 }
 
-/// Sets cleared and, if a session is open and this is a new tick, remembers it for Cancel.
+/// Sets cleared and, if a session is open, remembers the change for Cancel.
 fn tick(t: &mut Tx, account: i64, txn: i64, to: Cleared) -> Result<()> {
     set_cleared_in(t, txn, to)?;
     if let Some((_, _, _, mut ticks)) = session_in(t.conn(), account)? {
-        if to == Cleared::Cleared && !ticks.contains(&txn) {
-            ticks.push(txn);
-            let json = serde_json::to_string(&ticks).map_err(|e| Error::Invalid(e.to_string()))?;
-            t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])?;
+        // Ticking back what this session unticked (or the reverse) just forgets it: it is as it was.
+        let undone = if to == Cleared::Cleared { -txn } else { txn };
+        let before = ticks.len();
+        ticks.retain(|x| *x != undone);
+        if ticks.len() == before {
+            ticks.push(-undone);
         }
+        let json = serde_json::to_string(&ticks).map_err(|e| Error::Invalid(e.to_string()))?;
+        t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])?;
     }
     Ok(())
 }
