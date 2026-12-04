@@ -465,7 +465,16 @@ public sealed partial class AccountView : UserControl
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't start the reconcile", ex); return; }
         _edit = null; // asked about already; the register is loaded again on the way back
-        Content = new ReconcileView(_file, AccountId, NameText.Text, _sidebarChanged, () => { Content = _register; Reload(); });
+        Content = new ReconcileView(_file, AccountId, NameText.Text, _sidebarChanged, () => { Content = _register; Reload(); }, ShowFromReconcile);
+    }
+
+    /// The reconcile page's Show in Register and Edit…: leaves it as Finish Later does, with the entry selected, open to edit if asked.
+    void ShowFromReconcile(long id, bool edit)
+    {
+        Content = _register;
+        Reload(id);
+        List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
+        if (edit) BeginEdit(id);
     }
 
     async void Transfer_Click(object sender, RoutedEventArgs e)

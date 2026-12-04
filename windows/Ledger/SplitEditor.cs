@@ -85,7 +85,7 @@ sealed partial class SplitEditor : Dialog
         var c = new AutoSuggestBox { Text = category, PlaceholderText = "Category", UpdateTextOnSelect = true };
         Typeahead.Add(c, q => _names.Suggest(q, _accountId), parts: true);
         var m = new TextBox { Text = memo, PlaceholderText = "Memo" };
-        var a = new TextBox { Text = amount, PlaceholderText = "Amount", TextAlignment = TextAlignment.Right, InputScope = Number() };
+        var a = new TextBox { Text = amount, PlaceholderText = "Amount", TextAlignment = TextAlignment.Right, InputScope = Number() }.Tidy();
         AutomationProperties.SetName(c, "Category");
         AutomationProperties.SetName(m, "Memo");
         AutomationProperties.SetName(a, "Amount");
@@ -143,7 +143,7 @@ sealed partial class TransferMoneyDialog : Dialog
     /// The setting that holds the last To account's id.
     readonly string _key;
     readonly ComboBox _to = new() { Header = "To", HorizontalAlignment = HorizontalAlignment.Stretch };
-    readonly TextBox _amount = new() { Header = "Amount", PlaceholderText = "0.00" };
+    readonly TextBox _amount = new TextBox { Header = "Amount", PlaceholderText = "0.00" }.Tidy();
     readonly TextBox _date = new() { Header = "Date" };
     readonly TextBox _memo = new() { Header = "Memo" };
 

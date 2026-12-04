@@ -42,14 +42,14 @@
                 <TextBlock Text="Payments and checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
                     <ListView x:Name="Payments" Style="{StaticResource RowList}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
-                              ItemContainerStyle="{StaticResource TickRow}" />
+                              ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" />
                 </Grid>
             </Grid>
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
                 <TextBlock Text="Deposits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
                     <ListView x:Name="Deposits" Style="{StaticResource RowList}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
-                              ItemContainerStyle="{StaticResource TickRow}" />
+                              ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" />
                 </Grid>
             </Grid>
         </Grid>

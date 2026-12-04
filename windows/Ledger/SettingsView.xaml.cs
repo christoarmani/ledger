@@ -70,6 +70,27 @@ public sealed partial class SettingsView : UserControl, IFilePage
     void Export_Click(object sender, RoutedEventArgs e) => _window.Export_Click(sender, e);
     void Import_Click(object sender, RoutedEventArgs e) => _window.Import_Click(sender, e);
 
+    /// Asks which period, then deletes once, as one Undo step (Chris, 2026-12-04). Runs only from here; nothing deletes payees
+    /// in the background. In Settings > Lists, as on the Mac.
+    async void DeleteUnused_Click(object sender, RoutedEventArgs e)
+    {
+        uint[] periods = [12, 18, 24];
+        var period = new RadioButtons { Header = "Delete payees you haven't used in", ItemsSource = periods.Select(m => $"{m} months").ToList(), SelectedIndex = 0 };
+        var note = new TextBlock
+        {
+            Text = "Payees with no entries in that time are removed from the autofill list. Register entries keep their payee. Undo brings them back.",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var content = new StackPanel { Spacing = 12, Width = 400, Children = { period, note } };
+        if (!await Dialogs.Ask(XamlRoot, "Delete Unused Payees", content, "Delete")) return;
+        uint deleted;
+        try { deleted = _file.DeleteUnusedPayees(periods[Math.Max(0, period.SelectedIndex)], Format.Iso(Format.Today)); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); return; }
+        _window.FileChanged();
+        Reload();
+        if (deleted > 0) Notice.Deleted(Format.Count(deleted, "unused payee", "unused payees"), "Register entries keep them.");
+    }
+
     /// The result of a check for updates, or that one is running.
     internal void ShowUpdate()
     {

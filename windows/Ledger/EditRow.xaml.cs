@@ -46,6 +46,8 @@ public sealed partial class EditRow : UserControl
         InitializeComponent();
         SaveButton.Click += (_, _) => Save?.Invoke();
         foreach (var box in new[] { DateBox, PaymentBox, DepositBox }) box.TextChanged += (_, _) => ClearProblem();
+        PaymentBox.Tidy();
+        DepositBox.Tidy();
         CategoryBox.TextChanged += (_, e) => { if (e.Reason != AutoSuggestionBoxTextChangeReason.ProgrammaticChange) ClearProblem(); };
     }
 

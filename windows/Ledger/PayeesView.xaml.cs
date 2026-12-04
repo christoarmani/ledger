@@ -106,7 +106,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
     async void Edit(Payee? payee)
     {
         if (payee is null || _names is not { } names) return;
-        var amount = new TextBox { Header = "Amount", PlaceholderText = "None", Text = payee.AmountCents is { } a ? Format.Money(a) : "" };
+        var amount = new TextBox { Header = "Amount", PlaceholderText = "None", Text = payee.AmountCents is { } a ? Format.Money(a) : "" }.Tidy();
         var category = new AutoSuggestBox { Header = "Category", PlaceholderText = "None", Text = names.Of(payee.CategoryId, payee.TransferAccountId) };
         if (payee.IsSplit)
         {
@@ -207,25 +207,6 @@ public sealed partial class PayeesView : UserControl, IFilePage
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, $"Couldn't delete “{payee.Name}”", ex); Changed(); return; }
         Changed();
         Notice.Deleted($"“{payee.Name}”", "Register entries keep this payee.");
-    }
-
-    /// Like the Mac's Delete Unused Payees…: asks which period, then deletes once, as one Undo step (Chris, 2026-12-04).
-    async void DeleteUnused_Click(object sender, RoutedEventArgs e)
-    {
-        uint[] periods = [12, 18, 24];
-        var period = new RadioButtons { Header = "Delete payees you haven't used in", ItemsSource = periods.Select(m => $"{m} months").ToList(), SelectedIndex = 0 };
-        var note = new TextBlock
-        {
-            Text = "Payees with no entries in that time are removed from the autofill list. Register entries keep their payee. Undo brings them back.",
-            TextWrapping = TextWrapping.Wrap,
-        };
-        var content = new StackPanel { Spacing = 12, Width = 400, Children = { period, note } };
-        if (!await Dialogs.Ask(XamlRoot, "Delete Unused Payees", content, "Delete")) return;
-        uint deleted;
-        try { deleted = _file.DeleteUnusedPayees(periods[Math.Max(0, period.SelectedIndex)], Format.Iso(Format.Today)); }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); return; }
-        Changed();
-        if (deleted > 0) Notice.Deleted(Format.Count(deleted, "unused payee", "unused payees"), "Register entries keep them.");
     }
 
     void Changed()

@@ -21,7 +21,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*">
         <Grid ColumnDefinitions="*,Auto" Style="{StaticResource PageTitle}" ColumnSpacing="8">
             <TextBlock Text="Payees" Style="{StaticResource PageTitleText}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
@@ -50,9 +50,5 @@
                       DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown"
                       ContextRequested="List_ContextRequested" />
         </Grid>
-        <Border Grid.Row="3" Style="{StaticResource PageFooter}">
-            <!-- Runs once, when asked; nothing deletes payees in the background (Chris, 2026-12-04). -->
-            <Button Content="Delete Unused Payees…" Click="DeleteUnused_Click" />
-        </Border>
     </Grid>
 </UserControl>

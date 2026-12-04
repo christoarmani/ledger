@@ -444,7 +444,7 @@ public sealed partial class MainWindow : Window
             $"Syncing can damage a Ledger file while it is open. Keep your file in a folder that isn't synced, such as the Ledger folder in your user folder. Backups can still go to any folder.",
             goAhead, "Choose Another Folder");
 
-    /// Launch and date-change jobs: scheduled entries and the daily backup. Delete Unused Payees runs only from the Payees page.
+    /// Launch and date-change jobs: scheduled entries and the daily backup. Delete Unused Payees runs only from Settings > Lists.
     async Task RunDailyTasks()
     {
         if (_file is null) return;
@@ -483,6 +483,9 @@ public sealed partial class MainWindow : Window
 
     /// Rebuilds the sidebar from the file and keeps the current selection. `reloadView` also rebuilds the main
     /// area; the register passes false after its own changes, since it reloads itself and keeps its place.
+    /// A change made from Settings: menus, sidebar and the page itself.
+    internal void FileChanged() => Refresh(reloadView: false);
+
     void Refresh(bool reloadView = true)
     {
         Notice.FileChanged();
@@ -588,22 +591,7 @@ public sealed partial class MainWindow : Window
 
     void FillAccountMenu(MenuFlyout menu, Account a)
     {
-        menu.Items.Add(MenuItem("Rename…", () => RenameAccount(a)));
-        // The type decides which group the account is listed in.
-        var types = new MenuFlyoutSubItem { Text = "Account Type" };
-        foreach (var (text, kind) in AccountTypes)
-        {
-            var type = new RadioMenuFlyoutItem { Text = text, GroupName = $"AccountType{a.Id}", IsChecked = kind == a.Kind };
-            type.Click += (_, _) => { if (kind != a.Kind) Mutate("Couldn't change the account type", f => f.SetAccountKind([a.Id], kind)); };
-            types.Items.Add(type);
-        }
-        // A click checks the new type even if the change is then cancelled. All off first, as in ShowPrefs.
-        menu.Opening += (_, _) =>
-        {
-            foreach (var t in types.Items.Cast<RadioMenuFlyoutItem>()) t.IsChecked = false;
-            types.Items.Cast<RadioMenuFlyoutItem>().ElementAt(Array.FindIndex(AccountTypes, t => t.Kind == a.Kind)).IsChecked = true;
-        };
-        menu.Items.Add(types);
+        menu.Items.Add(MenuItem("Edit Account…", () => EditAccount(a)));
         menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
         menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -712,6 +700,8 @@ public sealed partial class MainWindow : Window
         [("Checking", AccountKind.Checking), ("Savings", AccountKind.Savings), ("Credit Card", AccountKind.Credit), ("Cash", AccountKind.Cash)];
 
     /// Changes the type of several accounts at once, so a whole import can be sorted into groups.
+    void MoveAccounts_Click(object sender, RoutedEventArgs e) => MoveAccounts();
+
     async void MoveAccounts()
     {
         if (_file is null) return;
@@ -761,17 +751,20 @@ public sealed partial class MainWindow : Window
         }, name, kind)) Refresh();
     }
 
-    async void RenameAccount(Account a)
+    /// Name and type together, as on the Mac. The type decides which group the account is listed in.
+    async void EditAccount(Account a)
     {
         if (_file is not { } file || !await MayLeave()) return;
         var name = new TextBox { Header = "Name", Text = a.Name };
         name.Loaded += (_, _) => name.SelectAll();
-        if (await Dialogs.Form(Root, "Rename Account", "Rename", () =>
+        var kind = new ComboBox { Header = "Type", ItemsSource = AccountTypes.Select(t => t.Text).ToList(), SelectedIndex = Array.FindIndex(AccountTypes, t => t.Kind == a.Kind), HorizontalAlignment = HorizontalAlignment.Stretch };
+        if (await Dialogs.Form(Root, "Edit Account", "Save", () =>
         {
             if (name.Text.Trim().Length == 0) return "Enter a name.";
-            file.RenameAccount(a.Id, name.Text);
+            if (name.Text != a.Name) file.RenameAccount(a.Id, name.Text);
+            if (AccountTypes[kind.SelectedIndex].Kind != a.Kind) file.SetAccountKind([a.Id], AccountTypes[kind.SelectedIndex].Kind);
             return null;
-        }, name)) Refresh();
+        }, name, kind)) Refresh();
     }
 
     /// Runs one change against the file, shows a core error under `failed` if it fails, then refreshes, which rebuilds the register.
@@ -788,7 +781,7 @@ public sealed partial class MainWindow : Window
 
     void UpdateMenus()
     {
-        NewAccountItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
+        NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
     }
 

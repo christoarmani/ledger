@@ -101,6 +101,10 @@
                     </Grid>
                 </Button>
 
+                <local:SettingsRow Glyph="&#xE74D;" Title="Delete unused payees" Description="Removes payees you haven't used in a while from autofill">
+                    <Button Content="Delete Unused Payees…" MinWidth="120" Click="DeleteUnused_Click" />
+                </local:SettingsRow>
+
                 <TextBlock x:Name="BackupHeading" Text="Backup" Style="{StaticResource GroupHeading}" />
                 <InfoBar x:Name="Problem" Severity="Warning" IsClosable="False" />
                 <local:SettingsRow x:Name="BackupRow" Glyph="&#xE895;" Title="Daily automatic backup">

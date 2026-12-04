@@ -129,7 +129,7 @@ sealed partial class ScheduleEditor : Dialog
         Typeahead.Add(payee, q => Typeahead.Suggest(_payees, q));
         var category = new AutoSuggestBox { UpdateTextOnSelect = true };
         CategoryArrow.Add(category, () => _names.All(account.SelectedIndex < 0 ? null : _accounts[account.SelectedIndex].Id));
-        var amount = new TextBox { PlaceholderText = "0.00", TextAlignment = TextAlignment.Right };
+        var amount = new TextBox { PlaceholderText = "0.00", TextAlignment = TextAlignment.Right }.Tidy();
         var row = Columns();
         var line = new Line(row, account, payee, category, amount, was);
         if (was is not null)

@@ -15,6 +15,7 @@
                 <MenuFlyoutItem Text="Import from Quicken…" Click="Import_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="NewAccountItem" Text="New Account…" Click="NewAccount_Click" />
+                <MenuFlyoutItem x:Name="MoveAccountsItem" Text="Move Accounts…" Click="MoveAccounts_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="BackUpItem" Text="Back Up Now…" Click="BackUp_Click" />
                 <MenuFlyoutItem x:Name="RestoreItem" Text="Restore…" Click="Restore_Click" />

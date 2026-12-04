@@ -41,7 +41,7 @@ sealed partial class ImportCheckDialog : Dialog
             var result = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
             typed.TextChanged += (_, _) => Check();
             // "0" becomes "0.00" when you leave the field, as Quicken shows it (like the Mac).
-            typed.LostFocus += (_, _) => { if (LedgerCoreMethods.ParseMoney(typed.Text) is { } c) typed.Text = Format.Money(c); };
+            typed.Tidy();
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Put(new TextBlock { Text = a.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }, 0);
             Put(new TextBlock { Text = Format.Money(a.EndingBalanceCents), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }, 1);

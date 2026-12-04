@@ -1,6 +1,7 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -27,10 +28,12 @@ public sealed partial class ReconcileView : UserControl
     readonly string _accountName;
     readonly Action _changed;
     readonly Action _close;
+    readonly Action<long, bool> _show;
     ReconcileStatus? _status;
 
-    /// `changed` runs after each change (sidebar and Undo); `close` puts the register back.
-    internal ReconcileView(LedgerFile file, long accountId, string accountName, Action changed, Action close)
+    /// `changed` runs after each change (sidebar and Undo); `close` puts the register back; `show` puts it back on one
+    /// entry, open to edit if asked.
+    internal ReconcileView(LedgerFile file, long accountId, string accountName, Action changed, Action close, Action<long, bool> show)
     {
         InitializeComponent();
         Rows.Setup(Payments, Deposits);
@@ -39,6 +42,7 @@ public sealed partial class ReconcileView : UserControl
         _accountName = accountName;
         _changed = changed;
         _close = close;
+        _show = show;
         TitleText.Text = $"Reconcile: {accountName}";
         Loaded += (_, _) => Reload();
     }
@@ -88,6 +92,36 @@ public sealed partial class ReconcileView : UserControl
             _changed();
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't tick this entry", ex); Reload(); }
+    }
+
+    /// Right-click, or the menu key: Show in Register, Edit… and Delete, as on the Mac (Chris, 2026-12-04). The statement's
+    /// interest and service charge are changed in Statement Details, so they get Show in Register only.
+    async void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var item = e.OriginalSource is ListViewItem { Content: TickItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as TickItem;
+        if (item is null) return;
+        e.Handled = true;
+        ReconcileSession? session;
+        try { session = _file.ReconcileSession(_accountId); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't show this reconcile", ex); return; }
+        var menu = new MenuFlyout();
+        void Add(string text, Action click) { var m = new MenuFlyoutItem { Text = text }; m.Click += (_, _) => click(); menu.Items.Add(m); }
+        Add("Show in Register", () => _show(item.Id, false));
+        if (item.Id != session?.InterestTxnId && item.Id != session?.ServiceChargeTxnId)
+        {
+            Add("Edit…", () => _show(item.Id, true));
+            Add("Delete", async () =>
+            {
+                try { _file.DeleteTransaction(item.Id, false); }
+                catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete this entry", ex); return; }
+                _changed();
+                Reload();
+                Notice.Deleted(item.Payee.Length > 0 ? $"“{item.Payee}”" : $"the {item.Date} entry");
+            });
+        }
+        var list = (ListView)sender;
+        if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
     }
 
     /// Back to the statement details, to fix a wrong date, balance, service charge or interest. Ticks are kept.

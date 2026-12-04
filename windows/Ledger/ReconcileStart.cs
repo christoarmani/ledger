@@ -24,9 +24,9 @@ sealed partial class ReconcileStartDialog : Dialog
     (object Title, object Content, string Primary, string Secondary)? _asked;
 
     readonly TextBox _date = new() { Header = "Ending statement date" };
-    readonly TextBox _prior = new() { Header = "Prior balance" };
-    readonly TextBox _ending = new() { Header = "Ending balance" };
-    readonly TextBox _scAmount = Small("Amount"), _scDate = Small("Date"), _intAmount = Small("Amount"), _intDate = Small("Date");
+    readonly TextBox _prior = new TextBox { Header = "Prior balance" }.Tidy();
+    readonly TextBox _ending = new TextBox { Header = "Ending balance" }.Tidy();
+    readonly TextBox _scAmount = Small("Amount").Tidy(), _scDate = Small("Date"), _intAmount = Small("Amount").Tidy(), _intDate = Small("Date");
     readonly AutoSuggestBox _scCategory = Category(), _intCategory = Category();
     readonly StackPanel _optional = new() { Spacing = 12 };
 
@@ -205,11 +205,11 @@ sealed partial class ReconcileStartDialog : Dialog
         Primary(args);
     }
 
-    /// A service charge or interest line; an empty amount means none. The date defaults to the statement date.
+    /// A service charge or interest line; an empty or 0.00 amount means none (like the Mac, Chris 2026-12-04). The date defaults to the statement date.
     bool Line(TextBox amount, TextBox date, AutoSuggestBox category, DateOnly statementDate, out StatementLine? line)
     {
         line = null;
-        if (amount.Text.Trim().Length == 0) return true;
+        if (amount.Text.Trim().Length == 0 || LedgerCoreMethods.ParseMoney(amount.Text) == 0) return true;
         if (LedgerCoreMethods.ParseMoney(amount.Text) is not { } cents || cents <= 0) { Error.Text = "Enter the amount as a number, like 2.50."; return false; }
         DateOnly? d = date.Text.Trim().Length == 0 ? statementDate : ParseDate(date.Text);
         if (d is null) { Error.Text = $"Enter the date as {Format.DateHint}."; return false; }

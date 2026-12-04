@@ -37,7 +37,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Accounts
 - Types: Checking, Savings, Credit Card, Cash.
-- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Account Type changes it, and Move Accounts… changes several at once as one undo step (Chris, 2026-12-02); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Windows: Scheduled, Payees and Categories stay pinned at the bottom while the accounts scroll.
+- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Edit Account… changes its name and type, and Move Accounts… (also in the File menu) changes several at once as one undo step (Chris, 2026-12-02, 2026-12-04); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Windows: Scheduled, Payees and Categories stay pinned at the bottom while the accounts scroll.
 
 ### Register (two-line)
 - Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance
@@ -81,7 +81,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
 - Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
 - Search, Edit, Delete, Merge/Rename. Last Used is right-aligned. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02).
-- Delete Unused Payees… (Payees page): asks which period, 12 / 18 / 24 months, and deletes the payees with no entries in that time, once. Nothing deletes payees in the background. Register entries keep their payee; Undo brings them back (Chris, 2026-12-04).
+- Delete Unused Payees… (Settings > Lists): asks which period, 12 / 18 / 24 months, and deletes the payees with no entries in that time, once. Nothing deletes payees in the background. Register entries keep their payee; Undo brings them back (Chris, 2026-12-04).
 - No Renaming Rules.
 
 ### Categories
@@ -114,7 +114,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Settings (Windows; Chris, 2026-12-03)
 One scrolling page of rows like Windows 11 Settings, in five groups:
 - **Display:** Text size, Date format, Show ending balance under the register, Show reconciled dates in the sidebar, Show closed accounts. Text size, Show deposits in green, Show reconciled dates and Show closed accounts are also in the View menu (Date format only in Settings, Chris 2026-12-04), and each shows what the other changed (Chris, 2026-12-03).
-- **Lists:** Payees and Categories, each with a count, open those pages. Delete Unused Payees stays on the Payees page.
+- **Lists:** Payees and Categories, each with a count, open those pages. Delete Unused Payees… sits under them (Chris, 2026-12-04).
 - **Backup:** Daily automatic backup (with its folder), Back up now, Restore from a backup. The sidebar's backup warning opens the page here.
 - **This file:** name and folder with Show in Folder, Export to CSV, Import from Quicken.
 - **About:** app and core versions, and Check for updates, which shows its result on the row. Help → About Ledger and Check for Updates open the page here. With no file open, they use the bar instead.

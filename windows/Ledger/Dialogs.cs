@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LedgerKit;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -205,4 +206,18 @@ static class Dialogs
     }
 
     static TextBlock Text(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+}
+
+static class MoneyBox
+{
+    /// An amount field: leaving it shows what was typed as money, "0" as 0.00 and "1234.5" as 1,234.50, as the import
+    /// check does (like the Mac, Chris 2026-12-04). Text that isn't an amount is left for the dialog's own error.
+    public static TextBox Tidy(this TextBox box)
+    {
+        box.LostFocus += (_, _) =>
+        {
+            if (LedgerCoreMethods.ParseMoney(box.Text) is { } c && Format.Money(c) is var shown && shown != box.Text) box.Text = shown;
+        };
+        return box;
+    }
 }
