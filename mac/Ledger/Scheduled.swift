@@ -223,6 +223,8 @@ struct ScheduleEditor: View {
     @State private var boxNames: [Int64: BoxNames] = [:]
     @State private var error: String?
     @State private var confirmDelete = false
+    /// Saving would enter more than one missed entry at once: ask first.
+    @State private var catchUp: (input: ScheduleInput, count: UInt64, today: String)?
 
     struct Line: Identifiable {
         let id = UUID()
@@ -319,6 +321,22 @@ struct ScheduleEditor: View {
         } message: {
             Text("Entries it already made stay in the registers.")
         }
+        // Same kind of question as Reconcile's "The prior balance doesn't match". Resume From Today is first, the default.
+        .confirmationDialog("Enter \(catchUp?.count ?? 0) missed entries?", isPresented: Binding(get: { catchUp != nil }, set: { if !$0 { catchUp = nil } })) {
+            if let c = catchUp {
+                Button("Resume From Today") {
+                    var resumed = c.input
+                    resumed.nextDue = scheduleDueFrom(s: c.input, today: c.today)
+                    commit(resumed)
+                }
+                Button("Enter All \(c.count)") { commit(c.input) }
+                Button("Cancel", role: .cancel) {}
+            }
+        } message: {
+            if let c = catchUp {
+                Text("This schedule was due on \(Format.date(c.input.nextDue)) and hasn't been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.input, today: c.today))).")
+            }
+        }
     }
 
     private func load() {
@@ -382,6 +400,15 @@ struct ScheduleEditor: View {
         // An unchanged due date keeps the saved day: the 31st may be sitting on 2/28.
         let day = schedule.flatMap { $0.input.nextDue == due ? $0.input.anchorDay : nil } ?? UInt32(due.suffix(2)) ?? 1
         let input = ScheduleInput(name: n, kind: kind, frequency: frequency, anchorDay: day, nextDue: due, active: active, lines: out)
+        // Resuming a paused schedule, or a next due date long ago, would enter several entries in one go.
+        if let today = Format.iso(Format.today()), case let count = scheduleCatchUpCount(s: input, today: today), count > 1 {
+            catchUp = (input, count, today)
+            return
+        }
+        commit(input)
+    }
+
+    private func commit(_ input: ScheduleInput) {
         guard let file = model.file else { return }
         do {
             if let s = schedule { try file.editSchedule(id: s.id, input: input) } else { _ = try file.createSchedule(input: input) }

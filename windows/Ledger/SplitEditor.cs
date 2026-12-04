@@ -21,14 +21,12 @@ sealed partial class SplitEditor : Dialog
     readonly StackPanel _rows = new() { Spacing = 6 };
     readonly TextBlock _totalText = new() { HorizontalAlignment = HorizontalAlignment.Right };
     readonly TextBlock _remainingText = new();
-    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
 
     /// The new lines (amounts signed from the account's point of view), set when Done is clicked.
     internal SplitInput[]? Lines { get; private set; }
 
-    internal SplitEditor(XamlRoot root, Names names, long accountId, EditRow row)
+    internal SplitEditor(XamlRoot root, Names names, long accountId, EditRow row) : base(root, $"Split: {Payee(row) ?? "New Entry"}", "Done")
     {
-        XamlRoot = root;
         _names = names;
         _accountId = accountId;
         var deposit = row.DepositBox.Text.Trim();
@@ -36,11 +34,6 @@ sealed partial class SplitEditor : Dialog
         _sign = deposit.Length > 0 ? 1 : -1;
         _total = typed.Length == 0 ? null : LedgerCoreMethods.ParseMoney(typed);
 
-        var payee = row.PayeeBox.Text.Trim();
-        Title = $"Split: {(payee.Length == 0 ? "New Entry" : payee)}";
-        PrimaryButtonText = "Done";
-        CloseButtonText = "Cancel";
-        DefaultButton = ContentDialogButton.Primary;
         Resources["ContentDialogMaxWidth"] = 760d;
         PrimaryButtonClick += Done;
 
@@ -49,7 +42,7 @@ sealed partial class SplitEditor : Dialog
         content.Children.Add(_totalText);
         content.Children.Add(header);
         content.Children.Add(new ScrollViewer { Content = _rows, MaxHeight = 320, Padding = new Thickness(0, 0, 16, 0) });
-        content.Children.Add(_error);
+        content.Children.Add(Error);
         content.Children.Add(_remainingText);
         Content = content;
 
@@ -61,6 +54,8 @@ sealed partial class SplitEditor : Dialog
         Update();
         Opened += (_, _) => _lines[0].Category.Focus(FocusState.Keyboard);
     }
+
+    static string? Payee(EditRow row) => row.PayeeBox.Text.Trim() is { Length: > 0 } p ? p : null;
 
     static Grid Line3(string a, string b, string c)
     {
@@ -119,23 +114,10 @@ sealed partial class SplitEditor : Dialog
         if (_lines.Count == 0 || _lines[^1].Category.Text.Length > 0 || _lines[^1].Amount.Text.Length > 0) AddLine();
     }
 
-    /// The lines' sum, or null while an amount isn't a number.
-    long? Sum()
-    {
-        long sum = 0;
-        foreach (var l in _lines)
-        {
-            if (l.Amount.Text.Trim().Length == 0) continue;
-            if (LedgerCoreMethods.ParseMoney(l.Amount.Text) is not { } v) return null;
-            sum += v;
-        }
-        return sum;
-    }
-
     void Update()
     {
-        var sum = Sum();
-        long? remaining = sum is { } s ? (_total ?? s) - s : null;
+        var sum = Entries.Sum(_lines.Select(l => l.Amount.Text));
+        var remaining = Entries.Remaining(_total, sum);
         _totalText.Text = $"Total {Format.Money(_total ?? sum ?? 0)}";
         _remainingText.Text = $"Remaining {(remaining is { } r ? Format.Money(r) : "—")}";
         _remainingText.Style = remaining == 0 ? TextStyles.Secondary : TextStyles.Negative;
@@ -144,16 +126,9 @@ sealed partial class SplitEditor : Dialog
 
     void Done(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
-        var lines = new List<SplitInput>();
-        foreach (var l in _lines)
-        {
-            if (l.Category.Text.Trim().Length == 0 && l.Amount.Text.Trim().Length == 0 && l.Memo.Text.Length == 0) continue;
-            if (_names.Parse(l.Category.Text, out var problem) is not { } ids) { _error.Text = problem!; args.Cancel = true; return; }
-            var cents = l.Amount.Text.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(l.Amount.Text) ?? 0;
-            lines.Add(new SplitInput(ids.Category, ids.Transfer, cents * _sign, l.Memo.Text));
-        }
-        if (lines.Count == 0) { _error.Text = "Add at least one line."; args.Cancel = true; return; }
-        Lines = [.. lines];
+        Lines = Entries.SplitLines(_lines.Select(l => (l.Category.Text, l.Memo.Text, l.Amount.Text)), _sign, _names, out var problem);
+        Error.Text = problem ?? "";
+        args.Cancel = Lines is null;
     }
 }
 
@@ -171,19 +146,13 @@ sealed partial class TransferMoneyDialog : Dialog
     readonly TextBox _amount = new() { Header = "Amount", PlaceholderText = "0.00" };
     readonly TextBox _date = new() { Header = "Date" };
     readonly TextBox _memo = new() { Header = "Memo" };
-    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
 
     /// The new entry's id in the From account, set after a transfer.
     internal long? Made { get; private set; }
 
-    internal TransferMoneyDialog(XamlRoot root, LedgerFile file, long fromAccount)
+    internal TransferMoneyDialog(XamlRoot root, LedgerFile file, long fromAccount) : base(root, "Transfer Money", "Transfer")
     {
-        XamlRoot = root;
         _file = file;
-        Title = "Transfer Money";
-        PrimaryButtonText = "Transfer";
-        CloseButtonText = "Cancel";
-        DefaultButton = ContentDialogButton.Primary;
 
         var accounts = file.Accounts();
         _from = accounts.First(a => a.Id == fromAccount);
@@ -193,13 +162,13 @@ sealed partial class TransferMoneyDialog : Dialog
         _to.ItemsSource = _others.Select(a => a.Name).ToList();
         // The last one may have been closed or deleted since; then it's the first in the list, as before any transfer.
         _to.SelectedIndex = Math.Max(_others.Length > 0 ? 0 : -1, Array.FindIndex(_others, a => a.Id.ToString() == last));
-        _date.Text = Format.Date(DateOnly.FromDateTime(DateTime.Today));
+        _date.Text = Format.Date(Format.Today);
 
         var panel = new StackPanel { Spacing = 12, Width = 360 };
         var from = new StackPanel { Spacing = 4 };
         from.Children.Add(new TextBlock { Text = "From" });
         from.Children.Add(new TextBlock { Text = _from.Name, Style = TextStyles.Secondary, TextWrapping = TextWrapping.Wrap });
-        foreach (var e in new FrameworkElement[] { from, _to, _amount, _date, _memo, _error }) panel.Children.Add(e);
+        foreach (var e in new FrameworkElement[] { from, _to, _amount, _date, _memo, Error }) panel.Children.Add(e);
         Content = panel;
 
         _to.SelectionChanged += (_, _) => Update();
@@ -210,7 +179,7 @@ sealed partial class TransferMoneyDialog : Dialog
         Opened += (_, _) => _amount.Focus(FocusState.Keyboard);
     }
 
-    DateOnly? Date => Format.ParseDate(_date.Text, DateOnly.FromDateTime(DateTime.Today));
+    DateOnly? Date => Format.ParseDate(_date.Text, Format.Today);
     long? Cents => LedgerCoreMethods.ParseMoney(_amount.Text);
 
     void Update() => IsPrimaryButtonEnabled =
@@ -225,6 +194,6 @@ sealed partial class TransferMoneyDialog : Dialog
             _file.SetSetting(_key, to.Id.ToString());
             Made = _file.TransferMoney(_from.Id, to.Id, Cents!.Value, Format.Iso(Date!.Value), _memo.Text);
         }
-        catch (LedgerException e) { _error.Text = e.Message; args.Cancel = true; }
+        catch (LedgerException e) { Error.Text = e.Message; args.Cancel = true; }
     }
 }

@@ -16,17 +16,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct LedgerApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel()
-    private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    private let updates: UpdateStatus
+    private let updater: SPUStandardUpdaterController
     /// A backup chosen for Restore, waiting for confirmation.
     @State private var restoreAsk: String?
     @AppStorage(TextSize.key) private var textSize = 1
     @AppStorage(DateStyle.key) private var dateStyle = 0
+    @AppStorage(AppearancePreference.key) private var appearance = AppearancePreference.system
     @AppStorage(showReconciledKey) private var showReconciled = true
     @AppStorage(showClosedKey) private var showClosed = false
 
     init() {
+        updates = UpdateStatus()  // Sparkle holds its delegate weakly
+        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: updates, userDriverDelegate: nil)
         // SPEC: check on every launch, not only when Sparkle's daily interval has passed. Silent unless there's an update.
-        updater.updater.checkForUpdatesInBackground()
+        // Settings > General > Check for updates automatically turns this off too.
+        if updater.updater.automaticallyChecksForUpdates { updater.updater.checkForUpdatesInBackground() }
     }
 
     var body: some Scene {
@@ -45,10 +50,15 @@ struct LedgerApp: App {
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
             .onAppear { delegate.model = model }
+            .onChange(of: appearance, initial: true) { appearance.apply() }
             .restoreConfirmation(model: model, path: $restoreAsk)
             .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {}
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                // The standard panel, with the core's version where the build number would be.
+                Button("About Ledger") { NSApp.orderFrontStandardAboutPanel(options: [.version: "core \(coreVersion())"]) }
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
             }
@@ -65,19 +75,8 @@ struct LedgerApp: App {
                 Button("Restore from Backup…") { restoreAsk = model.chooseBackupToRestore() }.disabled(model.file == nil)
             }
             CommandGroup(after: .toolbar) {
-                Picker("Text Size", selection: $textSize) {
-                    Text("Small").tag(0)
-                    Text("Medium").tag(1)
-                    Text("Large").tag(2)
-                }
-                // The pages are rebuilt, so a half-typed entry is asked about and an open sheet comes first.
-                Picker("Date Format", selection: Binding(get: { dateStyle }, set: { new in
-                    guard new != dateStyle else { return }
-                    guard !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { NSSound.beep(); return }
-                    model.leaving { dateStyle = new }
-                })) {
-                    ForEach(DateStyle.allCases, id: \.rawValue) { Text($0.hint).tag($0.rawValue) }
-                }
+                TextSizePicker(title: "Text Size")
+                DateFormatPicker(title: "Date Format", model: model)
                 Toggle("Show Reconciled Dates", isOn: $showReconciled)
                 Toggle("Show Closed Accounts", isOn: $showClosed)
             }
@@ -100,7 +99,7 @@ struct LedgerApp: App {
         }
 
         Settings {
-            BackupSettings(model: model)
+            SettingsView(model: model, updater: updater, updates: updates)
         }
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in

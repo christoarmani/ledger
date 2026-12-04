@@ -5,7 +5,9 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBe
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql"), include_str!("../migrations/0002_payee_transfer.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql"), include_str!("../migrations/0002_payee_transfer.sql"),
+    include_str!("../migrations/0003_balance_indexes.sql"),
+];
 const UNDO_KEEP: i64 = 50;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -224,6 +226,13 @@ fn json_to_sql(v: &serde_json::Value) -> Value {
         serde_json::Value::String(s) => Value::Text(s.clone()),
         other => Value::Text(other.to_string()),
     }
+}
+
+/// The first column of every row: the "SELECT id FROM …" queries.
+pub(crate) fn ids(c: &rusqlite::Connection, sql: &str, p: impl rusqlite::Params) -> Result<Vec<i64>> {
+    let mut st = c.prepare_cached(sql)?;
+    let v = st.query_map(p, |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
 }
 
 impl Tx<'_> {

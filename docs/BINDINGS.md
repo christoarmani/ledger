@@ -7,7 +7,8 @@ NordSecurity `uniffi-bindgen-cs` **v0.12.0+v0.32.0**, supports exactly that vers
 
 - Apple-chip Mac, Rust 1.100.1 (rustup), Swift from Xcode.
 - Swift bindings come from the workspace's own generator, `tools/uniffi-bindgen`.
-- Run: `spikes/swift/run.sh` (builds the core, regenerates the bindings, runs the spike).
+- Ran: `spikes/swift/run.sh` (built the core, regenerated the bindings, ran the spike). `spikes/` was deleted on
+  2026-12-04 once both apps existed; it is in git history before then.
 
 Output (step 1 lines, then the step 10 scenario):
 ```
@@ -34,8 +35,8 @@ Notes from the Mac:
 - Windows 11 Pro, AMD Ryzen 7 7800X3D (x64, `x86_64-pc-windows-msvc`).
 - Rust 1.100.1 (rustup, MSVC), Visual Studio 2022 Build Tools with the C++ workload, .NET SDK 8.0.428, all installed with winget.
 - C# bindings from NordSecurity `uniffi-bindgen-cs` **v0.12.0+v0.32.0** (`cargo install --git ... --tag`).
-- Run: `powershell -ExecutionPolicy Bypass -File spikes\csharpun.ps1` (builds `ledger_core.dll`, regenerates
-  the bindings into `spikes\csharp\gen\`, runs the console app; exits non-zero if the C# build or run fails).
+- Ran: `powershell -ExecutionPolicy Bypass -File spikes\csharp\run.ps1` (built `ledger_core.dll`, regenerated
+  the bindings into `spikes\csharp\gen\`, ran the console app). Deleted with `spikes/` on 2026-12-04.
 
 Output, identical to the Mac's eleven lines (timing differs):
 ```
@@ -55,7 +56,7 @@ The 50,000-row list took 14–21 ms across runs. `cargo test --workspace` also p
 
 Notes from Windows (useful for the WinUI app):
 - Generated records use PascalCase properties (`Cents`, `Memo`, `DifferenceCents`), but error-variant fields keep
-  the Rust name (`SpikeException.NotFound.id`).
+  the Rust name (the spike's `SpikeException.NotFound.id`).
 - `Vec<T>` crosses as `T[]`, not `List<T>`. `NaiveDate` is `using NaiveDate = String`.
 - Generated types are `internal`, so the generated file must be compiled into the app project itself.
 - The generator only writes `gen\ledger_core.cs`; SDK projects compile it from there, so it must not also be copied

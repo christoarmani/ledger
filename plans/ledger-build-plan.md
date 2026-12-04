@@ -318,7 +318,7 @@ The restore test runs on Windows CI too.
   - `payee_defaults(name)` for the register autofill.
   - Merge/Rename rewrites the payee text on every matching transaction and schedule line, then deletes the source from the memorized list.
   - Delete removes the memorized entry only; transactions keep their payee text.
-  - Auto-delete setting `payees.auto_delete_months` (0, 12, 18 or 24), applied by `apply_payee_auto_delete(today)` at launch. It removes only memorized payees with `last_used_on` older than the window **and** no transactions in the window. Transactions are never changed.
+  - Delete Unused Payees (12, 18 or 24 months), `delete_unused_payees(months, today)`, run once when picked on the Payees page, never at launch (Chris, 2026-12-04; this replaced an auto-delete setting). It removes only memorized payees with `last_used_on` older than the window **and** no transactions in the window. Transactions are never changed.
 - **9c Categories:**
   - Create and rename, with a 3-level nesting limit, and hide.
   - Delete is **only allowed with a replacement category**: the caller must pass one when the category is in use, and every split is re-pointed.
@@ -342,7 +342,7 @@ The restore test runs on Windows CI too.
 - Extend both spike apps to: create a file, add a transfer, run a reconcile, run a schedule, back up, restore, and print the balances. Run them on the Mac and on the Windows PC; the output must match.
 - Write `docs/API.md`, describing the surface the apps use.
 - Run the security-review skill over the whole core.
-- Tag `v0.1.0-core`. Delete `spikes/` once Milestone 2 has its own app. Re-plan Milestone 2 in detail.
+- Tag `v0.1.0-core`. Delete `spikes/` once Milestone 2 has its own app (done 2026-12-04). Re-plan Milestone 2 in detail.
 
 ---
 

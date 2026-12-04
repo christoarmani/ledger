@@ -323,7 +323,7 @@ impl Parser {
     }
 
     fn amount(&mut self, v: &str, line: usize) -> i64 {
-        parse_amount(v).unwrap_or_else(|| {
+        crate::Money::parse(v).map(|m| m.0).unwrap_or_else(|| {
             self.warn(line, &format!("bad amount {v:?}, using 0"));
             0
         })
@@ -358,26 +358,6 @@ pub fn target(v: &str) -> QifTarget {
     }
     let cat = v.split('/').next().unwrap_or("").trim();
     if cat.is_empty() { QifTarget::None } else { QifTarget::Category(cat.to_string()) }
-}
-
-/// `-1,234.56` -> -123456. Integer math only.
-pub fn parse_amount(v: &str) -> Option<i64> {
-    let s: String = v.trim().chars().filter(|c| *c != ',').collect();
-    let (neg, s) = match s.strip_prefix('-') {
-        Some(r) => (true, r.to_string()),
-        None => (false, s),
-    };
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    if (whole.is_empty() && frac.is_empty())
-        || frac.len() > 2
-        || !whole.chars().chain(frac.chars()).all(|c| c.is_ascii_digit())
-    {
-        return None;
-    }
-    let w: i64 = if whole.is_empty() { 0 } else { whole.parse().ok()? };
-    let f: i64 = format!("{frac:0<2}").parse().ok()?;
-    let cents = w.checked_mul(100)?.checked_add(f)?;
-    Some(if neg { -cents } else { cents })
 }
 
 /// `11/27'26` -> 2026, `11/27/26` and `11/ 7/96` -> 19xx, `11/27/2026`.
@@ -416,6 +396,8 @@ mod tests {
 
     #[test]
     fn amounts() {
+        // QIF amounts go through Money::parse, the same parser as the apps' amount fields.
+        let parse_amount = |v: &str| crate::Money::parse(v).map(|m| m.0);
         assert_eq!(parse_amount("-1,234.56"), Some(-123456));
         assert_eq!(parse_amount("250,000.00"), Some(25000000));
         assert_eq!(parse_amount("1,234.5"), Some(123450));

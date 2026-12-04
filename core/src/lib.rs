@@ -11,6 +11,7 @@ pub mod reconcile;
 pub mod register;
 pub mod schedules;
 pub mod search;
+pub mod text;
 
 pub use ledger::{Error, Ledger, LedgerError, Result, Tx};
 pub use money::Money;

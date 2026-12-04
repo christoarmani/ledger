@@ -45,7 +45,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Clr: clicking it opens Uncleared / Cleared / Reconciled with a check on the current one (no confirmation for Reconciled; leaving Reconciled asks first). Mac shows a gray c in a circle for Cleared and a green check circle for Reconciled; Windows keeps c and R.
 - Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
 - Void keeps the entry at $0.00 marked VOID.
-- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02). On Windows so do New, Open, Import, Restore, Transfer Money, Reconcile, voiding or deleting another entry, and changing the text size. Cancel leaves everything as it was. Undo asks its own question (see Messages). When the date changes overnight nothing is asked: the register is read again once the entry is done. A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
+- Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02). On Windows so do New, Open, Import, Restore, Transfer Money, Reconcile, voiding or deleting another entry, and changing the text size. Cancel leaves everything as it was. Undo asks its own question (see Messages). When the date changes overnight nothing is asked: the register is read again once the entry is done. A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). Only a back-dated or future date sticks: after an entry dated today, new rows follow the calendar, so they start on tomorrow's date after midnight (Chris, 2026-12-04). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.
 - Row edits save on Enter (or a Save button on the row). Everything else saves immediately. Edit → Undo reverses the last change.
 - **Reconciled entries are guarded.** Changing the amount, date or account of an R entry, or deleting or voiding it, asks first: "This entry is reconciled. Changing it will change your reconciled balance." Payee, category and memo edits don't ask, unless the category change takes a transfer away from an account where its other side is reconciled (that entry would be deleted).
 
@@ -62,7 +62,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 1. Details: ending statement date, prior balance, ending balance; optional interest earned (+date, category) and service charge (+date, category), interest first, each dated the statement date unless changed, with the category used last time (this account's, else any account's) (Chris, 2026-12-02).
 2. Two columns (Payments and Checks / Deposits) with tick boxes, Mark All, Finish Later, Cleared Balance, Statement Ending Balance, Difference.
 3. On Done with a non-zero difference, offer an adjustment entry.
-- The statement date starts at one month after the account's last one (a month-end stays a month-end). Before the first reconcile it starts at the latest month-end for checking and savings, and today for cash and credit cards (Chris, 2026-12-02).
+- The statement date starts at one month after the account's last one, on its statement day: a 30th stays the 30th after February, and a month-end stays a month-end (Chris, 2026-12-04). Before the first reconcile it starts at the latest month-end for checking and savings, and today for cash and credit cards (Chris, 2026-12-02).
 - Statement Details… on the ticking page reopens step 1 to correct it; ticks are kept (Chris, 2026-12-02).
 - A prior balance that differs from Ledger's reconciled total (an old reconciled entry changed) is asked about on Continue or Save: Add Adjustment adds a reconciled "Opening Balance Adjustment" for the gap, dated the last reconcile, so the Difference covers only this statement; Continue Without leaves it to Done's adjustment, as in Quicken (Chris, 2026-12-04).
 - Update Balance: quick adjustment entry, no ticking.
@@ -70,7 +70,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Scheduled transactions (no reminders)
 - Types: Bill, Income, Group (several lines entered together, e.g. 13 monthly transfers on the 4th).
-- Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes.
+- Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes. Saving a schedule that would enter more than one missed entry at once (resuming a paused one, or a next due date long ago) asks first: **Resume From Today** (the default: skip them, next due becomes the first date from today on the schedule's day) or **Enter All N**, or Cancel. Catch-up at launch doesn't ask (Chris, 2026-12-04).
 - No Enter-early / Skip — edit or delete the created entry instead.
 - Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
 - The schedule dialog: Name, Type, Frequency, Next due, Active, and for each line Account, Pay To/Receive From, Category (with the drop-down arrow) and Amount. Type says whether the amount is a payment or a deposit, so it is typed without a sign; a Group line uses a minus for a payment.
@@ -81,7 +81,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
 - Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
 - Search, Edit, Delete, Merge/Rename. Last Used is right-aligned. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02).
-- Auto-delete: Off (default) / 12 / 18 / 24 months unused.
+- Delete Unused Payees… (Payees page): asks which period, 12 / 18 / 24 months, and deletes the payees with no entries in that time, once. Nothing deletes payees in the background. Register entries keep their payee; Undo brings them back (Chris, 2026-12-04).
 - No Renaming Rules.
 
 ### Categories
@@ -109,12 +109,12 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Date format
 - Date format (Windows: in Settings; Mac: View menu): M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02); on Windows, going to Settings already asks.
-- Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year.
+- Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year. M/D with no year takes the year that puts it nearest today (on 2 January, 12/30 is last week; in July, 12/31 is last December). A two-digit year is 20YY unless that is more than 10 years ahead, then 19YY (1/4/99 is 1999) (Chris, 2026-12-04). The core does this for both apps.
 
 ### Settings (Windows; Chris, 2026-12-03)
 One scrolling page of rows like Windows 11 Settings, in five groups:
 - **Display:** Text size, Date format, Show ending balance under the register, Show reconciled dates in the sidebar, Show closed accounts. Only Text size is also in the View menu, and each shows what the other changed (Chris, 2026-12-03).
-- **Lists:** Payees and Categories, each with a count, open those pages. Payee auto-delete stays on the Payees page.
+- **Lists:** Payees and Categories, each with a count, open those pages. Delete Unused Payees stays on the Payees page.
 - **Backup:** Daily automatic backup (with its folder), Back up now, Restore from a backup. The sidebar's backup warning opens the page here.
 - **This file:** name and folder with Show in Folder, Export to CSV, Import from Quicken.
 - **About:** app and core versions, and Check for updates, which shows its result on the row. Help → About Ledger and Check for Updates open the page here. With no file open, they use the bar instead.

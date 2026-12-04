@@ -6,7 +6,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
@@ -27,7 +26,7 @@ interface IFilePage
 public sealed partial class MainWindow : Window
 {
     LedgerFile? _file;
-    DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
+    DateOnly _today = Format.Today;
     readonly DispatcherQueueTimer _dateTimer;
     long? _dragId;
     /// The date changed, and the page on screen hasn't been read again since.
@@ -79,7 +78,7 @@ public sealed partial class MainWindow : Window
         _dateTimer.Interval = TimeSpan.FromMinutes(1);
         _dateTimer.Tick += async (_, _) =>
         {
-            var now = DateOnly.FromDateTime(DateTime.Today);
+            var now = Format.Today;
             if (_file is null) return;
             if (now != _today)
             {
@@ -209,7 +208,7 @@ public sealed partial class MainWindow : Window
         Prefs.Save();
         SetTitle($"Ledger — {Path.GetFileName(file.Path())}");
         Nav.IsPaneVisible = true;
-        _today = DateOnly.FromDateTime(DateTime.Today);
+        _today = Format.Today;
         await RunDailyTasks();
         Refresh(); // nothing is selected yet, so it shows the first account
     }
@@ -299,7 +298,7 @@ public sealed partial class MainWindow : Window
         if (await picker.PickSingleFileAsync() is not { } qif) return;
         if (await PickNewFile("Save Your New Ledger File", "Save") is not { } path) return;
         ImportResult imported;
-        try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(DateOnly.FromDateTime(DateTime.Today)))); }
+        try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(Format.Today))); }
         catch (Exception ex) { await Dialogs.Error(Root, "Couldn't import this export", ex); return; } // any kind: the export can hold anything
 
         var check = new ImportCheckDialog(Root, imported.Report);
@@ -348,7 +347,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileSavePicker(AppWindow.Id)
         {
             // Not the automatic backup's name: those are cleaned up after 30.
-            SuggestedFileName = $"Backup {Format.Iso(DateOnly.FromDateTime(DateTime.Today))}",
+            SuggestedFileName = $"Backup {Format.Iso(Format.Today)}",
             DefaultFileExtension = ".ldg",
             CommitButtonText = "Back Up",
         };
@@ -369,24 +368,21 @@ public sealed partial class MainWindow : Window
     internal async void Export_Click(object sender, RoutedEventArgs e)
     {
         if (_file is not { } file) return;
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = Format.Today;
         var accounts = file.Accounts();
         var account = new ComboBox { Header = "Account", HorizontalAlignment = HorizontalAlignment.Stretch };
         account.Items.Add("All accounts");
-        foreach (var a in accounts) account.Items.Add(a.Closed ? $"{a.Name} (closed)" : a.Name);
+        foreach (var a in accounts) account.Items.Add(Format.AccountName(a.Name, a.Closed));
         account.SelectedIndex = 0;
         var from = new TextBox { Header = "From", Text = Format.Date(new DateOnly(today.Year, 1, 1)) };
         var to = new TextBox { Header = "To", Text = Format.Date(new DateOnly(today.Year, 12, 31)) };
         DateOnly first = default, last = default;
-        var failed = new TextBlock { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-        void Failed(string text) => (failed.Text, failed.Visibility) = (text, Visibility.Visible);
         var form = Dialogs.FormDialog(Root, "Export CSV", "Export…", () =>
         {
-            failed.Visibility = Visibility.Collapsed;
             if (Format.ParseDate(from.Text, today) is not { } f || Format.ParseDate(to.Text, today) is not { } t) return $"Enter the dates as {Format.DateHint}.";
             (first, last) = (f, t);
             return f > t ? "The From date is after the To date." : null;
-        }, account, from, to, failed);
+        }, account, from, to);
         while (await form.ShowAsync() == ContentDialogResult.Primary)
         {
             var one = account.SelectedIndex > 0 ? accounts[account.SelectedIndex - 1] : null;
@@ -399,14 +395,14 @@ public sealed partial class MainWindow : Window
             };
             picker.FileTypeChoices.Add("CSV file", [".csv"]);
             if (await picker.PickSaveFileAsync() is not { } result) continue;
-            if (IsOpenFile(result.Path)) { Failed("That's the file you have open. Pick another name."); continue; }
+            if (IsOpenFile(result.Path)) { form.Error.Text = "That's the file you have open. Pick another name."; continue; }
             try
             {
                 var rows = file.ExportCsv(result.Path, one?.Id, Format.Iso(first), Format.Iso(last));
                 Notice.Saved("Exported", $"{Format.Count(rows, "row", "rows")} saved as {result.Path}.", result.Path);
                 return;
             }
-            catch (LedgerException ex) { Failed($"Couldn't export. {ex.Message}"); }
+            catch (LedgerException ex) { form.Error.Text = $"Couldn't export. {ex.Message}"; }
         }
     }
 
@@ -448,7 +444,7 @@ public sealed partial class MainWindow : Window
             $"Syncing can damage a Ledger file while it is open. Keep your file in a folder that isn't synced, such as the Ledger folder in your user folder. Backups can still go to any folder.",
             goAhead, "Choose Another Folder");
 
-    /// Launch and date-change jobs: scheduled entries and the daily backup. Payee auto-delete runs on the Payees page.
+    /// Launch and date-change jobs: scheduled entries and the daily backup. Delete Unused Payees runs only from the Payees page.
     async Task RunDailyTasks()
     {
         if (_file is null) return;
@@ -560,7 +556,7 @@ public sealed partial class MainWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition());
-        grid.Children.Add(new TextBlock { Text = a.Closed ? $"{a.Name} (closed)" : a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
+        grid.Children.Add(new TextBlock { Text = Format.AccountName(a.Name, a.Closed), TextTrimming = TextTrimming.CharacterEllipsis });
         var balance = new TextBlock();
         ShowBalance(balance, _file!.EndingBalance(a.Id));
         _balances[a.Id] = balance;
@@ -735,7 +731,7 @@ public sealed partial class MainWindow : Window
             });
             foreach (var a in group)
             {
-                var b = new CheckBox { Content = a.Closed ? $"{a.Name} (closed)" : a.Name, Tag = a.Id };
+                var b = new CheckBox { Content = Format.AccountName(a.Name, a.Closed), Tag = a.Id };
                 b.Click += (_, _) => all.IsChecked = boxes.All(x => x.IsChecked == true) ? true : boxes.Any(x => x.IsChecked == true) ? null : false;
                 boxes.Add(b);
                 list.Children.Add(b);

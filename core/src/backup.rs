@@ -42,6 +42,7 @@ impl Ledger {
         let res = (|| {
             let mut out = Connection::open(&tmp)?;
             Backup::new(&self.conn, &mut out)?.run_to_completion(256, Duration::ZERO, None)?;
+            quick_check(&out)?;
             drop(out);
             std::fs::rename(&tmp, dest)?;
             Ok(())
@@ -63,7 +64,7 @@ impl Ledger {
         let folder = PathBuf::from(folder);
         let owner = self.owner();
         let res = if folder.is_dir() {
-            self.backup_to(&folder.join(format!("{owner} {today_s}.ldg"))).and_then(|_| prune(&folder, &owner))
+            self.backup_to(&folder.join(format!("{owner} {today_s}.ldg"))).map(|_| prune(&folder, &owner))
         } else {
             invalid("Backup folder not reachable")
         };
@@ -115,6 +116,7 @@ impl Ledger {
         }
         // The backup's Undo history belongs to the backup: after a restore, Undo would reverse a change made before it.
         let valid = Ledger::open(&staged).and_then(|l| {
+            quick_check(&l.conn)?;
             l.check_consistency()?;
             l.conn.execute("DELETE FROM undo_log", [])?;
             Ok(())
@@ -189,8 +191,20 @@ fn unused(dir: &Path, stem: &str) -> PathBuf {
 }
 
 /// Deletes the oldest automatic backups beyond 30. Only names exactly "<Owner> YYYY-MM-DD.ldg" are touched.
-fn prune(folder: &Path, owner: &str) -> Result<()> {
-    let mut ours: Vec<(NaiveDate, PathBuf)> = std::fs::read_dir(folder)?
+/// SQLite's quick check: the file's pages are sound (the money checks can't see a damaged index).
+fn quick_check(c: &Connection) -> Result<()> {
+    let first: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+    if first != "ok" {
+        return invalid("The file is damaged.");
+    }
+    Ok(())
+}
+
+/// Keeps the newest 30 daily backups. Best effort: an old one that can't be deleted (in use, locked) is tried again next
+/// time, and today's backup still counts as done.
+fn prune(folder: &Path, owner: &str) {
+    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    let mut ours: Vec<(NaiveDate, PathBuf)> = entries
         .filter_map(|e| e.ok())
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -202,7 +216,6 @@ fn prune(folder: &Path, owner: &str) -> Result<()> {
     ours.sort();
     let extra = ours.len().saturating_sub(KEEP);
     for (_, p) in ours.into_iter().take(extra) {
-        std::fs::remove_file(p)?;
+        let _ = std::fs::remove_file(p);
     }
-    Ok(())
 }

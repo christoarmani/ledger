@@ -73,7 +73,7 @@ public sealed partial class EditRow : UserControl
     internal Cleared Cleared
     {
         get => _cleared;
-        set { _cleared = value; ClrButton.Content = value switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" }; }
+        set { _cleared = value; ClrButton.Content = Format.Clr(value); }
     }
 
     /// Nothing typed yet (a blank new row may be dropped for another row).
@@ -134,7 +134,7 @@ public sealed partial class EditRow : UserControl
         else if (ReferenceEquals(e.OriginalSource, DateBox) && DateKey(e.Key) is { } shift)
         {
             e.Handled = true;
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = Format.Today;
             var date = shift == 0 ? today : (Format.ParseDate(DateBox.Text, today) ?? today).AddDays(shift);
             DateBox.Text = Format.Date(date);
             DateBox.SelectionStart = DateBox.Text.Length;

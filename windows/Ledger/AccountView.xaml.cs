@@ -32,7 +32,8 @@ public sealed partial class AccountView : UserControl
     string? _nextCheck;
     /// The search text the register on screen was filtered by.
     string _filter = "";
-    /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
+    /// The date of the last new entry saved in any register, so a batch of older (or future) entries keeps its date. An entry
+    /// dated today leaves null, so new rows follow the calendar past midnight.
     /// Kept in memory only: after a restart new entries start at today.
     static string? _lastNewDate;
 
@@ -161,7 +162,14 @@ public sealed partial class AccountView : UserControl
 
     static ReadItem Read(RegisterLine t) => new(t);
 
-    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Search();
+    /// Typing searches once it pauses; clearing the box or putting text back shows the register at once.
+    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && sender.Text.Trim().Length > 0) (_searchSoon ??= Typeahead.AfterPause(DispatcherQueue, Search))();
+        else Search();
+    }
+
+    Action? _searchSoon;
 
     void Scope_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -211,7 +219,7 @@ public sealed partial class AccountView : UserControl
     void AddNewRow(bool focus)
     {
         var row = MakeEditRow();
-        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
+        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(Format.Today));
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -223,15 +231,7 @@ public sealed partial class AccountView : UserControl
     internal async Task<bool> MayClose(long? showId = null)
     {
         if (_edit is not { } edit || !IsChanged) return true;
-        var ask = new Dialog
-        {
-            XamlRoot = XamlRoot,
-            Title = edit.IsNew ? "Save this new entry?" : "Save changes to this entry?",
-            PrimaryButtonText = "Save",
-            SecondaryButtonText = "Don't Save",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        };
+        var ask = new Dialog(XamlRoot, edit.IsNew ? "Save this new entry?" : "Save changes to this entry?", "Save") { SecondaryButtonText = "Don't Save" };
         return await ask.ShowAsync() switch
         {
             ContentDialogResult.Primary => await Save(showId),
@@ -276,8 +276,7 @@ public sealed partial class AccountView : UserControl
         row.ChkBox.Text = t.ChkNo;
         row.PayeeBox.Text = t.Payee;
         // A zero entry shows 0.00, since saving needs an amount.
-        row.PaymentBox.Text = t.AmountCents <= 0 ? Format.Money(-t.AmountCents) : "";
-        row.DepositBox.Text = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "";
+        (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(t.AmountCents, zeroIsPayment: true);
         row.Cleared = t.Cleared;
         row.CategoryBox.Text = line.Category;
         row.MemoBox.Text = t.Memo;
@@ -306,7 +305,7 @@ public sealed partial class AccountView : UserControl
         var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
-        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Suggestions.For(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
+        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Typeahead.Suggest(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
         // Raised for every arrow key press in the list, so it isn't a pick yet. Enter or a click is, through QuerySubmitted.
         row.PayeeBox.SuggestionChosen += (_, _) => row.PayeeHighlighted = true;
         row.PayeeBox.QuerySubmitted += (box, e) =>
@@ -344,20 +343,16 @@ public sealed partial class AccountView : UserControl
         if (row.PayeePick is null && row.PayeeUntouched) return;
         var typed = row.PayeePick ?? row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
+        // The box has already put a whole name in its own capitals ("shell oil" → "SHELL OIL"), so the core's exact match is enough.
         Payee? match;
-        try
-        {
-            var found = _file.Payees(typed);
-            match = found.FirstOrDefault(p => p.Name == typed) ?? found.FirstOrDefault(p => p.Name.Equals(typed, StringComparison.OrdinalIgnoreCase));
-        }
+        try { match = _file.PayeeDefaults(typed); }
         catch (LedgerException) { return; }
         if (match is null) return;
         row.PayeeBox.Text = match.Name;
         if (row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled) return;
         if (match.AmountCents is { } a and not 0)
         {
-            if (a < 0) row.PaymentBox.Text = Format.Money(-a);
-            else row.DepositBox.Text = Format.Money(a);
+            (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
         }
         // A transfer payee fills its account ([Savings]); never this register's own account.
         if (!match.IsSplit && match.TransferAccountId != AccountId && row.CategoryBox.Text.Length == 0)
@@ -387,7 +382,9 @@ public sealed partial class AccountView : UserControl
             else _file.EditTransaction(edit.Id, input, allow);
         }, refused => Problem(refused, null));
         if (!saved) return false;
-        if (edit.IsNew) _lastNewDate = input.Date;
+        // Only a back-dated or future date sticks: after an entry dated today new rows follow the calendar, so past
+        // midnight they start on the new day (Chris, 2026-12-04).
+        if (edit.IsNew) _lastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
         _sidebarChanged();
         Reload(showId); // and a new blank row, cursor in Date
         return true;
@@ -396,22 +393,18 @@ public sealed partial class AccountView : UserControl
     /// The core input for the edit row, or null after showing what's wrong and in which field.
     TxnInput? Input(EditRow row, Action<string, Control?> show)
     {
-        TxnInput? Wrong(string text, Control box) { show(text, box); return null; }
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        if (Format.ParseDate(row.DateBox.Text, today) is not { } date) return Wrong($"Enter the date as {Format.DateHint}.", row.DateBox);
-        long? Amount(string s) => s.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(s);
-        const string number = "Enter the amount as a number, like 12.50.";
-        if (Amount(row.PaymentBox.Text) is not { } pay) return Wrong(number, row.PaymentBox);
-        if (Amount(row.DepositBox.Text) is not { } dep) return Wrong(number, row.DepositBox);
-        // 0.00 is fine when typed. A split entry's amount comes from its lines.
-        if (row.KeptSplits is null && row.PaymentBox.Text.Trim().Length == 0 && row.DepositBox.Text.Trim().Length == 0)
-            return Wrong("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", row.PaymentBox);
-        SplitInput[] splits;
-        // A split entry's lines are changed in the split editor; here only the other fields change.
-        if (row.KeptSplits is { } kept) splits = kept;
-        else if (_names!.Parse(row.CategoryBox.Text, out var problem) is { } ids) splits = [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")];
-        else return Wrong(problem!, row.CategoryBox);
-        return new TxnInput(AccountId, Format.Iso(date), row.ChkBox.Text.Trim(), row.PayeeBox.Text.Trim(), row.MemoBox.Text, row.Cleared, splits);
+        var typed = new Entries.Typed(row.DateBox.Text, row.ChkBox.Text, row.PayeeBox.Text, row.PaymentBox.Text, row.DepositBox.Text,
+            row.CategoryBox.Text, row.MemoBox.Text, row.Cleared);
+        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Format.Today, out var problem) is { } input) return input;
+        var (text, where) = problem!.Value;
+        show(text, where switch
+        {
+            Entries.Field.Date => row.DateBox,
+            Entries.Field.Payment => row.PaymentBox,
+            Entries.Field.Deposit => row.DepositBox,
+            _ => row.CategoryBox,
+        });
+        return null;
     }
 
     /// Runs a change. If the core refuses because the entry is reconciled, asks, then retries with permission. `refused` shows
@@ -442,8 +435,7 @@ public sealed partial class AccountView : UserControl
         finally { _splitting = false; }
         if (editor.Lines is not { } lines) return;
         var total = lines.Sum(l => l.AmountCents);
-        row.PaymentBox.Text = total <= 0 ? Format.Money(-total) : "";
-        row.DepositBox.Text = total > 0 ? Format.Money(total) : "";
+        (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(total, zeroIsPayment: true);
         if (lines.Length == 1)
         {
             row.KeptSplits = null;

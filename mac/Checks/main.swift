@@ -5,27 +5,10 @@ import Foundation
 var failed = false
 setvbuf(stdout, nil, _IONBF, 0)  // so a crash still shows what failed
 
-let cats = ["Dog Food", "Auto:Comfort", "Food:Groceries", "Rent", "Food", "Home:Food", "[Savings]"]
-let payees = ["Super Target", "Corner Market"]
-check(Suggestions.list(cats, "food") == ["Food", "Food:Groceries", "Home:Food", "Dog Food"], "order")
-check(Suggestions.list((0..<20).map { "A\($0) tax" } + ["Tax"], " tax ").first == "Tax", "a whole match is never cut off")
-check(Suggestions.list(["Food"], " ").isEmpty, "nothing typed")
-for (q, n) in [("gro", "Food:Groceries"), ("fo", "Food"), ("sav", "[Savings]"), ("mfort", nil), ("", nil)] as [(String, String?)] {
-    check(Suggestions.complete(cats, q, parts: true) == n, "category \(q)")
-}
-for (q, n) in [("Target", nil), ("super target", "Super Target"), ("Sup", nil)] as [(String, String?)] {
-    check(Suggestions.complete(payees, q, parts: false) == n, "payee \(q)")
-}
-
-for (a, b) in [("City Water", "city water"), ("Joe's Diner", "Joes Diner"), ("Book-Nook", "Book Nook"), ("Corner Market #12", "Corner Market 0451"),
-               ("Corner Market", "Corner Market Downtown"), ("Hardware Barn", "Hadrware Barn"), ("Pizza Place", "Piza Place")] {
-    check(PayeeMatch.alike(a, b) && PayeeMatch.alike(b, a), "alike \(a) / \(b)")
-}
-for (a, b) in [("City Water", "City Power"), ("City", "City Water"), ("Move 1", "Move 2"), ("Storage Unit 1", "Storage Unit 2"),
-               ("Storage Unit", "Storage Unit 2"), ("Mart", "Mark"), ("", "City Water"), ("---", "***")] {
-    check(!PayeeMatch.alike(a, b) && !PayeeMatch.alike(b, a), "different \(a) / \(b)")
-}
-check(PayeeMatch.find(["City Water", "Book Nook", "city water", "City Watr"]).map { "\($0.from)>\($0.into)" } == ["city water>City Water", "City Watr>City Water"], "find")
+// Suggestions, look-alike payees, money text and typed dates are the core's (core/src/text.rs, tested there).
+// These check the app's side: the calls, the chosen date format, and the Mac's region.
+check(suggestions(names: ["Food:Groceries", "Rent"], typed: "gro") == ["Food:Groceries"], "suggestions reach the core")
+check(similarPayees(names: ["City Water", "city water"]).map(\.into) == ["City Water"], "look-alikes reach the core")
 
 // mac/check.sh also runs this with a German region and a Buddhist calendar.
 for (c, t) in [(1250, "12.50"), (-123456, "-1,234.56"), (0, "0.00"), (5, "0.05")] as [(Int64, String)] { check(Format.money(c) == t, "money \(t)") }
@@ -39,15 +22,14 @@ for (style, shown) in [(DateStyle.short, "3/7/2026"), (.padded, "03/07/2026"), (
 }
 UserDefaults.standard.removeObject(forKey: DateStyle.key)
 
-// Edges of a typed date: no year means this year, two digits are 20YY, and year-first reads three short parts as YY/M/D.
-let year = Format.calendar.component(.year, from: Date())
-for (style, s, iso) in [(DateStyle.short, "12/31", "\(year)-12-31"), (.short, "1/1", "\(year)-01-01"), (.yearFirst, "12/31", "\(year)-12-31"),
-                        (.short, "1/4/99", "2099-01-04"), (.yearFirst, "1/2/26", "2001-02-26"), (.yearFirst, "1/2/2026", "2026-01-02"),
+// Edges of a typed date: two digits far ahead are 19YY, and year-first reads three short parts as YY/M/D.
+for (style, s, iso) in [(DateStyle.short, "1/4/99", "1999-01-04"), (.yearFirst, "1/2/26", "2001-02-26"), (.yearFirst, "1/2/2026", "2026-01-02"),
                         (.short, "2/29/2028", "2028-02-29"), (.short, "2/29/2027", nil), (.short, "2/29/2100", nil)] as [(DateStyle, String, String?)] {
     UserDefaults.standard.set(style.rawValue, forKey: DateStyle.key)
     check(Format.iso(s) == iso, "\(s) in \(style)")
 }
 UserDefaults.standard.removeObject(forKey: DateStyle.key)
+check(Format.iso(Format.today()) != nil && Format.day("3/7/2026") == Format.calendar.date(from: DateComponents(year: 2026, month: 3, day: 7)), "today and day()")
 
 // The register's rules, on a real file in a temporary folder.
 @MainActor func registerChecks() throws {
@@ -97,6 +79,14 @@ UserDefaults.standard.removeObject(forKey: DateStyle.key)
     check(ran && reg.editing == nil && reg.rows.count == 1 && reg.rows.first?.amountCents == -1250 && reg.rows.first?.category == "Food", "saved")
     reg.beginNew()
     check(Format.iso(reg.draft.date) == "2026-01-05", "date kept for the next entry")
+    // One dated today doesn't stick, so new rows follow the calendar past midnight.
+    reg.draft.date = Format.today(); reg.draft.payee = "Today"; reg.draft.payment = "1.00"
+    try reg.saving()?(false)
+    check(RegisterState.lastNewDate == nil, "today doesn't stick")
+    reg.endEdit()
+    try reg.load(file)
+    reg.beginNew()
+    check(reg.draft.date == Format.today(), "next new row starts today")
 
     // Leaving Payee fills amount and category, but never over a typed amount.
     reg.draft.payee = "corner market"

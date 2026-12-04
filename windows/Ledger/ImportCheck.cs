@@ -15,13 +15,8 @@ sealed partial class ImportCheckDialog : Dialog
 
     internal bool AnythingTyped => _rows.Any(r => r.Typed.Text.Trim().Length > 0);
 
-    internal ImportCheckDialog(XamlRoot root, ImportReport report)
+    internal ImportCheckDialog(XamlRoot root, ImportReport report) : base(root, "Check your balances", "Done")
     {
-        XamlRoot = root;
-        Title = "Check your balances";
-        PrimaryButtonText = "Done";
-        CloseButtonText = "Cancel";
-        DefaultButton = ContentDialogButton.Primary;
         Resources["ContentDialogMaxWidth"] = 760d;
 
         // The scroll bar lies over the right edge, so the table keeps clear of it.

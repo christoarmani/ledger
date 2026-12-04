@@ -64,17 +64,13 @@ public sealed partial class PayeesView : UserControl, IFilePage
                 List.SelectedItem = keep;
                 List.ScrollIntoView(keep);
             }
-            var months = _file.Setting("payees.auto_delete_months") ?? "0";
-            foreach (var i in ((MenuFlyout)AutoDeleteButton.Flyout).Items.OfType<RadioMenuFlyoutItem>())
-            {
-                i.IsChecked = (string)i.Tag == months;
-                if (i.IsChecked) AutoDeleteButton.Content = i.Text;
-            }
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the payees", e); }
     }
 
-    void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Reload();
+    void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => (_reloadSoon ??= Typeahead.AfterPause(DispatcherQueue, Reload))();
+
+    Action? _reloadSoon;
 
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
@@ -146,7 +142,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
 
         var name = new AutoSuggestBox { Header = "Rename to, or merge into", Text = suggested ?? payee.Name, QueryIcon = new SymbolIcon(Symbol.Find) };
         name.Loaded += (_, _) => Typeahead.InnerBox(name)?.SelectAll();
-        Typeahead.Add(name, q => Suggestions.For(others.Select(p => p.Name), q), complete: false); // or a rename could turn into a merge
+        Typeahead.Add(name, q => Typeahead.Suggest(others.Select(p => p.Name), q), complete: false); // or a rename could turn into a merge
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
         Payee? into = null;
         Dialog dialog = null!;
@@ -178,23 +174,31 @@ public sealed partial class PayeesView : UserControl, IFilePage
 
     /// Payees that look like the same one written twice, whatever the search. The one used last is kept. Picking a pair only
     /// opens Merge/Rename filled in (Chris, 2026-12-02).
-    void MergesMenu_Opening(object sender, object e)
+    /// Comparing every payee with every other takes a while on a long list, so it runs off the screen's thread and the menu
+    /// says so until it's done (review step 34).
+    async void MergesMenu_Opening(object sender, object e)
     {
         MergesMenu.Items.Clear();
-        try
+        List<Payee> all;
+        try { all = [.. _file.Payees("").OrderByDescending(p => p.LastUsedOn)]; }
+        catch (LedgerException ex) { _ = Dialogs.Error(XamlRoot, "Couldn't look for possible merges", ex); return; }
+        MergesMenu.Items.Add(new MenuFlyoutItem { Text = "Looking for payees that look alike…", IsEnabled = false });
+        var opened = ++_mergesOpened;
+        string[] names = [.. all.Select(p => p.Name)];
+        var found = await Task.Run(() => LedgerCoreMethods.SimilarPayees(names));
+        if (opened != _mergesOpened) return; // opened again since
+        MergesMenu.Items.Clear();
+        foreach (var (from, into) in found.Select(m => (m.From, m.Into)))
         {
-            var all = _file.Payees("").OrderByDescending(p => p.LastUsedOn).ToList();
-            foreach (var (from, into) in PayeeMatch.Find(all.Select(p => p.Name)))
-            {
-                var item = new MenuFlyoutItem { Text = $"{from}  →  {into}" };
-                AutomationProperties.SetName(item, $"Merge {from} into {into}");
-                item.Click += (_, _) => Merge(all.First(p => p.Name == from), into);
-                MergesMenu.Items.Add(item);
-            }
+            var item = new MenuFlyoutItem { Text = $"{from}  →  {into}" };
+            AutomationProperties.SetName(item, $"Merge {from} into {into}");
+            item.Click += (_, _) => Merge(all.First(p => p.Name == from), into);
+            MergesMenu.Items.Add(item);
         }
-        catch (LedgerException ex) { _ = Dialogs.Error(XamlRoot, "Couldn't look for possible merges", ex); }
         if (MergesMenu.Items.Count == 0) MergesMenu.Items.Add(new MenuFlyoutItem { Text = "No payees look alike", IsEnabled = false });
     }
+
+    int _mergesOpened;
 
     async void Delete_Click(object sender, RoutedEventArgs e)
     {
@@ -205,17 +209,21 @@ public sealed partial class PayeesView : UserControl, IFilePage
         Notice.Deleted($"“{payee.Name}”", "Register entries keep this payee.");
     }
 
-    /// As on the Mac, payees are only auto-deleted here, when a time is picked.
-    async void AutoDelete_Click(object sender, RoutedEventArgs e)
+    /// Like the Mac's Delete Unused Payees…: asks which period, then deletes once, as one Undo step (Chris, 2026-12-04).
+    async void DeleteUnused_Click(object sender, RoutedEventArgs e)
     {
-        var months = (string)((FrameworkElement)sender).Tag;
-        uint deleted = 0;
-        try
+        uint[] periods = [12, 18, 24];
+        var period = new RadioButtons { Header = "Delete payees you haven't used in", ItemsSource = periods.Select(m => $"{m} months").ToList(), SelectedIndex = 0 };
+        var note = new TextBlock
         {
-            _file.SetSetting("payees.auto_delete_months", months == "0" ? null : months);
-            if (months != "0") deleted = _file.ApplyPayeeAutoDelete(Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
-        }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); }
+            Text = "Payees with no entries in that time are removed from the autofill list. Register entries keep their payee. Undo brings them back.",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var content = new StackPanel { Spacing = 12, Width = 400, Children = { period, note } };
+        if (!await Dialogs.Ask(XamlRoot, "Delete Unused Payees", content, "Delete")) return;
+        uint deleted;
+        try { deleted = _file.DeleteUnusedPayees(periods[Math.Max(0, period.SelectedIndex)], Format.Iso(Format.Today)); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); return; }
         Changed();
         if (deleted > 0) Notice.Deleted(Format.Count(deleted, "unused payee", "unused payees"), "Register entries keep them.");
     }

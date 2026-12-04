@@ -19,12 +19,12 @@ Conventions:
 | `import_qif(qif_path, out_path, details_path?, today)` | Makes a **new** file. Returns the open file and an `ImportReport` (per-account balances, counts). |
 | `path()`, `undo()`, `can_undo()`, `setting(key)`, `set_setting(key, value?)`, `check_consistency()` | |
 
-Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (0/12/18/24), `transfer.to.<from id>` (the account id Transfer Money last sent to). The apps keep their own
+Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (0/12/18/24; no app sets it now, older files may have it), `transfer.to.<from id>` (the account id Transfer Money last sent to). The apps keep their own
 per-computer preferences (text size, last file) outside the `.ldg` file.
 
 ## Accounts
 `accounts()` (sidebar order), `create_account(name, kind)`, `rename_account`, `set_account_kind(ids, kind)` (one undo step), `reorder_accounts(ids)`,
-`set_account_closed`, `ending_balance` (includes post-dated), `balance_as_of(date)`, `cleared_balance`.
+`set_account_closed`, `ending_balance` (includes post-dated), `cleared_balance`.
 `Account.last_reconciled_on` is the sidebar's reconcile date.
 
 ## Register
@@ -43,7 +43,7 @@ per-computer preferences (text size, last file) outside the `.ldg` file.
   side of a split transfer can change only its amount, payee, date, Chk # and memo (otherwise `Invalid`, telling
   the user to edit the split).
 - `transfer_money(from, to, amount_cents, date, memo)` for the Transfer Money dialog (amount positive).
-- `next_check_number(account)`, `transaction(id)`, `register_position(txn)` → `{account_id, row}` for "jump to".
+- `next_check_number(account)`, `transaction(id)`. Search hits carry their own `register_position` for "jump to".
 - `payee_defaults(name)` for autofill: `amount_cents`, `category_id` or `transfer_account_id` (a transfer payee remembers its account; schema 2), `is_split`.
 
 ## Reconcile
@@ -67,11 +67,18 @@ difference, offer the adjustment first, then pass `true`. `update_balance(accoun
 
 ## Payees, categories, search, export
 `payees(search)`, `edit_payee(id, amount, category_id, transfer_account_id)` (one of the two, not both), `delete_payee`, `merge_payee(id, new_name)` (also Rename),
-`apply_payee_auto_delete(today)` (call at launch).
+`delete_unused_payees(months, today)` (Delete Unused Payees…: runs once when picked, one undo step; never at launch). `apply_payee_auto_delete(today)` is the older form that reads `payees.auto_delete_months`; neither app calls it now.
 `categories(search, filter)` (filter All/Income/Expense/Transfer), `create_category(parent?, name, income, description)`,
 `edit_category`, `delete_category(id, replacement?)` (in use → replacement required).
 `search(query, account?)` → hits with `account_name` and `register_position`.
 `export_csv(path, account?, from, to)` → row count.
+
+## Shared text rules (plain functions, no file needed)
+So the two apps can't drift: `format_money(cents)` ("-1,234.56", any region), `parse_money(text)` → cents or none,
+`parse_date(text, today, year_first)` (see SPEC Date format), `suggestions(names, typed)` (the list under a payee or
+category box, at most 12), `complete_name(names, typed, parts)` (what leaving the box makes of it),
+`similar_payees(names)` → `MergeSuggestion { from, into }` (Possible Merges; keep-first order), `payees_alike(a, b)`,
+`core_version()`.
 
 ## Backup
 `backup_to(path)` (Back Up Now), `daily_backup_if_due(today)` (at launch and on date change),
@@ -82,3 +89,7 @@ difference, offer the adjustment first, then pass `true`. `update_balance(accoun
 Register query on 50,000 rows crosses the Swift bindings in about 50 ms on the Mac (see BINDINGS.md). In the Mac
 app, an account of 30,000 invented entries opens in 79 ms (Release, `register_lines`). Real-file
 timing is measured in step 6; if over 100 ms, paging is added before Milestone 2.
+
+File version 3 (`0003_balance_indexes.sql`) adds two indexes so balances read less: on an invented 50,000-entry
+account the ending balance sum went from 16 to 11 ms and the cleared and reconciled sums from 14–18 to 2–5 ms.
+Opening a version 2 file upgrades it; a Ledger from before version 3 refuses the file, so both apps ship it together.

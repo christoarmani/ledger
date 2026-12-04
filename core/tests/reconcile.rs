@@ -218,6 +218,46 @@ fn suggested_statement_date() {
 }
 
 #[test]
+fn cancel_puts_back_entries_that_were_already_cleared() {
+    let (_d, mut l, chk) = setup();
+    let was_c = txn(&mut l, chk, 1, -500);
+    let blank = txn(&mut l, chk, 2, -700);
+    let both = txn(&mut l, chk, 3, -900);
+    l.set_cleared(was_c, Cleared::Cleared).unwrap();
+    l.set_cleared(both, Cleared::Cleared).unwrap();
+    l.start_reconcile(chk, d(31), None, 0, None, None).unwrap();
+    l.toggle_cleared(was_c).unwrap(); // c → blank
+    l.toggle_cleared(blank).unwrap(); // blank → c
+    l.toggle_cleared(both).unwrap(); // c → blank → c: as it was
+    l.toggle_cleared(both).unwrap();
+    l.cancel_reconcile(chk).unwrap();
+    let c = |id| l.transaction(id).unwrap().cleared;
+    assert_eq!(c(was_c), Cleared::Cleared, "unticked during the session, c again");
+    assert_eq!(c(blank), Cleared::None);
+    assert_eq!(c(both), Cleared::Cleared);
+}
+
+#[test]
+fn statement_day_is_remembered() {
+    let (_d, mut l, chk) = setup();
+    let day = |s: &str| s.parse::<NaiveDate>().unwrap();
+    // A 30th stays the 30th through February and April; picking a month-end then makes it month-ends.
+    for (statement, next) in [
+        ("2027-01-30", "2027-02-28"),
+        ("2027-02-28", "2027-03-30"),
+        ("2027-03-30", "2027-04-30"),
+        ("2027-04-30", "2027-05-30"),
+        ("2027-05-31", "2027-06-30"),
+        ("2027-06-30", "2027-07-31"),
+        ("2027-07-14", "2027-08-14"),
+    ] {
+        l.start_reconcile(chk, day(statement), None, 0, None, None).unwrap();
+        l.finish_reconcile(chk, false).unwrap();
+        assert_eq!(l.suggested_statement_date(chk, day("2027-01-01")).unwrap(), day(next), "after {statement}");
+    }
+}
+
+#[test]
 fn statement_categories_are_remembered() {
     let (_d, mut l, chk) = setup();
     let sav = l.create_account("Savings", AccountKind::Savings).unwrap();
