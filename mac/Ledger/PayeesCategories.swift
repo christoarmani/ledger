@@ -19,7 +19,6 @@ struct PayeesView: View {
     /// Payees that look like the same one written twice, whatever the search.
     @State private var merges: [(from: Payee, into: String)] = []
     @State private var boxNames = BoxNames()
-    @State private var confirmUnused = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,13 +41,6 @@ struct PayeesView: View {
             } primaryAction: { ids in
                 editing = payees.first { ids.contains($0.id) }
             }
-            Divider()
-            HStack {
-                // Runs once, when picked; nothing deletes payees in the background (Chris, 2026-12-04).
-                Button("Delete Unused Payees…") { confirmUnused = true }
-                Spacer()
-            }
-            .padding(12)
         }
         .searchable(text: $search, prompt: "Search payees")
         .task(id: model.revision) { await reload() }
@@ -66,14 +58,6 @@ struct PayeesView: View {
         } message: { _ in
             Text("It's removed from the autofill list. Register entries keep this payee.")
         }
-        .confirmationDialog("Delete payees you haven't used in…", isPresented: $confirmUnused) {
-            ForEach([12, 18, 24], id: \.self) { months in
-                Button("\(months) Months") { deleteUnused(months) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Payees with no entries in that time are removed from the autofill list. Register entries keep their payee. Edit > Undo brings them back.")
-        }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
             ToolbarGap()
@@ -87,12 +71,6 @@ struct PayeesView: View {
                 }
                 .help("Possible Merges")
             }
-        }
-    }
-
-    private func deleteUnused(_ months: Int) {
-        model.run {
-            if let today = Format.iso(Format.today()) { _ = try $0.deleteUnusedPayees(months: UInt32(months), today: today) }
         }
     }
 

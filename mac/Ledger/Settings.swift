@@ -157,6 +157,7 @@ private struct ListsSettings: View {
     let model: AppModel
     @State private var payees = 0
     @State private var categories = 0
+    @State private var confirmUnused = false
 
     var body: some View {
         Form {
@@ -169,13 +170,39 @@ private struct ListsSettings: View {
                 } footer: {
                     Text("Payees and Categories in the main window’s sidebar edit them.")
                 }
+                // Moved here from under the Payees list (Chris, 2026-12-04); a row like Settings > Backup's Back up now.
+                // Runs once, when picked; nothing deletes payees in the background.
+                Section {
+                    LabeledContent {
+                        Button("Delete Unused Payees…") { confirmUnused = true }
+                    } label: {
+                        Text("Delete unused payees")
+                        Text("Remove payees you haven’t used in a while from autofill")
+                    }
+                }
             }
         }
         .formStyle(.grouped)
+        .confirmationDialog("Delete payees you haven't used in…", isPresented: $confirmUnused) {
+            ForEach([12, 18, 24], id: \.self) { months in
+                Button("\(months) Months") { deleteUnused(months) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Payees with no entries in that time are removed from the autofill list. Register entries keep their payee. Edit > Undo brings them back.")
+        }
         .task(id: model.revision) {
             guard let file = model.file else { return }
             payees = (try? file.payees(search: "").count) ?? 0
             categories = (try? file.categories(search: "", filter: .all).filter { $0.kind != "transfer" }.count) ?? 0
+        }
+    }
+}
+
+extension ListsSettings {
+    private func deleteUnused(_ months: Int) {
+        model.run {
+            if let today = Format.iso(Format.today()) { _ = try $0.deleteUnusedPayees(months: UInt32(months), today: today) }
         }
     }
 }
