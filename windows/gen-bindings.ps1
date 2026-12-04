@@ -1,6 +1,8 @@
-# Builds ledger_core.dll for this PC's chip and regenerates the C# bindings into LedgerKit\Generated.
+# Builds ledger_core.dll and regenerates the C# bindings into LedgerKit\Generated.
 # Run by LedgerKit.csproj before every build; files are only rewritten when they change.
-param([string]$Arch = $env:PROCESSOR_ARCHITECTURE)
+# -Arch is the chip the app is built for (x64 or ARM64), passed down by Ledger.csproj; empty means this PC's chip.
+param([string]$Arch)
+if (-not $Arch) { $Arch = $env:PROCESSOR_ARCHITECTURE }
 $ErrorActionPreference = "Stop"
 $target = if ($Arch -eq "ARM64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
 $root = Resolve-Path "$PSScriptRoot\.."
@@ -10,6 +12,8 @@ function Copy-IfChanged($from, $to) {
     if (-not (Test-Path $to) -or (Get-FileHash $from).Hash -ne (Get-FileHash $to).Hash) { Copy-Item $from $to -Force }
 }
 
+# Built for another chip than this PC's, Rust needs that chip's standard library first.
+if ((rustup target list --installed) -notcontains $target) { throw "Building for $Arch needs Rust's $target target. Install it with: rustup target add $target" }
 cargo build -p ledger_core --release --target $target --manifest-path "$root\Cargo.toml" --quiet
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $dll = "$root\target\$target\release\ledger_core.dll"
