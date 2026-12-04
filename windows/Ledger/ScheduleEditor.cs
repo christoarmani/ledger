@@ -166,19 +166,16 @@ sealed partial class ScheduleEditor : Dialog
         _lines.Add(line);
     }
 
-    /// Bill and Income keep exactly one line; Group always ends with a blank line to type into.
+    /// The lines that count: Bill and Income have one; a Group has all of them.
+    IEnumerable<Line> Shown => _kind == "group" ? _lines : _lines.Take(1);
+
+    /// Bill and Income show exactly one line; Group always ends with a blank line to type into. A Group's other lines are only
+    /// hidden while it is a Bill or Income, so clicking Group again brings them back.
     void FitLines()
     {
         if (_lines.Count == 0) return;
-        if (_kind != "group")
-        {
-            while (_lines.Count > 1)
-            {
-                _rows.Children.Remove(_lines[^1].Row);
-                _lines.RemoveAt(_lines.Count - 1);
-            }
-        }
-        else if (_lines[^1].Payee.Text.Length > 0 || _lines[^1].Amount.Text.Length > 0)
+        for (var i = 1; i < _lines.Count; i++) _lines[i].Row.Visibility = _kind == "group" ? Visibility.Visible : Visibility.Collapsed;
+        if (_kind == "group" && (_lines[^1].Payee.Text.Length > 0 || _lines[^1].Amount.Text.Length > 0))
         {
             var i = _lines[^1].Account.SelectedIndex;
             AddLine(i < 0 ? null : _accounts[i].Id, null);
@@ -191,10 +188,9 @@ sealed partial class ScheduleEditor : Dialog
         if (_type.SelectedIndex < 0 || Kinds[_type.SelectedIndex] is var kind && kind == _kind) return;
         var old = _kind;
         _kind = Kinds[_type.SelectedIndex];
-        if (old == "group" || _kind == "group")
-            foreach (var l in _lines.ToList())
-                if (l.KeptSplits is null && LedgerCoreMethods.ParseMoney(l.Amount.Text) is { } c)
-                    l.Amount.Text = Format.Money(old == "bill" ? -Math.Abs(c) : Math.Abs(c));
+        // Only the first line is shown in a Bill or Income; the hidden ones keep their Group signs.
+        if ((old == "group" || _kind == "group") && _lines[0] is { KeptSplits: null } l && LedgerCoreMethods.ParseMoney(l.Amount.Text) is { } c)
+            l.Amount.Text = Format.Money(old == "bill" ? -Math.Abs(c) : Math.Abs(c));
         FitLines();
     }
 
@@ -219,7 +215,7 @@ sealed partial class ScheduleEditor : Dialog
         if (name.Length == 0) { problem = "Enter a name."; return null; }
         if (Format.ParseDate(_due.Text, DateOnly.FromDateTime(DateTime.Today)) is not { } due) { problem = $"Enter the next due date as {Format.DateHint}."; return null; }
         var lines = new List<ScheduleLine>();
-        foreach (var l in _lines.Where(l => !l.IsBlank))
+        foreach (var l in Shown.Where(l => !l.IsBlank))
         {
             var payee = l.Payee.Text.Trim();
             if (l.Account.SelectedIndex < 0) { problem = "Choose an account for each line."; return null; }
