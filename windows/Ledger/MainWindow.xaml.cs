@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico"));
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
