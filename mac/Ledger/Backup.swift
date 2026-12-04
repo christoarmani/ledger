@@ -25,28 +25,37 @@ struct BackupSettings: View {
                     }
                 }
                 Section("Daily Automatic Backup") {
-                    Toggle("Back up every day", isOn: Binding(get: { folder != nil }, set: { on in
+                    Toggle(isOn: Binding(get: { folder != nil }, set: { on in
                         if !on { lastFolder = folder; setFolder(nil) } else if let lastFolder { setFolder(lastFolder) } else { chooseFolder() }
-                    }))
-                    LabeledContent("Backup folder") {
-                        HStack {
-                            Text(folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "None").help(folder ?? "")
-                            Button("Choose…", action: chooseFolder)
-                        }
+                    })) {
+                        Text("Back up every day")
+                        Text("The last 30 backups are kept")
                     }
-                    LabeledContent("Keep", value: "Last 30 backups")
+                    LabeledContent {
+                        Button("Choose…", action: chooseFolder)
+                    } label: {
+                        Text("Backup folder")
+                        Text(folder ?? "None").textSelection(.enabled)
+                    }
                 }
-                Section {
-                    HStack {
+                Section("Back Up and Restore") {
+                    LabeledContent {
                         Button("Back Up Now…") { model.backUpNow(); reload() }
+                    } label: {
+                        Text("Back up now")
+                        Text("Save a copy of this file wherever you like")
+                    }
+                    LabeledContent {
                         Button("Restore…") { restoreAsk = model.chooseBackupToRestore() }
+                    } label: {
+                        Text("Restore from a backup")
+                        Text("Your current file is copied first, so you can go back to it")
                     }
                 }
             }
         }
         .formStyle(.grouped)
         .id(dateStyle)
-        .frame(width: 480)
         .task(id: model.revision) { reload() }
         .restoreConfirmation(model: model, path: $restoreAsk)
     }

@@ -1,44 +1,112 @@
 import SwiftUI
 
-/// Ledger > Settings: the groups of Windows Settings, as tabs.
-struct SettingsView: View {
-    let model: AppModel
+/// Which pane of Settings is showing.
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case display, lists, file, backup
+    var id: String { rawValue }
+    static let key = "settingsTab"
 
-    var body: some View {
-        TabView {
-            Tab("Display", systemImage: "textformat.size") { Form { DisplayControls(model: model) }.formStyle(.grouped) }
-            Tab("Lists", systemImage: "list.bullet") { ListsSettings(model: model) }
-            Tab("This File", systemImage: "doc") { FileSettings(model: model) }
-            Tab("Backup", systemImage: "externaldrive") { BackupSettings(model: model) }
+    var title: String {
+        switch self {
+        case .display: "Display"
+        case .lists: "Lists"
+        case .file: "This File"
+        case .backup: "Backup"
         }
-        .frame(width: 480)
+    }
+
+    var symbol: String {
+        switch self {
+        case .display: "textformat.size"
+        case .lists: "list.bullet"
+        case .file: "doc"
+        case .backup: "externaldrive"
+        }
     }
 }
 
-/// The View menu's display choices; Settings > Display shows the same ones.
-struct DisplayControls: View {
+/// Content for the `Settings {}` scene, laid out like Relabel's and Lumenor's: a stock sidebar of
+/// sections, the selected section's grouped Form on the right.
+struct SettingsView: View {
     let model: AppModel
-    @AppStorage(TextSize.key) private var textSize = 1
-    @AppStorage(DateStyle.key) private var dateStyle = 0
-    @AppStorage(showReconciledKey) private var showReconciled = true
-    @AppStorage(showClosedKey) private var showClosed = false
+    @AppStorage(SettingsTab.key) private var tab = SettingsTab.display
 
     var body: some View {
-        Picker("Text Size", selection: $textSize) {
+        NavigationSplitView {
+            // Optional for List; a deselect (nil) is ignored.
+            List(selection: Binding($tab)) {
+                ForEach(SettingsTab.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(200)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch tab {
+                case .display: DisplaySettings(model: model)
+                case .lists: ListsSettings(model: model)
+                case .file: FileSettings(model: model)
+                case .backup: BackupSettings(model: model)
+                }
+            }
+            .navigationTitle(tab.title)
+        }
+        .frame(width: 720, height: 520)  // the same as Relabel and Lumenor
+    }
+}
+
+/// View > Text Size; Settings > Display shows the same choice.
+struct TextSizePicker: View {
+    let title: String
+    @AppStorage(TextSize.key) private var textSize = 1
+
+    var body: some View {
+        Picker(title, selection: $textSize) {
             Text("Small").tag(0)
             Text("Medium").tag(1)
             Text("Large").tag(2)
         }
+    }
+}
+
+/// View > Date Format; Settings > Display shows the same choice.
+struct DateFormatPicker: View {
+    let title: String
+    let model: AppModel
+    @AppStorage(DateStyle.key) private var dateStyle = 0
+
+    var body: some View {
         // The pages are rebuilt, so a half-typed entry is asked about and an open sheet comes first.
-        Picker("Date Format", selection: Binding(get: { dateStyle }, set: { new in
+        Picker(title, selection: Binding(get: { dateStyle }, set: { new in
             guard new != dateStyle else { return }
             guard !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { NSSound.beep(); return }
             model.leaving { dateStyle = new }
         })) {
             ForEach(DateStyle.allCases, id: \.rawValue) { Text($0.hint).tag($0.rawValue) }
         }
-        Toggle("Show Reconciled Dates", isOn: $showReconciled)
-        Toggle("Show Closed Accounts", isOn: $showClosed)
+    }
+}
+
+private struct DisplaySettings: View {
+    let model: AppModel
+    @AppStorage(showReconciledKey) private var showReconciled = true
+    @AppStorage(showClosedKey) private var showClosed = false
+
+    var body: some View {
+        Form {
+            Section("Register") {
+                TextSizePicker(title: "Text size")
+                DateFormatPicker(title: "Date format", model: model)
+            }
+            Section("Sidebar") {
+                Toggle(isOn: $showReconciled) {
+                    Text("Show reconciled dates")
+                    Text("Under each account, the date it was last reconciled")
+                }
+                Toggle("Show closed accounts", isOn: $showClosed)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
@@ -53,8 +121,12 @@ private struct ListsSettings: View {
             if model.file == nil {
                 Text("Open a file to see its lists.").foregroundStyle(.secondary)
             } else {
-                LabeledContent("Payees") { Text("^[\(payees) payee](inflect: true) remembered for autofill") }
-                LabeledContent("Categories") { Text("^[\(categories) category](inflect: true)") }
+                Section {
+                    LabeledContent("Payees") { Text("^[\(payees) payee](inflect: true) remembered for autofill") }
+                    LabeledContent("Categories") { Text("^[\(categories) category](inflect: true)") }
+                } footer: {
+                    Text("Payees and Categories in the main window’s sidebar edit them.")
+                }
             }
         }
         .formStyle(.grouped)
@@ -73,11 +145,12 @@ private struct FileSettings: View {
     var body: some View {
         Form {
             if let file = model.file {
-                LabeledContent("Name", value: model.fileName)
-                LabeledContent("Folder") {
+                LabeledContent {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path())]) }
+                } label: {
+                    Text(model.fileName)
                     Text(URL(fileURLWithPath: file.path()).deletingLastPathComponent().path).textSelection(.enabled)
                 }
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path())]) }
             } else {
                 Text("No file is open.").foregroundStyle(.secondary)
             }
