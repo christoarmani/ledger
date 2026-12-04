@@ -116,6 +116,15 @@ static class Dialogs
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 
+    /// The question before changing a reconciled entry. Cancel is the default, so Enter doesn't change it.
+    public static async Task<bool> Reconciled(XamlRoot root)
+    {
+        var d = Make(root, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Cancel");
+        d.PrimaryButtonText = "Change It Anyway";
+        d.DefaultButton = ContentDialogButton.Close;
+        return await d.ShowAsync() == ContentDialogResult.Primary;
+    }
+
     /// `failed` says what didn't work ("Couldn't restore"); the text is the core's own message.
     public static Task Error(XamlRoot root, string failed, Exception e) => Message(root, failed,
         e is LedgerException.TooNew ? "This file was made by a newer version of Ledger. Update Ledger, then open it again." : e.Message);

@@ -33,6 +33,8 @@ public sealed class ScheduleItem
     internal long Cents { get; init; }
     public string Payment => Cents < 0 ? Format.Money(-Cents) : "";
     public string Deposit => Cents > 0 ? Format.Money(Cents) : "";
+    public override string ToString() => Rows.Spoken(Status, Name, Payee, Account, Type, Method, Frequency, Date,
+        Payment.Length > 0 ? $"payment {Payment}" : Deposit.Length > 0 ? $"deposit {Deposit}" : "");
 }
 
 /// Wireframes 7 and 8, like ScheduledView in mac/Ledger/Scheduled.swift, but opening on All (Chris, 2026-12-02).
@@ -54,8 +56,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         File = file;
         _changed = changed;
         _goTo = goTo;
-        foreach (var header in new[] { MonthHeader, AllHeader })
-            header.Loaded += (_, _) => { foreach (var t in header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Rows.Headings(MonthHeader, AllHeader);
         Loaded += (_, _) => Reload();
     }
 

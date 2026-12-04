@@ -39,6 +39,21 @@ public static class Cols
         new[] { Date, Chk, W(160), Amount, Clr, Deposit, Balance }.Sum(c => c.Value) + 6 * 8 + 2 * 16);
 }
 
+/// The register's seven columns, Date · Chk # · Payee · Payment · Clr · Deposit · Balance, for its rows, its headings and the
+/// edit row: `local:RegisterColumns.On="True"` on a Grid.
+public sealed partial class RegisterColumns : DependencyObject
+{
+    public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached("On", typeof(bool), typeof(RegisterColumns),
+        new PropertyMetadata(false, (d, e) =>
+        {
+            if (d is not Grid g || e.NewValue is not true) return;
+            foreach (var w in new[] { Cols.Date, Cols.Chk, new GridLength(1, GridUnitType.Star), Cols.Amount, Cols.Clr, Cols.Deposit, Cols.Balance })
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        }));
+    public static bool GetOn(Grid g) => (bool)g.GetValue(OnProperty);
+    public static void SetOn(Grid g, bool on) => g.SetValue(OnProperty, on);
+}
+
 static class Rows
 {
     /// After a change: on the list, with the row that took a deleted one's place. Otherwise focus ends up in the search box,
@@ -51,7 +66,17 @@ static class Rows
         list.Focus(FocusState.Programmatic);
     }
 
-    /// Text size and stripes for each list's rows. A list has no border, so its
+    /// Column headings over a list follow View → Text Size, like its rows.
+    internal static void Headings(params Grid[] headings)
+    {
+        foreach (var h in headings)
+            h.Loaded += (_, _) => { foreach (var t in h.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+    }
+
+    /// A row's parts for a screen reader, leaving out the empty ones.
+    internal static string Spoken(params string[] parts) => string.Join(", ", parts.Where(p => p.Length > 0));
+
+    /// Text size and stripes for each list's rows (with the RowList style). A list has no border, so its
     /// BorderBrush holds the stripe brush, and a theme change reaches it.
     /// Every change that moves rows gives the list a new ItemsSource, which prepares every row again.
     internal static void Setup(params ListView[] lists)
@@ -90,22 +115,30 @@ static class Rows
     static readonly Brush Clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // not null: the whole row takes clicks
 }
 
-/// A saved entry as plain text for the read-only two-line row.
+/// A saved entry as plain text for the read-only two-line row. The text is made when the row is shown, so a long register
+/// only formats the rows on screen (review step 32).
 public sealed class ReadItem
 {
-    public long Id { get; init; }
-    public string Date { get; init; } = "";
-    public string Chk { get; init; } = "";
-    public string Payee { get; init; } = "";
-    public string Payment { get; init; } = "";
-    public string Clr { get; init; } = "";
-    public string Deposit { get; init; } = "";
-    public string Balance { get; init; } = "";
-    public Style? BalanceStyle { get; init; }
-    public string Category { get; init; } = "";
-    public string Memo { get; init; } = "";
+    readonly RegisterLine _t;
+    internal ReadItem(RegisterLine t) => _t = t;
+    public long Id => _t.Id;
+    public string Date => Format.Date(_t.Date);
+    public string Chk => _t.ChkNo;
+    public string Payee => _t.IsVoid ? $"VOID  {_t.Payee}" : _t.Payee;
+    public string Payment => _t.AmountCents < 0 ? Format.Money(-_t.AmountCents) : "";
+    public string Clr => _t.Cleared switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
+    public string Deposit => _t.AmountCents > 0 ? Format.Money(_t.AmountCents) : "";
+    public string Balance => Format.Money(_t.BalanceCents);
+    public Style? BalanceStyle => _t.BalanceCents < 0 ? TextStyles.Negative : null;
+    /// The category, "[Account]" for a transfer, or "--Split--".
+    public string Category => _t.Category;
+    public string Memo => _t.Memo;
     /// Reconciled entries are faded.
-    public double Opacity { get; init; } = 1;
+    public double Opacity => _t.Cleared == Cleared.Reconciled ? 0.6 : 1;
+    /// What a screen reader says for the row (review step 39); otherwise it reads the class name.
+    public override string ToString() => Rows.Spoken(Date, Chk.Length > 0 ? $"check {Chk}" : "", Payee,
+        Payment.Length > 0 ? $"payment {Payment}" : $"deposit {Deposit}",
+        _t.Cleared switch { Cleared.Cleared => "cleared", Cleared.Reconciled => "reconciled", _ => "" }, Category, Memo, $"balance {Balance}");
 }
 
 /// The one row being edited (or the blank new row at the bottom).
@@ -117,6 +150,7 @@ public sealed class EditItem(EditRow row, long id)
     internal ContentPresenter? Host { get; set; }
     public long Id { get; } = id;
     public bool IsNew => Id == NewRow;
+    public override string ToString() => IsNew ? "New entry" : "Entry being edited";
     /// A line sets the new row apart from the entries above it.
     public Thickness TopLine => new(0, IsNew ? 1 : 0, 0, 0);
 }

@@ -1,5 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using uniffi.ledger_core;
@@ -90,6 +91,9 @@ sealed partial class SplitEditor : Dialog
         Typeahead.Add(c, q => _names.Suggest(q, _accountId), parts: true);
         var m = new TextBox { Text = memo, PlaceholderText = "Memo" };
         var a = new TextBox { Text = amount, PlaceholderText = "Amount", TextAlignment = TextAlignment.Right, InputScope = Number() };
+        AutomationProperties.SetName(c, "Category");
+        AutomationProperties.SetName(m, "Memo");
+        AutomationProperties.SetName(a, "Amount");
         c.TextChanged += (_, _) => AddBlankLineIfNeeded();
         a.TextChanged += (_, _) => { Update(); AddBlankLineIfNeeded(); };
         var g = Columns();

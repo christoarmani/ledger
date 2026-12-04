@@ -30,14 +30,18 @@ public static class SyncedFolders
                 yield return ("Dropbox", p);
     }
 
-    static List<string> DropboxPaths(string infoJson)
+    /// The folders in Dropbox's info.json. A file that isn't laid out as expected (not an object, a path that isn't text)
+    /// gives what it can and never throws: New and Open ask this every time (review step 47).
+    internal static List<string> DropboxPaths(string infoJson)
     {
         var found = new List<string>();
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(infoJson));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return found;
             foreach (var account in doc.RootElement.EnumerateObject())
-                if (account.Value.ValueKind == JsonValueKind.Object && account.Value.TryGetProperty("path", out var p) && p.GetString() is { Length: > 0 } s)
+                if (account.Value.ValueKind == JsonValueKind.Object && account.Value.TryGetProperty("path", out var p)
+                    && p.ValueKind == JsonValueKind.String && p.GetString() is { Length: > 0 } s)
                     found.Add(s);
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }

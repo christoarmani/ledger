@@ -42,7 +42,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Register (two-line)
 - Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance
 - Line 2: Category (or "--Split--") · Memo
-- Clr cycles blank → c (cleared) → R (reconciled).
+- Clr: clicking it opens Uncleared / Cleared / Reconciled with a check on the current one (no confirmation for Reconciled; leaving Reconciled asks first). Mac shows a gray c in a circle for Cleared and a green check circle for Reconciled; Windows keeps c and R.
 - Chk # is free text (number, TXFR, EFT, DEP, …); suggests next check number.
 - Void keeps the entry at $0.00 marked VOID.
 - Keyboard: Tab / Shift-Tab through Date → Chk # → Payee → Payment → Deposit → Category → Memo. Picking a payee fills memorized amount + category and jumps to Payment. Enter saves the row and opens a new blank one. Esc cancels. Opening another entry, filtering the register, going to another account or page, or closing the window closes the one being edited. All of these ask Save / Don't Save / Cancel first if something was changed (Chris, 2026-12-02). On Windows so do New, Open, Import, Restore, Transfer Money, Reconcile, voiding or deleting another entry, and changing the text size. Cancel leaves everything as it was. Undo asks its own question (see Messages). When the date changes overnight nothing is asked: the register is read again once the entry is done. A new row's date is the date of the last new entry saved (in any account), so a batch of older entries keeps its date; after a restart it starts at today (Chris, 2026-12-02). A payee that was last used for a transfer fills its account ([Savings]) like a category. In date field: + / − one day, T = today.

@@ -29,8 +29,8 @@
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,*,Auto">
-        <Grid ColumnDefinitions="*,Auto,Auto" Padding="16,8" ColumnSpacing="16">
-            <TextBlock x:Name="TitleText" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+        <Grid ColumnDefinitions="*,Auto,Auto" Style="{StaticResource PageTitle}">
+            <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleText}" />
             <TextBlock x:Name="StatementText" Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                 <Button Content="Statement Details…" Click="Details_Click" />
@@ -41,20 +41,20 @@
             <Grid RowDefinitions="Auto,*">
                 <TextBlock Text="Payments and checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
-                    <ListView x:Name="Payments" BorderBrush="{ThemeResource RowStripeBrush}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
+                    <ListView x:Name="Payments" Style="{StaticResource RowList}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
                               ItemContainerStyle="{StaticResource TickRow}" />
                 </Grid>
             </Grid>
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
                 <TextBlock Text="Deposits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
-                    <ListView x:Name="Deposits" BorderBrush="{ThemeResource RowStripeBrush}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
+                    <ListView x:Name="Deposits" Style="{StaticResource RowList}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
                               ItemContainerStyle="{StaticResource TickRow}" />
                 </Grid>
             </Grid>
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24" Padding="16,12"
-              BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Border Grid.Row="2" Style="{StaticResource PageFooter}" Padding="16,12">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24">
             <StackPanel>
                 <TextBlock Text="Cleared balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="ClearedText" FontWeight="SemiBold" />
@@ -73,5 +73,6 @@
                 <Button Content="Done" Style="{StaticResource AccentButtonStyle}" Click="Done_Click" />
             </StackPanel>
         </Grid>
+        </Border>
     </Grid>
 </UserControl>

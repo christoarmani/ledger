@@ -45,7 +45,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(icon);
         // Our own title bar draws no icon unless it is given one.
         Bar.IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) };
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
+        PlaceWindow();
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
         ShowPrefs();
@@ -94,7 +94,37 @@ public sealed partial class MainWindow : Window
         _dateTimer.Start();
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
-        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); };
+        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); SavePlace(); };
+    }
+
+    /// The window's normal size and place, kept while it is maximized or minimized.
+    Windows.Graphics.RectInt32 _normal;
+
+    /// Where the window was last closed (review step 38); 1200 × 800 the first time. A place on a screen that is no longer
+    /// there keeps only the size, and Windows chooses where.
+    void PlaceWindow()
+    {
+        if (Prefs.Window is { Width: > 0, Height: > 0 } w)
+        {
+            var rect = new Windows.Graphics.RectInt32(w.X, w.Y, w.Width, w.Height);
+            if (DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not null) AppWindow.MoveAndResize(rect);
+            else AppWindow.Resize(new Windows.Graphics.SizeInt32(w.Width, w.Height));
+            if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
+        }
+        else AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
+        _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        AppWindow.Changed += (_, e) =>
+        {
+            if ((e.DidPositionChange || e.DidSizeChange) && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+                _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        };
+    }
+
+    void SavePlace()
+    {
+        Prefs.Window = new WindowPlace(_normal.X, _normal.Y, _normal.Width, _normal.Height,
+            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized });
+        Prefs.Save();
     }
 
     /// The part of a control's template with this name.
@@ -218,7 +248,9 @@ public sealed partial class MainWindow : Window
     /// Where to put a new file, after the synced-folder warning. Never an existing file.
     async Task<string?> PickNewFile(string title, string button)
     {
+        // The picker starts in the Ledger folder, which is made for it if need be, and taken away again if nothing went in it.
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Ledger");
+        var made = !Directory.Exists(folder);
         Directory.CreateDirectory(folder);
         var picker = new FileSavePicker(AppWindow.Id)
         {
@@ -227,9 +259,18 @@ public sealed partial class MainWindow : Window
             DefaultFileExtension = ".ldg",
             Title = title,
             CommitButtonText = button,
+            // An existing file is never replaced, so the picker mustn't offer to (review step 42); the message below says so.
+            ShowOverwritePrompt = false,
         };
         picker.FileTypeChoices.Add("Ledger file", [".ldg"]);
-        if (await picker.PickSaveFileAsync() is not { } result) return null;
+        var result = await picker.PickSaveFileAsync();
+        var usedFolder = result is not null && string.Equals(Path.GetDirectoryName(result.Path), folder, StringComparison.OrdinalIgnoreCase);
+        if (made && !usedFolder && !Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            try { Directory.Delete(folder); }
+            catch (IOException) { } // only tidying up
+        }
+        if (result is null) return null;
         if (!await SyncedFolderOk(result.Path, $"{button} Anyway")) return null;
         if (File.Exists(result.Path))
         {
@@ -453,6 +494,18 @@ public sealed partial class MainWindow : Window
         if (_file is null) return;
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
+        // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).
+        var shape = string.Join("\n", accounts.Select(a => $"{a.Id}|{a.Name}|{a.Kind}|{a.Closed}|{a.LastReconciledOn}").Prepend($"{Prefs.ShowReconciledDates}|{Format.DateStyle}"));
+        if (shape == _sidebarShape && _file == _sidebarFile)
+        {
+            foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var text)) ShowBalance(text, _file.EndingBalance(a.Id));
+            ShowBackupStatus(settings: false);
+            if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true);
+            return;
+        }
+        _sidebarShape = shape;
+        _sidebarFile = _file;
+        _balances.Clear();
         Nav.MenuItems.Clear();
         foreach (var (title, kinds) in new[] { ("Spending", new[] { AccountKind.Checking, AccountKind.Cash }), ("Savings", [AccountKind.Savings]), ("Credit", [AccountKind.Credit]) })
         {
@@ -473,6 +526,17 @@ public sealed partial class MainWindow : Window
         // The page on screen is gone (its account was closed or deleted) or nothing was shown yet.
         if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectFirstAccount(); }
         else if (reloadView) ShowPage(keep.Tag, force: true);
+    }
+
+    /// What the sidebar's account items were made from, and their balance text by account.
+    string? _sidebarShape;
+    LedgerFile? _sidebarFile;
+    readonly Dictionary<long, TextBlock> _balances = [];
+
+    static void ShowBalance(TextBlock text, long cents)
+    {
+        text.Text = Format.Money(cents);
+        text.Style = cents < 0 ? TextStyles.Negative : null;
     }
 
     /// The sidebar's backup line, only there when something needs doing. `settings` also reads the Settings page again.
@@ -497,9 +561,9 @@ public sealed partial class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition());
         grid.Children.Add(new TextBlock { Text = a.Closed ? $"{a.Name} (closed)" : a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-        var cents = _file!.EndingBalance(a.Id);
-        var balance = new TextBlock { Text = Format.Money(cents) };
-        if (cents < 0) balance.Style = TextStyles.Negative;
+        var balance = new TextBlock();
+        ShowBalance(balance, _file!.EndingBalance(a.Id));
+        _balances[a.Id] = balance;
         Grid.SetColumn(balance, 1);
         grid.Children.Add(balance);
         if (Prefs.ShowReconciledDates && a.LastReconciledOn is { } r)
@@ -515,7 +579,15 @@ public sealed partial class MainWindow : Window
         item.DragOver += (_, e) => e.AcceptedOperation = _dragId is { } d && d != a.Id ? DataPackageOperation.Move : DataPackageOperation.None;
         item.Drop += (_, _) => MoveAccount(a.Id);
 
+        // Made when it is opened, not with every sidebar item.
         var menu = new MenuFlyout();
+        menu.Opening += (_, _) => { if (menu.Items.Count == 0) FillAccountMenu(menu, a); };
+        item.ContextFlyout = menu;
+        return item;
+    }
+
+    void FillAccountMenu(MenuFlyout menu, Account a)
+    {
         menu.Items.Add(MenuItem("Rename…", () => RenameAccount(a)));
         // The type decides which group the account is listed in.
         var types = new MenuFlyoutSubItem { Text = "Account Type" };
@@ -536,8 +608,6 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
-        item.ContextFlyout = menu;
-        return item;
     }
 
     static MenuFlyoutItem MenuItem(string text, Action click)
@@ -594,13 +664,22 @@ public sealed partial class MainWindow : Window
         var file = _file;
         Main.Content = tag switch
         {
-            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
+            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => Main.Content is AccountView v && v.AccountId == id && v.OpenFile == file
+                ? Kept(v, a.Name)
+                : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
             "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
             "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
             "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
             "settings" => Keep(file, () => new SettingsView(file, this)),
             _ => null,
         };
+    }
+
+    /// The register on screen is kept too, so Undo doesn't move it to the bottom, clear its search or leave Reconcile (review step 16).
+    static AccountView Kept(AccountView view, string name)
+    {
+        view.Refresh(name);
+        return view;
     }
 
     /// A page already on screen is kept, so Undo doesn't lose its tab, search or selection.
@@ -622,6 +701,7 @@ public sealed partial class MainWindow : Window
         _reselecting = true;
         Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, accountId));
         _reselecting = false;
+        Main.Content = null; // a new register, without the search that found the entry
         ShowPage(accountId, force: true);
         if (Main.Content is AccountView v) v.JumpTo = txnId;
     }

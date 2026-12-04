@@ -1,5 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using uniffi.ledger_core;
 
@@ -121,6 +122,9 @@ sealed partial class ReconcileStartDialog : Dialog
         Grid.SetColumn(date, 1);
         Grid.SetColumn(category, 2);
         foreach (var e in new FrameworkElement[] { amount, date, category }) g.Children.Add(e);
+        AutomationProperties.SetName(amount, $"{label} amount");
+        AutomationProperties.SetName(date, $"{label} date");
+        AutomationProperties.SetName(category, $"{label} category");
         return new StackPanel { Spacing = 8, Children = { new TextBlock { Text = label }, g } };
     }
 

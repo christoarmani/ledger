@@ -15,6 +15,7 @@ public sealed class PayeeItem
     public string Amount { get; init; } = "";
     public string Category { get; init; } = "";
     public string LastUsed { get; init; } = "";
+    public override string ToString() => Rows.Spoken(Name, Amount, Category, LastUsed.Length > 0 ? $"last used {LastUsed}" : "");
 }
 
 /// Wireframe 10, like PayeesView in mac/Ledger/PayeesCategories.swift. Changes here never touch register entries, except
@@ -35,7 +36,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         Rows.Setup(List);
         _file = file;
         _changed = changed;
-        Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Rows.Headings(Header);
         Loaded += (_, _) => Reload();
     }
 
