@@ -26,12 +26,13 @@ struct PayeesView: View {
         VStack(spacing: 0) {
             Table(payees, selection: $selection) {
                 TableColumn("Name", value: \.name)
+                // Text left, numbers right, money at the edge like the register (Chris, 2026-12-04).
+                TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
+                TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
                 TableColumn("Last Amount") { p in
                     MoneyCell(p.amountCents)
                 }
                 .width(110)
-                TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
-                TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
             }
             .monospacedDigit()
             .contextMenu(forSelectionType: Int64.self) { ids in
