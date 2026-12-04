@@ -129,8 +129,8 @@ public sealed partial class SettingsView : UserControl, IFilePage
         {
             var status = _file.BackupStatus(Today);
             var folder = _file.Setting("backup.folder");
-            BackupRow.Description = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.\n"
-                + (folder is null ? "No folder chosen" : $"Folder: {folder}");
+            BackupRow.Description = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.";
+            FolderRow.Description = folder ?? "None chosen";
             var payees = _file.Payees("").Length;
             PayeesText.Text = $"{Format.Count(payees, "payee", "payees")} remembered for autofill";
             var categories = _file.Categories("", CategoryFilter.All).Count(c => c.Kind != "transfer");

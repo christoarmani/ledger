@@ -36,6 +36,10 @@
                     <RadioMenuFlyoutItem x:Name="SizeMedium" Text="Medium" GroupName="TextSize" Click="TextSize_Click" Tag="Medium" />
                     <RadioMenuFlyoutItem x:Name="SizeLarge" Text="Large" GroupName="TextSize" Click="TextSize_Click" Tag="Large" />
                 </MenuFlyoutSubItem>
+                <MenuFlyoutSeparator />
+                <!-- Also in Settings > Display; each shows what the other changed. -->
+                <ToggleMenuFlyoutItem x:Name="ReconciledItem" Text="Show Reconciled Dates in Sidebar" Click="ShowReconciled_Click" />
+                <ToggleMenuFlyoutItem x:Name="ClosedItem" Text="Show Closed Accounts" Click="ShowClosed_Click" />
             </MenuBarItem>
             <MenuBarItem Title="Manage">
                 <MenuFlyoutItem x:Name="ManageScheduledItem" Text="Scheduled" Tag="scheduled" Click="Manage_Click" />

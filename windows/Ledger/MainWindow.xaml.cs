@@ -845,15 +845,28 @@ public sealed partial class MainWindow : Window
         // All off first: checking one that was checked before, and lost it to another by a click, does nothing.
         foreach (var item in new[] { SizeSmall, SizeMedium, SizeLarge }) item.IsChecked = false;
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
+        ReconciledItem.IsChecked = Prefs.ShowReconciledDates;
+        ClosedItem.IsChecked = Prefs.ShowClosedAccounts;
         (Main.Content as SettingsView)?.ShowPrefs();
     }
 
     void TextSize_Click(object sender, RoutedEventArgs e) => SetTextSize(Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag));
 
+    void ShowReconciled_Click(object sender, RoutedEventArgs e) => SetShowReconciled(ReconciledItem.IsChecked);
+
+    /// Hiding closed accounts can take away the register on screen, so a half-typed entry is asked about first.
+    async void ShowClosed_Click(object sender, RoutedEventArgs e)
+    {
+        var show = ClosedItem.IsChecked;
+        if (!await MayLeave()) { ShowPrefs(); return; } // the click has already changed the check
+        SetShowClosed(show);
+    }
+
     internal void SetShowClosed(bool show)
     {
         Prefs.ShowClosedAccounts = show;
         Prefs.Save();
+        ShowPrefs();
         Refresh();
     }
 
@@ -861,6 +874,7 @@ public sealed partial class MainWindow : Window
     {
         Prefs.ShowReconciledDates = show;
         Prefs.Save();
+        ShowPrefs();
         Refresh(reloadView: false);
     }
 

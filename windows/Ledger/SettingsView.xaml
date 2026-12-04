@@ -119,12 +119,15 @@
 
                 <TextBlock x:Name="BackupHeading" Text="Backup" Style="{StaticResource GroupHeading}" />
                 <InfoBar x:Name="Problem" Severity="Warning" IsClosable="False" />
+                <!-- Two cards, as on the Mac: the switch, and the folder it backs up to (Chris, 2026-12-04). -->
                 <local:SettingsRow x:Name="BackupRow" Glyph="&#xE895;" Title="Daily automatic backup">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                        <Button Content="Choose…" MinWidth="120" Click="Choose_Click" AutomationProperties.Name="Choose backup folder" />
                         <TextBlock Text="{x:Bind OnOff(Daily.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
                         <ToggleSwitch x:Name="Daily" Style="{StaticResource BareSwitch}" Toggled="Daily_Toggled" AutomationProperties.Name="Daily automatic backup" />
                     </StackPanel>
+                </local:SettingsRow>
+                <local:SettingsRow x:Name="FolderRow" Glyph="&#xE8B7;" Title="Backup folder">
+                    <Button Content="Choose…" MinWidth="120" Click="Choose_Click" AutomationProperties.Name="Choose backup folder" />
                 </local:SettingsRow>
                 <local:SettingsRow Glyph="&#xE74E;" Title="Back up now" Description="Save a copy of this file wherever you like">
                     <Button Content="Back Up Now…" MinWidth="120" Click="BackUp_Click" />
