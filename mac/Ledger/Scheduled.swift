@@ -16,6 +16,9 @@ struct ScheduledView: View {
     @State private var pickingMonth = false
     /// The year the month picker shows; picking a month is what moves the page.
     @State private var pickYear = 2026
+    /// Row highlight on each tab, like Payees.
+    @State private var selectedEntry: Int64?
+    @State private var selectedSchedule: Int64?
 
     private var monthTitle: String {
         "\(Format.calendar.monthSymbols[(month.month ?? 1) - 1]) \(String(month.year ?? 0))"
@@ -128,7 +131,7 @@ struct ScheduledView: View {
                 Spacer()
             }
             .padding(12)
-            Table(entered?.transactions ?? []) {
+            Table(entered?.transactions ?? [], selection: $selectedEntry) {
                 TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
                 TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
                 TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
@@ -158,7 +161,7 @@ struct ScheduledView: View {
     }
 
     private var allTable: some View {
-        Table(schedules) {
+        Table(schedules, selection: $selectedSchedule) {
             TableColumn("Status") { s in cell(s.input.active ? "Active" : "Paused", s) }.width(56)
             TableColumn("Name") { s in cell(s.input.name, s) }
             TableColumn("Pay To/Receive From") { s in cell(Self.payee(s.input), s) }
