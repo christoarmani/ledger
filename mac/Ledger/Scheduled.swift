@@ -3,6 +3,7 @@ import SwiftUI
 /// Wireframes 7 and 8: what schedules entered this month, and every schedule. Replaces the register.
 struct ScheduledView: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
     private enum Tab { case month, all }
     @State private var tab = Tab.all
     @State private var month = Format.calendar.dateComponents([.year, .month], from: Date())
@@ -99,7 +100,10 @@ struct ScheduledView: View {
     }
 
     @ViewBuilder private func goItem(_ title: String, _ t: Txn) -> some View {
-        Button(title) { model.jump = .init(accountId: t.accountId, txnId: t.id) }
+        Button(title) {
+            model.jump = .init(accountId: t.accountId, txnId: t.id)
+            openWindow(id: "main")  // the register is in the main window
+        }
     }
 
     /// On All, Go to Transaction means what the schedule made last; a Group made several.

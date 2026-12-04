@@ -105,6 +105,7 @@ struct LedgerApp: App {
                 Toggle("Show Reconciled Dates", isOn: $showReconciled)
                 Toggle("Show Closed Accounts", isOn: $showClosed)
             }
+            CommandMenu("Manage") { ManageMenu(model: model) }
             CommandGroup(replacing: .undoRedo) {
                 // Named after the change in the file, greyed when there is none. While typing it may undo the typing, so it is plain "Undo".
                 Button(model.typing || model.undoLabel?.isEmpty != false ? "Undo" : "Undo \(model.undoLabel ?? "")") {
@@ -128,6 +129,23 @@ struct LedgerApp: App {
         Settings {
             SettingsView(model: model, updater: updater, updates: updates)
         }
+
+        // Scheduled, Payees and Categories: one window with its own sidebar, opened from the Manage menu.
+        Window("Manage", id: "manage") {
+            Group {
+                if let file = model.file {
+                    ManageView(model: model).id(ObjectIdentifier(file))
+                } else {
+                    ContentUnavailableView("No File Open", systemImage: "doc")
+                }
+            }
+            .id(dateStyle)  // rebuilt so every date follows Settings > Date format
+            .font(TextSize.body(textSize))
+            .frame(minWidth: 640, minHeight: 420)
+        }
+        .windowToolbarStyle(.unifiedCompact)  // short title bar with a small title, like Settings (Chris, 2026-12-04)
+        .defaultSize(width: 1100, height: 600)  // wide enough for Scheduled's columns without a scroll bar
+        .commandsRemoved()  // opens from the Manage menu, not the Window menu
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
             if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle) }

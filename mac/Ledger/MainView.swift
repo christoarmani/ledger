@@ -28,10 +28,6 @@ struct MainView: View {
     /// Shown at the bottom of the sidebar only when backups have a problem (Chris, 2026-12-02: stock Label).
     @State private var backupProblem: String?
     @AppStorage(DateStyle.key) private var dateStyle = 0
-    /// Sidebar tag for the Scheduled row (account ids are positive).
-    private static let scheduled: Int64 = -100
-    private static let payees: Int64 = -101
-    private static let categories: Int64 = -102
 
     private static let groups: [(String, Set<AccountKind>)] = [
         ("Spending", [.checking, .cash]), ("Savings", [.savings]), ("Credit", [.credit]),
@@ -68,11 +64,6 @@ struct MainView: View {
                             }
                         }
                     }
-                    Section {
-                        Label("Scheduled", systemImage: "calendar").tag(Self.scheduled)
-                        Label("Payees", systemImage: "person.2").tag(Self.payees)
-                        Label("Categories", systemImage: "folder").tag(Self.categories)
-                    }
                 }
                 .listStyle(.sidebar)
                 .task(id: model.revision) {
@@ -106,13 +97,7 @@ struct MainView: View {
             }
         } detail: {
             Group {
-                if selection == Self.scheduled {
-                    ScheduledView(model: model).navigationTitle("Scheduled")
-                } else if selection == Self.payees {
-                    PayeesView(model: model).navigationTitle("Payees")
-                } else if selection == Self.categories {
-                    CategoriesView(model: model).navigationTitle("Categories")
-                } else if let a = model.accounts.first(where: { $0.id == selection }) {
+                if let a = model.accounts.first(where: { $0.id == selection }) {
                     RegisterView(model: model, reg: RegisterState(accountId: a.id), canTransfer: canTransfer) { transfer = true }
                         .id(a.id)
                         .navigationTitle(a.name)
@@ -124,7 +109,7 @@ struct MainView: View {
             .id(dateStyle)  // rebuilt so every date follows Settings > Date format
         }
         .onChange(of: selection) { highlighted = selection }
-        .onChange(of: model.jump) { _, j in if let j { selection = j.accountId } }
+        .onChange(of: model.jump, initial: true) { _, j in if let j { selection = j.accountId } }  // initial: a jump from Manage can reopen this window
         .sheet(isPresented: $model.exporting) { ExportSheet(model: model).textControlSize() }
         .sheet(isPresented: $model.creatingAccount) { NewAccountSheet(model: model).textControlSize() }
         .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -133,6 +118,56 @@ struct MainView: View {
         .sheet(isPresented: $model.movingAccounts) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }
         .sheet(isPresented: $transfer) {
             if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
+        }
+    }
+}
+
+/// The pages of the Manage window: lists that change a few times a year, kept out of the accounts sidebar (Chris, 2026-12-04).
+enum ManagePage: String, CaseIterable, Identifiable {
+    case scheduled, payees, categories
+    static let key = "managePage"
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .scheduled: "Scheduled"; case .payees: "Payees"; case .categories: "Categories" }
+    }
+    var symbol: String {
+        switch self { case .scheduled: "calendar"; case .payees: "person.2"; case .categories: "folder" }
+    }
+}
+
+/// The Manage menu: each item opens the one Manage window at its page.
+struct ManageMenu: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage(ManagePage.key) private var page = ManagePage.scheduled
+
+    var body: some View {
+        ForEach(ManagePage.allCases) { p in
+            Button(p.title) { page = p; openWindow(id: "manage") }.disabled(model.file == nil)
+        }
+    }
+}
+
+/// One window for Scheduled, Payees and Categories, with a fixed sidebar like the Settings window's.
+struct ManageView: View {
+    let model: AppModel
+    @AppStorage(ManagePage.key) private var page = ManagePage.scheduled
+
+    var body: some View {
+        NavigationSplitView {
+            List(ManagePage.allCases, selection: Binding(get: { page }, set: { if let p = $0 { page = p } })) {
+                Label($0.title, systemImage: $0.symbol).tag($0)
+            }
+            .listStyle(.sidebar)
+            .textControlSize()
+            .navigationSplitViewColumnWidth(200)  // fixed, with no sidebar button, like Settings (Chris, 2026-12-04)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            switch page {
+            case .scheduled: ScheduledView(model: model).navigationTitle("Scheduled")
+            case .payees: PayeesView(model: model).navigationTitle("Payees")
+            case .categories: CategoriesView(model: model).navigationTitle("Categories")
+            }
         }
     }
 }
