@@ -41,6 +41,7 @@ struct ReadRow: View {
 
     var body: some View {
         let t = row
+        let reconciled = t.cleared == .reconciled
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(Format.date(t.date)).frame(width: Col.date, alignment: .leading)
@@ -50,8 +51,9 @@ struct ReadRow: View {
                 Text(t.cleared.letter).frame(width: Col.clr)
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
-                    .foregroundStyle(row.balanceCents < 0 ? .red : .primary)
+                    .foregroundStyle(row.balanceCents < 0 ? .red : reconciled ? .secondary : .primary)
             }
+            .foregroundStyle(reconciled ? .secondary : .primary)  // greyed, like paused schedules and hidden categories
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
                 Text(t.category).foregroundStyle(.secondary).lineLimit(1).frame(width: Col.category, alignment: .leading)
