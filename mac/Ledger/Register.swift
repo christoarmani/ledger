@@ -78,6 +78,7 @@ struct ReadRow: View {
 
     var body: some View {
         let t = row
+        let reconciled = t.cleared == .reconciled
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(Format.date(t.date)).frame(width: Col.date, alignment: .leading)
@@ -89,8 +90,9 @@ struct ReadRow: View {
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
                     .foregroundStyle(.green)  // deposits in green, as in Quicken (Chris 2026-12-04)
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
-                    .foregroundStyle(row.balanceCents < 0 ? .red : .primary)
+                    .foregroundStyle(row.balanceCents < 0 ? .red : reconciled ? .secondary : .primary)
             }
+            .foregroundStyle(reconciled ? .secondary : .primary)  // greyed, like paused schedules and hidden categories
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
                 Text(t.category).foregroundStyle(.secondary).lineLimit(1).frame(width: Col.category, alignment: .leading)
@@ -104,7 +106,33 @@ struct ReadRow: View {
     }
 }
 
-enum Field: Hashable { case date, chk, payee, payment, deposit, category, memo }
+extension View {
+    /// A mistake in this field, in a popover next to it (inline errors, SPEC Messages). Nothing to dismiss: typing clears it.
+    func fieldError(_ reg: RegisterState, _ field: Field) -> some View {
+        popover(isPresented: Binding(get: { reg.fieldError?.field == field }, set: { if !$0 { reg.fieldError = nil } }), arrowEdge: .bottom) {
+            Text(reg.fieldError?.message ?? "").padding()
+        }
+    }
+}
+
+/// Column labels over the register, on ReadRow's widths and padding (approved by Chris 2026-12-04).
+struct RegisterHeader: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Date").frame(width: Col.date, alignment: .leading)
+            Text("Chk #").frame(width: Col.chk, alignment: .leading)
+            Text("Payee").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Payment").frame(width: Col.amount, alignment: .trailing)
+            Text("Clr").frame(width: Col.clr)
+            Text("Deposit").frame(width: Col.amount, alignment: .trailing)
+            Text("Balance").frame(width: Col.balance, alignment: .trailing)
+        }
+        .font(TextSize.secondary())
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+    }
+}
 
 struct EditRow: View {
     @Bindable var reg: RegisterState
@@ -118,24 +146,23 @@ struct EditRow: View {
         let split = reg.draft.keptSplits != nil
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                TextField("Date", text: $reg.draft.date).frame(width: Col.date).focused($focus, equals: .date)
+                TextField("Date", text: $reg.draft.date).frame(width: Col.date).focused($focus, equals: .date).fieldError(reg, .date)
                     .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in shiftDate(k.characters); return .handled }
                 TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
                 SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames).focused($focus, equals: .payee)
                 TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
-                    .focused($focus, equals: .payment).disabled(split)
+                    .focused($focus, equals: .payment).disabled(split).fieldError(reg, .payment)
                 ClrMenu(selection: $reg.draft.cleared, bordered: true)
                 TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
-                    .focused($focus, equals: .deposit).disabled(split)
-                Color.clear.frame(width: Col.balance, height: 1)
+                    .focused($focus, equals: .deposit).disabled(split).fieldError(reg, .deposit)
+                Button("Save", action: onSave).controlSize(.small).frame(width: Col.balance, alignment: .leading)
             }
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
                 SuggestField(title: "Category", text: $reg.draft.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: Col.category)
-                    .focused($focus, equals: .category).disabled(split)
+                    .focused($focus, equals: .category).disabled(split).fieldError(reg, .category)
                 Button("Split…", action: onSplit).controlSize(.small)
                 TextField("Memo", text: $reg.draft.memo).focused($focus, equals: .memo)
-                Button("Save", action: onSave).controlSize(.small)
             }
         }
         .textFieldStyle(.roundedBorder)
@@ -146,6 +173,8 @@ struct EditRow: View {
         .onSubmit { if NSApp.currentEvent?.type == .keyDown { onSave() } }
         .onExitCommand(perform: onCancel)
         .onChange(of: focus) { old, _ in if old == .payee { onPayeeDone() } }
+        .onChange(of: reg.fieldError) { _, e in if let f = e?.field { focus = f } }
+        .onChange(of: reg.draft) { reg.fieldError = nil }  // typing fixes it, so the message goes
     }
 
     func shiftDate(_ k: String) {
@@ -179,6 +208,8 @@ struct RegisterView: View {
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: reg.payeeDone, onSplit: { splitting = true }) },
                               open: open, menu: menu, setCleared: setCleared)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
+                    // Runs up under the toolbar, so macOS 26 draws its scroll edge over the rows and the header, like Relabel.
+                    .ignoresSafeArea(.container, edges: .top)
             }
         }
             .searchable(text: $reg.filter, placement: .toolbar, prompt: reg.allAccounts ? "Search All Accounts" : "Filter Register")
@@ -279,7 +310,10 @@ struct RegisterView: View {
         do throws(DraftError) {
             guard let change = try reg.saving() else { return }
             attempt(change, then: { reload(); then() })
-        } catch { model.alert = error.message }
+        } catch {
+            // Shown next to its field (the cursor goes there too); anything else as an alert.
+            if error.field != nil { reg.fieldError = error } else { model.alert = error.message }
+        }
     }
 
     /// Esc.

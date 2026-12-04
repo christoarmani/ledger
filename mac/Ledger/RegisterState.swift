@@ -92,7 +92,10 @@ final class RegisterState {
         version += 1
     }
 
-    func endEdit() { editing = nil; version += 1 }
+    func endEdit() { editing = nil; fieldError = nil; version += 1 }
+
+    /// A mistake found on Save, shown next to its field until the draft changes.
+    var fieldError: DraftError?
 
     /// True for a new row nobody has typed in. A date or Clr alone isn't an entry.
     var isBlankNew: Bool {
@@ -105,13 +108,13 @@ final class RegisterState {
 
     /// The core input for the draft, or a message saying what's wrong.
     func input() -> Result<TxnInput, DraftError> {
-        guard let date = Format.iso(draft.date) else { return .failure(DraftError("Enter the date as \(DateStyle.current.hint).")) }
+        guard let date = Format.iso(draft.date) else { return .failure(DraftError("Enter the date as \(DateStyle.current.hint).", field: .date)) }
         let pay = draft.payment.isEmpty ? 0 : parseMoney(text: draft.payment)
         let dep = draft.deposit.isEmpty ? 0 : parseMoney(text: draft.deposit)
-        guard let pay, let dep else { return .failure("Enter the amount as a number, like 12.50.") }
+        guard let pay, let dep else { return .failure(DraftError("Enter the amount as a number, like 12.50.", field: pay == nil ? .payment : .deposit)) }
         // 0.00 is fine when typed. A split entry's amount comes from its lines.
         if draft.keptSplits == nil, draft.payment.isEmpty, draft.deposit.isEmpty {
-            return .failure("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.")
+            return .failure(DraftError("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", field: .payment))
         }
         let amount = dep - pay
         var splits: [SplitInput]
@@ -120,7 +123,7 @@ final class RegisterState {
             splits = kept
         } else {
             var line = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: amount, memo: "")
-            do { try line.setCategory(draft.category, categoryIds, transferIds) } catch { return .failure(error) }
+            do { try line.setCategory(draft.category, categoryIds, transferIds) } catch { return .failure(DraftError(error.message, field: .category)) }
             splits = [line]
         }
         return .success(TxnInput(accountId: accountId, date: date, chkNo: draft.chk.trimmingCharacters(in: .whitespaces),
@@ -213,10 +216,15 @@ extension SplitInput {
     }
 }
 
-struct DraftError: Error, ExpressibleByStringLiteral {
+/// The edit row's fields, for focus and for where a mistake is shown.
+enum Field: Hashable { case date, chk, payee, payment, deposit, category, memo }
+
+struct DraftError: Error, Equatable, ExpressibleByStringLiteral {
     let message: String
+    /// The edit row's field the mistake is in, if it's in one.
+    var field: Field?
     init(stringLiteral value: String) { message = value }
-    init(_ m: String) { message = m }
+    init(_ m: String, field: Field? = nil) { message = m; self.field = field }
 }
 
 struct Draft: Equatable {

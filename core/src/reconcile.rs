@@ -189,7 +189,7 @@ impl Ledger {
         service_charge: Option<StatementLine>,
         interest: Option<StatementLine>,
     ) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Start Reconcile", |t| {
             if session_in(t.conn(), account)?.is_some() {
                 return invalid("A reconcile is already in progress for this account");
             }
@@ -220,7 +220,7 @@ impl Ledger {
         if diff == 0 {
             return Ok(0);
         }
-        self.mutate(|t| {
+        self.mutate("Add Opening Adjustment", |t| {
             let last: Option<NaiveDate> = t.conn().query_row("SELECT last_reconciled_on FROM accounts WHERE id = ?1", [account], |r| r.get(0))?;
             let id = add_in(
                 t,
@@ -249,7 +249,7 @@ impl Ledger {
         service_charge: Option<StatementLine>,
         interest: Option<StatementLine>,
     ) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Edit Statement", |t| {
             let (_, sc, int, _) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             let prior = match prior {
                 Some(p) => p,
@@ -280,7 +280,7 @@ impl Ledger {
 
     /// Tick / untick one entry during a reconcile.
     pub fn toggle_cleared(&mut self, txn: i64) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Tick Entry", |t| {
             let x = load_txn(t.conn(), txn)?;
             let next = match x.cleared {
                 Cleared::None => Cleared::Cleared,
@@ -293,7 +293,7 @@ impl Ledger {
 
     /// Mark All: ticks every unreconciled entry dated on or before the statement date.
     pub fn mark_all(&mut self, account: i64) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Mark All Cleared", |t| {
             let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2", params![account, s.statement_date])?;
             for id in ids {
@@ -311,7 +311,7 @@ impl Ledger {
 
     /// Cancel: removes the service charge and interest entries, unticks this session's ticks, ends the session.
     pub fn cancel_reconcile(&mut self, account: i64) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Cancel Reconcile", |t| {
             let (_, sc, int, ticks) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             for id in [sc, int].into_iter().flatten() {
                 match delete_in(t, id, true) {
@@ -338,7 +338,7 @@ impl Ledger {
             return invalid("The difference isn't zero");
         }
         let old_day: Option<u32> = self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok());
-        self.mutate(|t| {
+        self.mutate("Reconcile", |t| {
             let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             // The statement day to come back to. A 30th that landed on 2/28 keeps 30; choosing a month-end means month-ends.
             let d = s.statement_date;
@@ -377,7 +377,7 @@ impl Ledger {
         if diff == 0 {
             return Ok(None);
         }
-        self.mutate(|t| {
+        self.mutate("Update Balance", |t| {
             add_in(
                 t,
                 &TxnInput {

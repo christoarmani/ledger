@@ -105,6 +105,7 @@ struct ImportCheckView: View {
     let report: ImportReport
     @State private var typed: [String: String] = [:]
     @State private var confirmCancel = false
+    @State private var askClosed = false
 
     private var accounts: [AccountReport] { report.accounts.filter { !$0.placeholder } }
     private func off(_ a: AccountReport) -> Int64? {
@@ -161,13 +162,14 @@ struct ImportCheckView: View {
                     if typed.values.contains(where: { !$0.isEmpty }) { confirmCancel = true } else { model.cancelImport() }
                 }
                 .keyboardShortcut(.cancelAction)
-                Button("Done") { model.finishImport() }
+                Button("Done") { askClosed = true }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(matched != accounts.count)
             }
             .padding(20)
         }
+        .sheet(isPresented: $askClosed) { ClosedAccountsSheet(model: model, accounts: accounts).textControlSize() }
         .confirmationDialog("Cancel this import?", isPresented: $confirmCancel) {
             Button("Cancel Import", role: .destructive) { model.cancelImport() }
             Button("Keep Checking", role: .cancel) {}
@@ -212,6 +214,39 @@ struct ExportSheet: View {
             dismiss()
         } catch {
             self.error = AppModel.message(error)
+        }
+    }
+}
+
+/// After the balance check: a QIF export doesn't say which accounts are closed (as on Windows).
+struct ClosedAccountsSheet: View {
+    let model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    struct Item: Identifiable { let account: AccountReport; var ticked = false; var id: Int64 { account.id } }
+    @State private var items: [Item]
+
+    init(model: AppModel, accounts: [AccountReport]) {
+        self.model = model
+        _items = State(initialValue: accounts.map { Item(account: $0) })
+    }
+
+    var body: some View {
+        FormSheet(title: "Which accounts are closed?", main: "Done", action: {
+            let closed = items.filter(\.ticked).map(\.id)
+            dismiss()
+            model.finishImport()
+            if !closed.isEmpty { model.run { f in for id in closed { try f.setAccountClosed(id: id, closed: true) } } }
+        }) {
+            Section {
+                ForEach($items) { $i in
+                    Toggle(isOn: $i.ticked) {
+                        Text(i.account.name)
+                        Text(Format.money(i.account.endingBalanceCents)).monospacedDigit()
+                    }
+                }
+            } footer: {
+                Text("Quicken’s export doesn’t say. Closed accounts keep their entries but leave the sidebar. You can also do this later by right-clicking an account.")
+            }
         }
     }
 }

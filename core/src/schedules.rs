@@ -165,7 +165,7 @@ fn delete_lines(t: &mut Tx, id: i64) -> Result<()> {
 impl Ledger {
     pub fn create_schedule(&mut self, s: &ScheduleInput) -> Result<i64> {
         validate(s)?;
-        self.mutate(|t| {
+        self.mutate("New Schedule", |t| {
             let id = t.insert(
                 "schedules",
                 "INSERT INTO schedules (name, kind, frequency, anchor_day, next_due, active) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -178,7 +178,7 @@ impl Ledger {
 
     pub fn edit_schedule(&mut self, id: i64, s: &ScheduleInput) -> Result<()> {
         validate(s)?;
-        self.mutate(|t| {
+        self.mutate("Edit Schedule", |t| {
             t.change(
                 "schedules",
                 id,
@@ -192,7 +192,7 @@ impl Ledger {
 
     /// Deletes the schedule. Entries it already made stay (they just lose their link to it).
     pub fn delete_schedule(&mut self, id: i64) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Delete Schedule", |t| {
             let made = ids(t.conn(), "SELECT id FROM transactions WHERE schedule_id = ?1", [id])?;
             for x in made {
                 t.change("transactions", x, "UPDATE transactions SET schedule_id = NULL, occurrence_date = NULL WHERE id = ?1", [x])?;
@@ -238,7 +238,7 @@ impl Ledger {
             return Ok(0);
         }
         let scheds: Vec<Schedule> = due.into_iter().map(|id| self.schedule(id)).collect::<Result<_>>()?;
-        self.mutate(|t| {
+        self.mutate("Enter Scheduled Entries", |t| {
             let mut made = 0;
             for s in &scheds {
                 let mut d = s.input.next_due;

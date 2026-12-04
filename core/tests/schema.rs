@@ -1,4 +1,4 @@
-use ledger_core::{Error, Ledger};
+use ledger_core::{AccountKind, Error, Ledger};
 use rusqlite::Connection;
 
 fn tmp() -> (tempfile::TempDir, std::path::PathBuf) {
@@ -12,15 +12,15 @@ fn create_open_roundtrip_and_migration_idempotent() {
     let (_d, p) = tmp();
     {
         let mut l = Ledger::create(&p).unwrap();
-        assert_eq!(l.schema_version().unwrap(), 3);
+        assert_eq!(l.schema_version().unwrap(), 4);
         l.set_setting("k", Some("v")).unwrap();
     }
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 3);
+    assert_eq!(l.schema_version().unwrap(), 4);
     assert_eq!(l.setting("k").unwrap().as_deref(), Some("v"));
     drop(l);
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 3);
+    assert_eq!(l.schema_version().unwrap(), 4);
     assert!(Ledger::create(&p).is_err(), "create must not overwrite");
 }
 
@@ -64,9 +64,9 @@ fn mutate_and_undo() {
     let (_d, p) = tmp();
     let mut l = Ledger::create(&p).unwrap();
     let id = l
-        .mutate(|t| t.insert("accounts", "INSERT INTO accounts (name, kind) VALUES ('A', 'cash')", []))
+        .mutate("New Account", |t| t.insert("accounts", "INSERT INTO accounts (name, kind) VALUES ('A', 'cash')", []))
         .unwrap();
-    l.mutate(|t| t.change("accounts", id, "UPDATE accounts SET name = 'B' WHERE id = ?1", [id])).unwrap();
+    l.mutate("Rename Account", |t| t.change("accounts", id, "UPDATE accounts SET name = 'B' WHERE id = ?1", [id])).unwrap();
     let name = |l: &Ledger| l.accounts().unwrap().into_iter().find(|a| a.id == id).map(|a| a.name);
     assert_eq!(name(&l).as_deref(), Some("B"));
     l.undo().unwrap();
@@ -86,7 +86,7 @@ fn version_2_file_gets_the_balance_indexes() {
         c.pragma_update(None, "user_version", 2).unwrap();
     }
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 3);
+    assert_eq!(l.schema_version().unwrap(), 4);
     drop(l);
     let c = Connection::open(&p).unwrap();
     let cols = |idx: &str| -> Vec<String> {
@@ -95,4 +95,22 @@ fn version_2_file_gets_the_balance_indexes() {
     };
     assert_eq!(cols("splits_transaction"), ["transaction_id", "amount_cents"]);
     assert_eq!(cols("transactions_account_cleared"), ["account_id", "cleared"]);
+}
+
+#[test]
+fn undo_is_named_for_the_edit_menu() {
+    let (_d, p) = tmp();
+    let mut l = Ledger::create(&p).unwrap();
+    assert_eq!(l.undo_label().unwrap(), None);
+    let id = l.create_account("Checking", AccountKind::Checking).unwrap();
+    l.rename_account(id, "Main").unwrap();
+    assert_eq!(l.undo_label().unwrap().as_deref(), Some("Rename Account"));
+    l.undo().unwrap();
+    assert_eq!(l.undo_label().unwrap().as_deref(), Some("New Account"));
+    l.set_account_closed(id, true).unwrap();
+    assert_eq!(l.undo_label().unwrap().as_deref(), Some("Close Account"));
+    drop(l);
+    // A change made before version 4 has no name.
+    Connection::open(&p).unwrap().execute("UPDATE undo_log SET label = NULL", []).unwrap();
+    assert_eq!(Ledger::open(&p).unwrap().undo_label().unwrap().as_deref(), Some(""));
 }

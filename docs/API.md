@@ -10,14 +10,14 @@ Conventions:
 - **Dates** are `"YYYY-MM-DD"` strings. The apps show them as M/D/YYYY.
 - **Errors** are `LedgerError`: `AlreadyOpen`, `TooNew`, `Reconciled`, `NotFound`, `Invalid` (with a message
   that can be shown to the user), `NothingToUndo`, `Db`, `Io`.
-- Every change is one undo step; `undo()` reverses the latest one (last 50 kept). Import and restore aren't undoable.
+- Every change is one undo step; `undo()` reverses the latest one (last 50 kept). Import and restore aren't undoable. `undo_label()` names it for the Edit menu ("Delete Payee", "Reconcile"); None when there is nothing to undo, "" for a change made before file version 4.
 
 ## Files
 | Call | Notes |
 |---|---|
 | `LedgerFile.create(path)` / `LedgerFile.open(path)` | A second open of an open file fails with `AlreadyOpen`. A file from a newer Ledger fails with `TooNew`. |
 | `import_qif(qif_path, out_path, details_path?, today)` | Makes a **new** file. Returns the open file and an `ImportReport` (per-account balances, counts). |
-| `path()`, `undo()`, `can_undo()`, `setting(key)`, `set_setting(key, value?)`, `check_consistency()` | |
+| `path()`, `undo()`, `can_undo()`, `undo_label()`, `setting(key)`, `set_setting(key, value?)`, `check_consistency()` | |
 
 Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (0/12/18/24; no app sets it now, older files may have it), `transfer.to.<from id>` (the account id Transfer Money last sent to). The apps keep their own
 per-computer preferences (text size, last file) outside the `.ldg` file.
@@ -93,3 +93,5 @@ timing is measured in step 6; if over 100 ms, paging is added before Milestone 2
 File version 3 (`0003_balance_indexes.sql`) adds two indexes so balances read less: on an invented 50,000-entry
 account the ending balance sum went from 16 to 11 ms and the cleared and reconciled sums from 14–18 to 2–5 ms.
 Opening a version 2 file upgrades it; a Ledger from before version 3 refuses the file, so both apps ship it together.
+
+File version 4 (`0004_undo_label.sql`) adds the change's name to the undo log, for `undo_label()`. It ships with version 3.

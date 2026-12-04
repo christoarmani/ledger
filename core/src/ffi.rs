@@ -70,6 +70,10 @@ impl LedgerFile {
     pub fn can_undo(&self) -> Result<bool, Error> {
         self.l().can_undo()
     }
+    /// What Undo would reverse ("Delete Payee"), for the Edit menu; "" for a change made before file version 4.
+    pub fn undo_label(&self) -> Result<Option<String>, Error> {
+        self.l().undo_label()
+    }
     pub fn setting(&self, key: String) -> Result<Option<String>, Error> {
         self.l().setting(&key)
     }

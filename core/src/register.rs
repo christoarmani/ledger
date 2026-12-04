@@ -368,7 +368,7 @@ impl Ledger {
         if name.is_empty() {
             return invalid("Enter a name for the account.");
         }
-        let r = self.mutate(|t| {
+        let r = self.mutate("New Account", |t| {
             let order: i64 = t.conn().query_row("SELECT ifnull(max(sort_order), 0) + 1 FROM accounts", [], |r| r.get(0))?;
             t.insert(
                 "accounts",
@@ -384,13 +384,13 @@ impl Ledger {
         if name.is_empty() {
             return invalid("Enter a name for the account.");
         }
-        let r = self.mutate(|t| t.change("accounts", id, "UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name]));
+        let r = self.mutate("Rename Account", |t| t.change("accounts", id, "UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name]));
         name_taken(r, "an account", &name)
     }
 
     /// One undo step for all of `ids`. The kind decides an account's group in the sidebar and its first suggested statement date.
     pub fn set_account_kind(&mut self, ids: &[i64], kind: AccountKind) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Change Account Type", |t| {
             for id in ids {
                 t.change("accounts", *id, "UPDATE accounts SET kind = ?2 WHERE id = ?1", params![id, kind.as_str()])?;
             }
@@ -400,7 +400,7 @@ impl Ledger {
 
     /// Sets sidebar order to the order of `ids`.
     pub fn reorder_accounts(&mut self, ids: &[i64]) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate("Move Accounts", |t| {
             for (i, id) in ids.iter().enumerate() {
                 t.change("accounts", *id, "UPDATE accounts SET sort_order = ?2 WHERE id = ?1", params![id, i as i64 + 1])?;
             }
@@ -409,7 +409,7 @@ impl Ledger {
     }
 
     pub fn set_account_closed(&mut self, id: i64, closed: bool) -> Result<()> {
-        self.mutate(|t| t.change("accounts", id, "UPDATE accounts SET closed = ?2 WHERE id = ?1", params![id, closed]))
+        self.mutate(if closed { "Close Account" } else { "Reopen Account" }, |t| t.change("accounts", id, "UPDATE accounts SET closed = ?2 WHERE id = ?1", params![id, closed]))
     }
 
     pub fn accounts(&self) -> Result<Vec<Account>> {
@@ -437,22 +437,22 @@ impl Ledger {
     }
 
     pub fn add_transaction(&mut self, input: &TxnInput) -> Result<i64> {
-        self.mutate(|t| add_in(t, input))
+        self.mutate("New Entry", |t| add_in(t, input))
     }
 
     /// Replaces a transaction's fields and splits. Transfer mirrors follow.
     pub fn edit_transaction(&mut self, id: i64, input: &TxnInput, allow_reconciled: bool) -> Result<()> {
-        self.mutate(|t| edit_in(t, id, input, allow_reconciled))
+        self.mutate("Edit Entry", |t| edit_in(t, id, input, allow_reconciled))
     }
 
     /// Deletes the transaction and its whole transfer group.
     pub fn delete_transaction(&mut self, id: i64, allow_reconciled: bool) -> Result<()> {
-        self.mutate(|t| delete_in(t, id, allow_reconciled))
+        self.mutate("Delete Entry", |t| delete_in(t, id, allow_reconciled))
     }
 
     /// Void keeps the entry at 0.00; un-void restores the amounts. Acts on the whole transfer group.
     pub fn set_void(&mut self, id: i64, void: bool, allow_reconciled: bool) -> Result<()> {
-        self.mutate(|t| {
+        self.mutate(if void { "Void Entry" } else { "Unvoid Entry" }, |t| {
             let txn = load_txn(t.conn(), id)?;
             let g = group(t.conn(), &txn)?;
             guard(&g, allow_reconciled)?;
@@ -476,7 +476,7 @@ impl Ledger {
 
     /// Sets the Clr column. Not synced to the other side of a transfer.
     pub fn set_cleared(&mut self, id: i64, cleared: Cleared) -> Result<()> {
-        self.mutate(|t| set_cleared_in(t, id, cleared))
+        self.mutate("Change Clr", |t| set_cleared_in(t, id, cleared))
     }
 
     /// Transfer Money dialog: moves `amount_cents` (positive) from one account to another.
@@ -484,7 +484,7 @@ impl Ledger {
         if amount_cents <= 0 {
             return invalid("amount must be positive");
         }
-        self.add_transaction(&TxnInput {
+        self.mutate("Transfer Money", |t| add_in(t, &TxnInput {
             account_id: from,
             date,
             chk_no: "TXFR".into(),
@@ -492,7 +492,7 @@ impl Ledger {
             memo: memo.into(),
             cleared: Cleared::None,
             splits: vec![SplitInput { transfer_account_id: Some(to), amount_cents: -amount_cents, ..Default::default() }],
-        })
+        }))
     }
 
     // ---- queries ----
