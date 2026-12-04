@@ -64,12 +64,6 @@ public sealed partial class PayeesView : UserControl, IFilePage
                 List.SelectedItem = keep;
                 List.ScrollIntoView(keep);
             }
-            var months = _file.Setting("payees.auto_delete_months") ?? "0";
-            foreach (var i in ((MenuFlyout)AutoDeleteButton.Flyout).Items.OfType<RadioMenuFlyoutItem>())
-            {
-                i.IsChecked = (string)i.Tag == months;
-                if (i.IsChecked) AutoDeleteButton.Content = i.Text;
-            }
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the payees", e); }
     }
@@ -215,17 +209,21 @@ public sealed partial class PayeesView : UserControl, IFilePage
         Notice.Deleted($"“{payee.Name}”", "Register entries keep this payee.");
     }
 
-    /// As on the Mac, payees are only auto-deleted here, when a time is picked.
-    async void AutoDelete_Click(object sender, RoutedEventArgs e)
+    /// Like the Mac's Delete Unused Payees…: asks which period, then deletes once, as one Undo step (Chris, 2026-12-04).
+    async void DeleteUnused_Click(object sender, RoutedEventArgs e)
     {
-        var months = (string)((FrameworkElement)sender).Tag;
-        uint deleted = 0;
-        try
+        uint[] periods = [12, 18, 24];
+        var period = new RadioButtons { Header = "Delete payees you haven't used in", ItemsSource = periods.Select(m => $"{m} months").ToList(), SelectedIndex = 0 };
+        var note = new TextBlock
         {
-            _file.SetSetting("payees.auto_delete_months", months == "0" ? null : months);
-            if (months != "0") deleted = _file.ApplyPayeeAutoDelete(Format.Iso(Format.Today));
-        }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); }
+            Text = "Payees with no entries in that time are removed from the autofill list. Register entries keep their payee. Undo brings them back.",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var content = new StackPanel { Spacing = 12, Width = 400, Children = { period, note } };
+        if (!await Dialogs.Ask(XamlRoot, "Delete Unused Payees", content, "Delete")) return;
+        uint deleted;
+        try { deleted = _file.DeleteUnusedPayees(periods[Math.Max(0, period.SelectedIndex)], Format.Iso(Format.Today)); }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); return; }
         Changed();
         if (deleted > 0) Notice.Deleted(Format.Count(deleted, "unused payee", "unused payees"), "Register entries keep them.");
     }

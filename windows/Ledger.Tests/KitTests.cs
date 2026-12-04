@@ -451,8 +451,7 @@ public class CoreTests
             Assert.Equal((null, sav), (One("To savings").CategoryId, One("To savings").TransferAccountId));
             f.DeletePayee(One("To savings").Id);
 
-            f.SetSetting("payees.auto_delete_months", "12");
-            Assert.Equal(1u, f.ApplyPayeeAutoDelete("2026-12-02"));
+            Assert.Equal(1u, f.DeleteUnusedPayees(12, "2026-12-02"));
             Assert.Equal("Gas & Go", f.Payees("").Single().Name);
             Assert.Contains(f.RegisterLines(chk), r => r.Payee == "Old Shop"); // entries keep their payee
             f.Undo();

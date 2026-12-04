@@ -51,20 +51,8 @@
                       ContextRequested="List_ContextRequested" />
         </Grid>
         <Border Grid.Row="3" Style="{StaticResource PageFooter}">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="Delete payees not used for" VerticalAlignment="Center" />
-            <!-- A menu, not a ComboBox: arrow keys or the wheel on a closed ComboBox would pick, and so delete. -->
-            <DropDownButton x:Name="AutoDeleteButton" AutomationProperties.Name="Delete payees not used for">
-                <DropDownButton.Flyout>
-                    <MenuFlyout>
-                        <RadioMenuFlyoutItem Text="Off" Tag="0" GroupName="AutoDelete" Click="AutoDelete_Click" />
-                        <RadioMenuFlyoutItem Text="12 months" Tag="12" GroupName="AutoDelete" Click="AutoDelete_Click" />
-                        <RadioMenuFlyoutItem Text="18 months" Tag="18" GroupName="AutoDelete" Click="AutoDelete_Click" />
-                        <RadioMenuFlyoutItem Text="24 months" Tag="24" GroupName="AutoDelete" Click="AutoDelete_Click" />
-                    </MenuFlyout>
-                </DropDownButton.Flyout>
-            </DropDownButton>
-        </StackPanel>
+            <!-- Runs once, when asked; nothing deletes payees in the background (Chris, 2026-12-04). -->
+            <Button Content="Delete Unused Payees…" Click="DeleteUnused_Click" />
         </Border>
     </Grid>
 </UserControl>

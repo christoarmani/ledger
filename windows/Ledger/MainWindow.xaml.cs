@@ -444,7 +444,7 @@ public sealed partial class MainWindow : Window
             $"Syncing can damage a Ledger file while it is open. Keep your file in a folder that isn't synced, such as the Ledger folder in your user folder. Backups can still go to any folder.",
             goAhead, "Choose Another Folder");
 
-    /// Launch and date-change jobs: scheduled entries and the daily backup. Payee auto-delete runs on the Payees page.
+    /// Launch and date-change jobs: scheduled entries and the daily backup. Delete Unused Payees runs only from the Payees page.
     async Task RunDailyTasks()
     {
         if (_file is null) return;

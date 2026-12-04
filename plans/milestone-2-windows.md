@@ -36,7 +36,7 @@ must wait for step 6. If step 6 changes the core API, the app follows; the bindi
   `Reconciled` shows the SPEC wording and retries with `allowReconciled: true` on OK, `AlreadyOpen` shows
   "This file is already open", `TooNew`, `Db`, `Io` show a plain message.
 - **Per-computer preferences** (last file, text size, window size) in `%LOCALAPPDATA%\Ledger\settings.json`, not in the
-  `.ldg`. File-level settings (backup folder, payee auto-delete) use `setting`/`set_setting`.
+  `.ldg`. File-level settings (backup folder) use `setting`/`set_setting`.
 
 ## Steps
 
@@ -156,14 +156,14 @@ root, because the stock `ListViewItem` never paints its own Background. `Rows.Se
 Grid, which keeps rows off the footers, so the footers have no fill. New lists (steps 6 and 7) should use `Rows.Setup`.
 
 ### 6. Payees and Categories (screens 10, 11)
-- Payees: search, Edit, Merge/Rename, Delete, auto-delete Off/12/18/24 (`payees.auto_delete_months`).
+- Payees: search, Edit, Merge/Rename, Delete, Delete Unused Payees… (12/18/24 months).
 - Categories: tree shown by indent, search, All/Income/Expense filter, New Category, edit, Hide, Delete asking for a
   replacement when in use.
 
 Built 2026-12-02: both pages follow the Mac (M3.7, M3.8) and use the 5a look. Differences from the plan and wireframes:
-- Auto-delete runs only when a time is picked on the Payees page, as on the Mac. The step 1 launch job was removed.
-  Decided 2026-12-04: keep it one-time, as a "Delete Unused Payees…" action with a period (built on the Mac; Windows to follow).
-- The auto-delete choice is a menu button, not segments. Edit and Delete are toolbar buttons on Categories too.
+- Unused payees are deleted only when asked on the Payees page, as on the Mac. The step 1 launch job was removed.
+  Decided 2026-12-04: keep it one-time, as a "Delete Unused Payees…" action with a period (built on both, 2026-12-04).
+- Edit and Delete are toolbar buttons on Categories too.
 - The category outline can't be collapsed (the Mac's can).
 
 Matches core schema 2 (`e2f8b10`): a payee can remember an `[Account]`, and register autofill fills it in.
