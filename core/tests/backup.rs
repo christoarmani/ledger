@@ -157,3 +157,26 @@ fn an_empty_file_is_not_a_backup() {
     let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert!(!left.iter().any(|n| n.to_string_lossy().ends_with(".restore-tmp")), "{left:?}");
 }
+
+/// The file is made unchangeable (macOS `chflags uchg`), so the restore can't replace it.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_restore_that_cant_replace_the_file_leaves_it_alone() {
+    let (dir, mut l, folder) = setup();
+    let backup = folder.join("manual.ldg");
+    l.backup_to(&backup).unwrap();
+    l.create_account("After the backup", AccountKind::Savings).unwrap();
+    let path = dir.path().join("Dad.ldg");
+    let flag = |f: &str| assert!(std::process::Command::new("chflags").arg(f).arg(&path).status().unwrap().success());
+    flag("uchg");
+    let res = l.restore(&backup);
+    let blank_backup = l.backup_to(&folder.join("after.ldg"));
+    flag("nouchg");
+    // The original is untouched and open again, not copied over and not a blank ledger.
+    assert!(matches!(res, Err(Error::Io(_))), "{res:?}");
+    assert_eq!(l.accounts().unwrap().len(), 2);
+    assert!(blank_backup.is_ok(), "a backup of the real data");
+    assert_eq!(Ledger::open(folder.join("after.ldg")).unwrap().accounts().unwrap().len(), 2);
+    drop(l);
+    assert_eq!(Ledger::open(&path).unwrap().accounts().unwrap().len(), 2, "nothing lost");
+}
