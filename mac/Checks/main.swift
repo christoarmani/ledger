@@ -79,6 +79,14 @@ check(Format.iso(Format.today()) != nil && Format.day("3/7/2026") == Format.cale
     check(ran && reg.editing == nil && reg.rows.count == 1 && reg.rows.first?.amountCents == -1250 && reg.rows.first?.category == "Food", "saved")
     reg.beginNew()
     check(Format.iso(reg.draft.date) == "2026-01-05", "date kept for the next entry")
+    // One dated today doesn't stick, so new rows follow the calendar past midnight.
+    reg.draft.date = Format.today(); reg.draft.payee = "Today"; reg.draft.payment = "1.00"
+    try reg.saving()?(false)
+    check(RegisterState.lastNewDate == nil, "today doesn't stick")
+    reg.endEdit()
+    try reg.load(file)
+    reg.beginNew()
+    check(reg.draft.date == Format.today(), "next new row starts today")
 
     // Leaving Payee fills amount and category, but never over a typed amount.
     reg.draft.payee = "corner market"

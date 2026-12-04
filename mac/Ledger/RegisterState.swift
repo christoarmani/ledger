@@ -79,8 +79,9 @@ final class RegisterState {
         version += 1
     }
 
-    /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
-    /// A core date (YYYY-MM-DD), so View > Date Format can change. Kept in memory only: after a restart new entries start at today.
+    /// The date of the last new entry saved in any register, so a batch of older (or future) entries keeps its date. An entry
+    /// dated today leaves nil, so new rows follow the calendar past midnight. A core date (YYYY-MM-DD), so View > Date Format
+    /// can change. Kept in memory only: after a restart new entries start at today.
     static var lastNewDate: String?
 
     func beginNew() {
@@ -135,7 +136,7 @@ final class RegisterState {
         guard id == Self.newRow else { return { try file.editTransaction(id: id, input: input, allowReconciled: $0) } }
         return { _ in
             _ = try file.addTransaction(input: input)
-            Self.lastNewDate = input.date
+            Self.lastNewDate = input.date == Format.iso(Format.today()) ? nil : input.date
         }
     }
 
