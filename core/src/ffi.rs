@@ -339,6 +339,9 @@ impl LedgerFile {
     pub fn apply_payee_auto_delete(&self, today: NaiveDate) -> Result<u32, Error> {
         Ok(self.l().apply_payee_auto_delete(today)? as u32)
     }
+    pub fn delete_unused_payees(&self, months: u32, today: NaiveDate) -> Result<u32, Error> {
+        Ok(self.l().delete_unused_payees(months, today)? as u32)
+    }
 
     // categories
     pub fn categories(&self, search: String, filter: CategoryFilter) -> Result<Vec<CategoryRow>, Error> {

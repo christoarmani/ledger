@@ -162,7 +162,7 @@ Grid, which keeps rows off the footers, so the footers have no fill. New lists (
 
 Built 2026-12-02: both pages follow the Mac (M3.7, M3.8) and use the 5a look. Differences from the plan and wireframes:
 - Auto-delete runs only when a time is picked on the Payees page, as on the Mac. The step 1 launch job was removed.
-  `docs/API.md` and the build plan still say it runs at launch; **Chris to decide** which both apps should do.
+  Decided 2026-12-04: keep it one-time, as a "Delete Unused Payees…" action with a period (built on the Mac; Windows to follow).
 - The auto-delete choice is a menu button, not segments. Edit and Delete are toolbar buttons on Categories too.
 - The category outline can't be collapsed (the Mac's can).
 

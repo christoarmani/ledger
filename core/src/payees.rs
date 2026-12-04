@@ -116,13 +116,19 @@ impl Ledger {
         })
     }
 
-    /// Applies the payees.auto_delete_months setting (0/unset = off). Removes memorized payees unused for
-    /// that long and with no transactions in the window. Transactions are never changed. Returns how many.
+    /// Old name for Windows until it moves to Delete Unused Payees: runs the payees.auto_delete_months setting once.
     pub fn apply_payee_auto_delete(&mut self, today: NaiveDate) -> Result<usize> {
         let months: u32 = self.setting("payees.auto_delete_months")?.and_then(|s| s.parse().ok()).unwrap_or(0);
         if months == 0 {
             return Ok(0);
         }
+        self.delete_unused_payees(months, today)
+    }
+
+    /// Delete Unused Payees: removes memorized payees not used in the last `months` months and with no entries in that time.
+    /// Runs once, when the user asks; nothing deletes payees in the background. Entries keep their payee. One undo step.
+    /// Returns how many.
+    pub fn delete_unused_payees(&mut self, months: u32, today: NaiveDate) -> Result<usize> {
         let cutoff = today.checked_sub_months(Months::new(months)).ok_or_else(|| Error::Invalid("bad date".into()))?;
         self.mutate(|t| {
             let ids: Vec<i64> = {
