@@ -24,7 +24,7 @@ final class AppModel {
     private(set) var revision = 0
     /// Set by Search across accounts; the sidebar opens the account and its register scrolls to the entry.
     var jump: Jump?
-    struct Jump: Equatable { let accountId: Int64; let txnId: Int64 }
+    struct Jump: Equatable { let accountId: Int64; let txnId: Int64; var edit = false }
 
     /// Set by the register on screen: closes the row being edited (asking first if it was changed), then runs the rest.
     var closeEntry: ((@escaping () -> Void) -> Void)?

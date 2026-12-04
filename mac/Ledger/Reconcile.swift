@@ -166,6 +166,7 @@ struct ReconcileWindow: View {
     let model: AppModel
     let accountId: Int64
     @Environment(\.dismiss) private var closeWindow
+    @Environment(\.openWindow) private var openWindow
     /// Closes this window; run after any dialog has gone, or the close only dismisses the dialog.
     private func dismiss() { DispatchQueue.main.async { closeWindow() } }
     @State private var items: [Txn] = []
@@ -175,6 +176,9 @@ struct ReconcileWindow: View {
     /// The open session, while its details are being corrected.
     @State private var details: ReconcileSession?
     @State private var error: String?
+    /// Each table's selection; the right-click menu needs one.
+    @State private var selectedPayments = Set<Int64>()
+    @State private var selectedDeposits = Set<Int64>()
 
     private var payments: [Txn] { items.filter { $0.amountCents < 0 } }
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
@@ -191,8 +195,8 @@ struct ReconcileWindow: View {
             }
             .padding(20)
             HStack(alignment: .top, spacing: 12) {
-                column("Payments and Checks", payments)
-                column("Deposits", deposits)
+                column("Payments and Checks", payments, $selectedPayments)
+                column("Deposits", deposits, $selectedDeposits)
             }
             .padding(.horizontal, 20)
             Divider().padding(.top, 12)
@@ -243,20 +247,30 @@ struct ReconcileWindow: View {
         }
     }
 
-    private func column(_ title: String, _ rows: [Txn]) -> some View {
+    private func column(_ title: String, _ rows: [Txn], _ selection: Binding<Set<Int64>>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
-            Table(rows) {
+            Table(rows, selection: selection) {
                 TableColumn("") { t in
                     Toggle("Cleared", isOn: Binding(get: { t.cleared != .none }, set: { _ in toggle(t.id) }))
                         .labelsHidden()
                 }
-                .width(24)
+                .width(16)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
                 TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
                 TableColumn("Chk #") { t in Text(t.chkNo) }.width(44)
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
                     .width(80)
+            }
+            .contextMenu(forSelectionType: Txn.ID.self) { ids in
+                if let id = ids.first {
+                    Button("Show in Register") { show(id) }
+                    // The statement's interest and service charge are changed in Statement Details, not here.
+                    if id != session?.interestTxnId, id != session?.serviceChargeTxnId {
+                        Button("Edit…") { show(id, edit: true) }
+                        Button("Delete") { model.run { try $0.deleteTransaction(id: id, allowReconciled: false) } }
+                    }
+                }
             }
             .monospacedDigit()
         }
@@ -272,6 +286,12 @@ struct ReconcileWindow: View {
         } catch {
             model.alert = AppModel.message(error)
         }
+    }
+
+    /// Brings the main window forward with the register scrolled to the entry, open to edit if asked.
+    private func show(_ id: Int64, edit: Bool = false) {
+        openWindow(id: "main")
+        model.leaving { model.jump = .init(accountId: accountId, txnId: id, edit: edit) }
     }
 
     private func toggle(_ id: Int64) { model.run { try $0.toggleCleared(txnId: id) } }

@@ -333,7 +333,8 @@ struct RegisterView: View {
             .accessibilityHidden(true)
     }
 
-    /// A search result in this account: clear the search and scroll the register to it.
+    /// A search result in this account: clear the search and scroll the register to it, opening it to edit if asked
+    /// (the reconcile window's Edit).
     private func takeJump() {
         guard let j = model.jump, j.accountId == reg.accountId else { return }
         model.jump = nil
@@ -341,6 +342,7 @@ struct RegisterView: View {
         reg.allAccounts = false
         reg.jumpTo = j.txnId
         reg.applyFilter()
+        if j.edit { open(j.txnId) }
     }
 
     private func reload() {

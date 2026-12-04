@@ -38,6 +38,9 @@ pub struct ReconcileSession {
     /// The entries added with the statement details, as they are now. None if there isn't one, or it was deleted or voided.
     pub service_charge: Option<StatementLine>,
     pub interest: Option<StatementLine>,
+    /// Those entries' ids, so the reconcile window can keep them out of Edit and Delete.
+    pub service_charge_txn_id: Option<i64>,
+    pub interest_txn_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -65,6 +68,8 @@ fn session_in(c: &rusqlite::Connection, account: i64) -> Result<Option<SessionRo
                         ending_balance_cents: r.get(2)?,
                         service_charge: None,
                         interest: None,
+                        service_charge_txn_id: r.get(3)?,
+                        interest_txn_id: r.get(4)?,
                     },
                     r.get(3)?,
                     r.get(4)?,
