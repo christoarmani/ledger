@@ -50,6 +50,14 @@ sealed partial class ScheduleEditor : Dialog
 
         Resources["ContentDialogMaxWidth"] = 820d;
         PrimaryButtonClick += Save;
+        SecondaryButtonClick += (_, args) => { if (_asked is { } a) Commit(a.Input, args); };
+        // Cancel or Esc on the question goes back to the schedule, like Reconcile's question.
+        Closing += (_, args) =>
+        {
+            if (_asked is null || args.Result != ContentDialogResult.None) return;
+            args.Cancel = true;
+            Back();
+        };
 
         _name.Text = schedule?.Input.Name ?? "";
         _type.SelectedIndex = Array.IndexOf(Kinds, _kind);
@@ -178,10 +186,53 @@ sealed partial class ScheduleEditor : Dialog
         FitLines();
     }
 
+    /// The question in place of the schedule, and what it would save; the schedule's own title and content come back on Cancel.
+    (ScheduleInput Input, ScheduleInput Resumed, object Title, object Content)? _asked;
+
     void Save(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
-        args.Cancel = true; // closed below only when it worked
+        // On the question, the main button is Resume From Today.
+        if (_asked is { } a) { Commit(a.Resumed, args); return; }
+        args.Cancel = true;
         if (Input(out var problem) is not { } input) { Error.Text = problem!; return; }
+        // Resuming a paused schedule, or a next due date long ago, would enter several entries in one go: ask first
+        // (Chris, 2026-12-04). Entering at launch doesn't ask.
+        var today = Format.Iso(Format.Today);
+        if (LedgerCoreMethods.ScheduleCatchUpCount(input, today) is var count and > 1)
+        {
+            Ask(input, input with { NextDue = LedgerCoreMethods.ScheduleDueFrom(input, today) }, count);
+            return;
+        }
+        Commit(input, args);
+    }
+
+    /// "Enter N missed entries?" with Resume From Today (the default), Enter All N and Cancel, as on the Mac.
+    void Ask(ScheduleInput input, ScheduleInput resumed, ulong count)
+    {
+        _asked = (input, resumed, Title, Content);
+        Title = $"Enter {Format.Count((long)count, "missed entry", "missed entries")}?";
+        Content = new TextBlock
+        {
+            Width = 700,
+            TextWrapping = TextWrapping.Wrap,
+            Text = $"This schedule was due on {Format.Date(input.NextDue)} and hasn't been entered since. Resume From Today skips the missed entries; the next one is {Format.Date(resumed.NextDue)}.",
+        };
+        PrimaryButtonText = "Resume From Today";
+        SecondaryButtonText = $"Enter All {Format.Count((long)count, "", "").Trim()}";
+        if (GetTemplateChild("PrimaryButton") is Button b) b.Focus(FocusState.Keyboard);
+    }
+
+    void Back()
+    {
+        if (_asked is not { } a) return;
+        _asked = null;
+        (Title, Content, PrimaryButtonText, SecondaryButtonText) = (a.Title, a.Content, "Save", "");
+        _due.Focus(FocusState.Keyboard);
+    }
+
+    /// Saves and closes, or shows what went wrong back on the schedule.
+    void Commit(ScheduleInput input, ContentDialogButtonClickEventArgs args)
+    {
         try
         {
             if (_schedule is { } s) _file.EditSchedule(s.Id, input);
@@ -189,7 +240,12 @@ sealed partial class ScheduleEditor : Dialog
             Saved = true;
             args.Cancel = false;
         }
-        catch (LedgerException e) { Error.Text = e.Message; }
+        catch (LedgerException e)
+        {
+            args.Cancel = true;
+            Back();
+            Error.Text = e.Message;
+        }
     }
 
     /// The core input, or null with `problem` saying what's wrong.
