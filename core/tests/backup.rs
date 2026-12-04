@@ -59,6 +59,22 @@ fn pruning_keeps_30_and_leaves_others_alone() {
 }
 
 #[test]
+fn an_old_backup_that_cant_be_deleted_doesnt_fail_todays() {
+    let (_d, mut l, folder) = setup();
+    for i in 1..=31 {
+        let day = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap() + chrono::Days::new(i - 1);
+        std::fs::write(folder.join(format!("Dad {day}.ldg")), b"x").unwrap();
+    }
+    // A folder can't be removed as a file, like a backup that is locked or in use.
+    std::fs::create_dir(folder.join("Dad 2024-12-31.ldg")).unwrap();
+    assert!(l.daily_backup_if_due(d(27)).unwrap());
+    let s = l.backup_status(d(27)).unwrap();
+    assert_eq!((s.last_success, s.last_error), (Some(d(27)), None));
+    assert!(!folder.join("Dad 2025-01-01.ldg").exists(), "the rest are still pruned");
+    assert!(!l.daily_backup_if_due(d(27)).unwrap(), "not rewritten at the next launch");
+}
+
+#[test]
 fn a_damaged_backup_is_refused() {
     let (dir, mut l, folder) = setup();
     let copy = folder.join("copy.ldg");

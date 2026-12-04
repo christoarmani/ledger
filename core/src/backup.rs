@@ -64,7 +64,7 @@ impl Ledger {
         let folder = PathBuf::from(folder);
         let owner = self.owner();
         let res = if folder.is_dir() {
-            self.backup_to(&folder.join(format!("{owner} {today_s}.ldg"))).and_then(|_| prune(&folder, &owner))
+            self.backup_to(&folder.join(format!("{owner} {today_s}.ldg"))).map(|_| prune(&folder, &owner))
         } else {
             invalid("Backup folder not reachable")
         };
@@ -200,8 +200,11 @@ fn quick_check(c: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn prune(folder: &Path, owner: &str) -> Result<()> {
-    let mut ours: Vec<(NaiveDate, PathBuf)> = std::fs::read_dir(folder)?
+/// Keeps the newest 30 daily backups. Best effort: an old one that can't be deleted (in use, locked) is tried again next
+/// time, and today's backup still counts as done.
+fn prune(folder: &Path, owner: &str) {
+    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    let mut ours: Vec<(NaiveDate, PathBuf)> = entries
         .filter_map(|e| e.ok())
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -213,7 +216,6 @@ fn prune(folder: &Path, owner: &str) -> Result<()> {
     ours.sort();
     let extra = ours.len().saturating_sub(KEEP);
     for (_, p) in ours.into_iter().take(extra) {
-        std::fs::remove_file(p)?;
+        let _ = std::fs::remove_file(p);
     }
-    Ok(())
 }
