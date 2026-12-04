@@ -1,8 +1,8 @@
 # Ledger — Build Plan
 
-## Status (updated 2026-12-01)
+## Status (updated 2026-12-04)
 
-**Milestone 1 (core + QIF import): done, except the parts below.** 48 tests pass on the Mac and on Windows; clippy is clean;
+**Milestone 1 (core + QIF import): done, except the parts below.** 90 core tests pass (`cargo test --workspace`); clippy is clean;
 no floats in `core/src`. Repo: https://github.com/christoarmani/ledger
 
 | Step | State |
@@ -13,8 +13,8 @@ no floats in `core/src`. Repo: https://github.com/christoarmani/ledger
 | 3 Register ops, transfers, undo | Done. |
 | 4 QIF parser | Done (`docs/QIF.md`). |
 | 5 Importer | Done. `import_qif` is exposed through `LedgerFile`'s module in `ffi.rs` (added with step 10). |
-| 6 Real-data check | CLI built. **Waiting on Chris** (and Dad's export) — follow `docs/STEP6-REAL-DATA.md`. |
-| 7 Backup and restore | Done; security review run. Restore test passed on the Windows PC by hand (2026-12-01); runs on Windows CI once CI is pushed. |
+| 6 Real-data check | CLI built. Chris's export imports in the Windows app (2026-12-02); the other user's export is still open — follow `docs/STEP6-REAL-DATA.md`. |
+| 7 Backup and restore | Done; security review run. Restore test passed on the Windows PC by hand (2026-12-01) and runs on Windows CI. |
 | 8 Reconcile, Update Balance | Done. |
 | 9 Schedules, payees, categories, search, CSV | Done (one commit instead of 9a–9e). |
 | 10 Wrap-up | Full API in `ffi.rs`, `docs/API.md`, Swift and C# scenarios verified (same output). Not tagged `v0.1.0-core` yet: tag after step 6 passes. |
@@ -27,11 +27,11 @@ Decisions made while building (no real data involved):
 - QIF "Bank" accounts become Savings if the name contains "sav", otherwise Checking (Chris can fix after import).
 - A category can't be deleted while it has subcategories.
 
-**Windows check passed 2026-12-01** (`spikes\csharp\run.ps1`, details in `docs/BINDINGS.md`). Milestone 2's detailed
-plan is in `plans/milestone-2-windows.md`, waiting for Chris's approval before any code.
+**Windows check passed 2026-12-01** (`spikes\csharp\run.ps1`, details in `docs/BINDINGS.md`). Milestones 2 (Windows) and 3 (Mac)
+have their own plans: `plans/milestone-2-windows.md` and `plans/milestone-3-mac.md`.
 
 Objective: build Ledger as defined in `docs/SPEC.md` (read it first; it is the source of truth).
-Created 2026-11-27, revised the same day after adversarial review, and again on 2026-11-30 after a gap review (payee text on transactions, reconciled guard, file lock, backup status, CSV export, Dad's export check, bigger spike). Milestone 1 (core + QIF import) is planned step by step. Milestones 2–5 are outlines and get their own detailed plan when Milestone 1 is done (see "Re-plan points").
+Created 2026-11-27, revised the same day after adversarial review, and again on 2026-11-30 after a gap review (payee text on transactions, reconciled guard, file lock, backup status, CSV export, second export check, bigger spike). Milestone 1 (core + QIF import) is planned step by step. Milestones 2–5 are outlines and get their own detailed plan when Milestone 1 is done (see "Re-plan points").
 
 ## Workflow rules (every step)
 
@@ -91,7 +91,7 @@ Created 2026-11-27, revised the same day after adversarial review, and again on 
 
 ## Step 0 — Scaffold repo and tooling
 
-**Context:** Nothing exists yet except `docs/SPEC.md` and this plan in `~/Documents/Claude/Ledger`. Chris's Mac has an Apple chip and no Rust installed. `gh` is logged in as `christoarmani`.
+**Context:** Nothing exists yet except `docs/SPEC.md` and this plan in the project folder. Chris's Mac has an Apple chip and no Rust installed. `gh` is logged in as `christoarmani`.
 
 **Tasks**
 1. Install Rust with `brew install rustup`, then `rustup-init -y`. Ask Chris before installing.
@@ -245,7 +245,7 @@ Importing the same fixture twice produces identical register query results for e
 3. Chris reads Quicken's Account List **ending** balances (not "current", which differs because of post-dated entries) and the memorized payee count ("879 payees found"), and types them into a CLI prompt or a `private/expected.txt` that the CLI reads.
 4. Compare: each balance must match to the cent; memorized payees against Quicken's count; categories against Quicken's Category List count.
 5. For every mismatch, Chris opens `private/import-details.txt` and describes the pattern. The agent writes an **invented** fixture reproducing it, Chris looks over the fixture diff, and the agent fixes the importer.
-6. **Dad's export.** Repeat tasks 1–5 with Dad's QIF export, copied to `private/` under the same rule. Dad (or Chris with him) reads the expected balances from Dad's Quicken. Dad's file is the one that will be used daily, so it must pass here, not first in the import wizard.
+6. **The other user's export.** Repeat tasks 1–5 with their QIF export, copied to `private/` under the same rule. They (or Chris with them) read the expected balances from their Quicken. Their file is the one that will be used daily, so it must pass here, not first in the import wizard.
 7. **Speed check.** The CLI prints, for each real file, the transaction count of the largest account and how long the full register query takes. If it is over 100 ms, add paging to the register query before Milestone 2 and note it in `docs/API.md`.
 
 **Verify:** for both files, every account matches to the cent, and unmatched transfers are 0 or each one is explained by its owner.
@@ -253,7 +253,7 @@ Importing the same fixture twice produces identical register query results for e
 
 ## Step 7 — Backup and restore
 
-**Context:** SPEC "Backup". Settings keys: `backup.folder`, `backup.last_auto_date`, `backup.last_success_date` and `backup.last_error`. The owner name is the file stem (for example `Dad` from `Dad.ldg`).
+**Context:** SPEC "Backup". Settings keys: `backup.folder`, `backup.last_auto_date`, `backup.last_success_date` and `backup.last_error`. The owner name is the file stem (for example `Sam` from `Sam.ldg`).
 
 **Tasks**
 1. `backup_to(path)`, using SQLite's online backup API, which is safe while the file is open.
@@ -359,7 +359,7 @@ WinUI 3 and C# in `windows/`, built and tested on Chris's Windows PC.
 8. Backup settings, with the daily backup and the schedule run at launch **and whenever the date changes while the app is open** (a timer that checks the date). Last-backup indicator at the bottom of the sidebar, turning into a warning after 3 days.
 9. Import wizard with the balance check. File → Export → CSV.
 10. Velopack updates, and a GitHub Actions release on each tag.
-11. Install on Dad's PC alongside Quicken, and run both side by side for a few weeks before switching. The imported file is the real file from day one: Dad enters everything in both apps, the ~12 schedules are entered once, and at the switch the balances are compared account by account. No second import (it would lose the schedules and settings).
+11. Install on the other user's PC alongside Quicken, and run both side by side for a few weeks before switching. The imported file is the real file from day one: they enter everything in both apps, the schedules are entered once, and at the switch the balances are compared account by account. No second import (it would lose the schedules and settings).
 
 ## Milestone 3 — Mac app (outline)
 Detailed plan: `plans/milestone-3-mac.md`. SwiftUI in `mac/`, with the same screens as `docs/wireframes.html` (screen 1 is the Mac main window). **First task: a throwaway register prototype** on the stock List with a hand-built two-line row (see SPEC "Mac register"), filled with an invented history sized from step 6's real transaction counts. Check scrolling speed, opening scrolled to the bottom, and Tab/Enter/Esc focus. If it fails, ask Chris before falling back to a wrapped AppKit table. Follows Chris's native-first rules (swiftui-native-check and the others). Sparkle updates. Signed with team 4Z4N8C379F.
@@ -380,5 +380,5 @@ GTK4 and libadwaita in Rust (`linux/`, using gtk4-rs and libadwaita-rs), calling
 - Quicken QIF quirks beyond those listed in step 4. Step 6 is the safeguard.
 - The memorized-payee export may lack fields. The fallback is the last-used values from history (step 5.6).
 - `uniffi-bindgen-cs` lagging behind UniFFI. Step 1 is the safeguard.
-- Dad's export may have quirks Chris's doesn't. Step 6 task 6 is the safeguard.
+- The second export may have quirks Chris's doesn't. Step 6 task 6 is the safeguard.
 - The Mac register on a stock List may be too slow or fiddly with 10+ years of history. The prototype at the start of Milestone 3 is the safeguard.

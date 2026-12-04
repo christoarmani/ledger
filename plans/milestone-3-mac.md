@@ -38,8 +38,8 @@ Mac-specific rules for every step:
 - Verify: the app launches and shows `core_version()`; a Release build runs on both architectures (`lipo -info`).
 
 ### M3.1 Open, create, first run (wireframe 13)
-- `LedgerFile` is owned by one `@Observable @MainActor AppModel`; core calls run on a background actor
-  (`swift-concurrency-6-2`), results published on the main actor.
+- `LedgerFile` is owned by one `@Observable @MainActor AppModel`. Core calls run on the main actor (they are quick); the
+  Quicken import and the backup folder check run off it in a detached task, and their results come back to the main actor.
 - First run: Import from Quicken / Create new file / Open existing file. Default folder `~/Ledger`; warn when inside
   iCloud Drive, OneDrive or Dropbox. Last file remembered in `UserDefaults` (per computer, not in the `.ldg`).
 - `AlreadyOpen` and `TooNew` shown as alerts with the core's message.
