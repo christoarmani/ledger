@@ -42,7 +42,8 @@
         </DataTemplate>
         <DataTemplate x:Key="EditTemplate" x:DataType="local:EditItem">
             <Grid Padding="16,0" BorderThickness="{x:Bind TopLine}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                <ContentPresenter Content="{x:Bind Row}" />
+                <!-- Filled in by HostEditRow. -->
+                <ContentPresenter />
             </Grid>
         </DataTemplate>
         <local:RowTemplates x:Key="Templates" Read="{StaticResource ReadTemplate}" Edit="{StaticResource EditTemplate}" />
@@ -105,7 +106,7 @@
                     DoubleTapped="List_DoubleTapped"
                     RightTapped="List_RightTapped" />
             </Grid>
-            <!-- View → Show Ending Balance -->
+            <!-- Settings → Show ending balance -->
             <Border x:Name="BalanceBar" Grid.Row="2" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                     <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

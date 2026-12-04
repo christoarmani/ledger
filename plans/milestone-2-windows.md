@@ -1,6 +1,6 @@
 # Milestone 2 — Windows app (detailed plan)
 
-Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) done 2026-12-02, 0.1.0 to 0.1.2 published; installed on Chris's PC and updating from GitHub works, a clean user account still to be checked.
+Status: **approved by Chris 2026-12-01.** Step 1 (shell, file open, first run) done 2026-12-01. Step 2 (register) done 2026-12-01. Step 3 (split editor, Transfer Money) done 2026-12-02. Step 4 (reconcile) done 2026-12-02. Step 5 (Scheduled) done 2026-12-02. Look fixes (5a) done 2026-12-02. Step 6 (Payees and Categories) done 2026-12-02. Step 7 (Search) done 2026-12-02. Step 8 (Backup settings) done 2026-12-02. Step 9 (import, CSV export) done 2026-12-02. Step 10 (Velopack and release) done 2026-12-02, 0.1.0 to 0.1.3 published; installed on Chris's PC and updated there from 0.1.2 to 0.1.3, a clean user account still to be checked.
 Source of truth: `docs/SPEC.md`, `docs/wireframes.html` (screen numbers below are the wireframe numbers), `docs/API.md`.
 Same workflow rules as Milestone 1 (direct to `main`, one commit per step, stage files by name, the real-data rule, ponytail
 for code, code-review before meaningful commits). Commit only when Chris asks.
@@ -219,7 +219,12 @@ for testing the update. The hand-copied install is deleted. Claude ran the publi
 Windows redirected it into that app's private storage (`AppData\Local\Packages\Claude_…\LocalCache`), so it doesn't count as an
 install. Restart Now did take that copy from 0.1.0 to 0.1.1 from GitHub. `win-v0.1.2` adds Check for Updates; Chris installed it
 from a browser download and it is in the real `%LOCALAPPDATA%\LedgerApp`, with the Start menu and desktop shortcuts pointing there. Windows showed
-the expected unknown-publisher warning. Still to check: an update of the real install (next release) and a clean user account.
+the expected unknown-publisher warning.
+
+`win-v0.1.3` (2026-12-03, commit `4d1ac2a`): step 10a, one line above Scheduled, the register's scroll bar, Page Up, Page Down,
+Ctrl+Home and Ctrl+End from the entry row, and an installer set to make only a Start menu shortcut. Chris updated the real install
+to it from inside the app (confirmed 2026-12-03), so the 0.1.3 Setup.exe hasn't been run. Still to check: a clean user account,
+and there that Setup.exe leaves no desktop icon.
 Best done before step 11, where Dad will probably see the same warning.
 
 ### 10a. Settings page and messages (asked for by Chris)
@@ -229,6 +234,15 @@ Built 2026-12-03 on `ui/settings-and-feedback`; the rules are in SPEC (Settings,
 - Deleting a category asks only when it is in use. Delete Schedule works the same in the editor and on the page: at once, with Undo.
 - `Dialogs.Error` takes a title that says what failed. New Account and Rename Account now show mistakes in the form.
 - Column headings changed to sentence case ("Last used", "Next due", "Pay to/receive from").
+
+### 10b. Review steps 5 and 6
+**Step 5 (2026-12-03):** every way of leaving a half-typed entry asks first, through `MayClose` (`MayLeave` in the window, `MayReload` in
+the register). The split editor counts as half-typed while it is open. Not covered: Windows sign-out or restart, which the app agrees
+to without asking.
+
+**Step 6 (2026-12-03):** `App.xaml.cs` handles unexpected errors in every build (`ErrorLog` and `ErrorGate` in `LedgerKit`), instead of
+the Debug-only log from step 4. Async handlers' errors never reach `UnhandledException`, so `UiContext` in `Program.cs` catches them.
+An error thrown straight into a `DispatcherQueue` callback or timer, before the window is up, on another thread, or inside Windows' own code still closes the app.
 
 ### 11. Dad's PC
 - Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side

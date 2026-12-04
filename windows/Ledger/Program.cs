@@ -28,7 +28,7 @@ public static partial class Program
         main.Activated += (_, _) => App.Current?.BringToFront();
         Application.Start(p =>
         {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            SynchronizationContext.SetSynchronizationContext(new UiContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App();
         });
         return 0;
@@ -37,4 +37,19 @@ public static partial class Program
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AllowSetForegroundWindow(uint processId);
+}
+
+/// Where async code on the UI thread continues, and where .NET throws what an async void method didn't catch. The stock
+/// DispatcherQueueSynchronizationContext lets that error close the app without raising Application.UnhandledException.
+sealed partial class UiContext(DispatcherQueue queue) : SynchronizationContext
+{
+    public override void Post(SendOrPostCallback d, object? state) => queue.TryEnqueue(() =>
+    {
+        try { d(state); }
+        catch (Exception e) when (App.Current?.Survive(e) == true) { }
+    });
+
+    public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+
+    public override SynchronizationContext CreateCopy() => new UiContext(queue);
 }

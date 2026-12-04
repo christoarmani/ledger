@@ -370,3 +370,31 @@ fn undo_goes_back_50_steps_and_no_further() {
     let left: Vec<i64> = t.l.register(t.chk).unwrap().iter().map(|r| -r.txn.amount_cents).collect();
     assert_eq!(left, (1..=10).collect::<Vec<_>>());
 }
+
+#[test]
+fn repointing_a_transfer_asks_about_a_reconciled_other_side() {
+    let mut t = setup();
+    let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();
+    let m = mirror_txn(&t.l, a, 0);
+    t.l.set_cleared(m.id, Cleared::Reconciled).unwrap();
+    // To another account, and to no account: both would delete the reconciled entry in Savings.
+    let repointed = xfer(t.chk, t.sav2, d(1, 5), -100);
+    for input in [&repointed, &simple(t.chk, d(1, 5), "Transfer", -100)] {
+        assert!(matches!(t.l.edit_transaction(a, input, false), Err(Error::Reconciled)));
+        assert_eq!(t.l.transaction(m.id).unwrap().cleared, Cleared::Reconciled, "still there");
+        assert_eq!(t.l.transaction(a).unwrap().splits[0].transfer_account_id, Some(t.sav), "nothing changed");
+        t.l.check_consistency().unwrap();
+    }
+    // Payee and memo edits still don't ask, and a confirmed change goes through.
+    let mut memo = xfer(t.chk, t.sav, d(1, 5), -100);
+    memo.memo = "note".into();
+    t.l.edit_transaction(a, &memo, false).unwrap();
+    t.l.edit_transaction(a, &repointed, true).unwrap();
+    assert!(t.l.register(t.sav).unwrap().is_empty());
+    assert_eq!(t.l.ending_balance(t.sav2).unwrap(), 100);
+    // With only the edited side reconciled, its amount stays put, so it doesn't ask (like a category edit).
+    t.l.set_cleared(a, Cleared::Reconciled).unwrap();
+    let mut back = xfer(t.chk, t.sav, d(1, 5), -100);
+    back.cleared = Cleared::Reconciled;
+    t.l.edit_transaction(a, &back, false).unwrap();
+}

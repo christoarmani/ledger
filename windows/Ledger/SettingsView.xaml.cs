@@ -7,7 +7,7 @@ using uniffi.ledger_core;
 
 namespace Ledger;
 
-/// Display is the View menu's preferences, kept per computer. Backup is wireframe 15, like BackupSettings in
+/// Display is kept per computer; text size is also in the View menu. Backup is wireframe 15, like BackupSettings in
 /// mac/Ledger/Backup.swift, and is kept in the .ldg file. The core backs up daily whenever a folder is set, so switching it
 /// off clears the folder. This file and About do the same as the File and Help menus.
 public sealed partial class SettingsView : UserControl, IFilePage
@@ -39,7 +39,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
 
     // ---- Display ----
 
-    /// Shows what the preferences are now; the View menu changes them too.
+    /// Shows what the preferences are now; the View menu changes the text size too.
     internal void ShowPrefs()
     {
         var prefs = App.Current!.Prefs;

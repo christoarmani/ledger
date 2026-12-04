@@ -113,6 +113,8 @@ public sealed class EditItem(EditRow row, long id)
 {
     public const long NewRow = -1;
     public EditRow Row { get; } = row;
+    /// Where the row is shown now.
+    internal ContentPresenter? Host { get; set; }
     public long Id { get; } = id;
     public bool IsNew => Id == NewRow;
     /// A line sets the new row apart from the entries above it.

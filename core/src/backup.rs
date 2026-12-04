@@ -25,8 +25,14 @@ impl Ledger {
         self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Ledger".into())
     }
 
-    /// Copies the open file to `dest` with SQLite's online backup (safe while open). Overwrites `dest`.
+    /// Copies the open file to `dest` with SQLite's online backup (safe while open). Overwrites `dest`,
+    /// unless that is the open file itself.
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
+        // Compared without capitals: Windows and Mac treat dad.ldg and Dad.ldg as one file.
+        let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
+        if real(dest).is_some_and(|d| Some(d) == real(&self.path)) {
+            return invalid("That's the file you have open. A backup needs its own name or folder.");
+        }
         // Write to a temp name first so a failed copy never leaves a half-written backup under the real name.
         let tmp = dest.with_extension("ldg-partial");
         let res = (|| {
@@ -88,7 +94,7 @@ impl Ledger {
     }
 
     /// Replaces this file with the backup at `from`. The current file is first copied beside it as
-    /// "<Owner> before-restore YYYY-MM-DD HHMM.ldg" so the restore can be undone.
+    /// "<Owner> before-restore YYYY-MM-DD HHMMSS.ldg" so the restore can be undone.
     /// On any failure this object still holds the original file, open.
     pub fn restore(&mut self, from: &Path) -> Result<()> {
         let path = self.path.clone();
@@ -107,7 +113,7 @@ impl Ledger {
         let owner = self.owner();
         drop(std::mem::replace(&mut self.conn, Connection::open_in_memory()?));
         // 3. Keep the current file aside.
-        let aside = dir.join(format!("{owner} before-restore {}.ldg", Local::now().format("%Y-%m-%d %H%M")));
+        let aside = unused(&dir, &format!("{owner} before-restore {}", Local::now().format("%Y-%m-%d %H%M%S")));
         if let Err(e) = std::fs::copy(&path, &aside) {
             let _ = std::fs::remove_file(&staged);
             *self = Ledger::open(&path)?;
@@ -128,6 +134,17 @@ impl Ledger {
             }
         }
     }
+}
+
+/// "<stem>.ldg", or "<stem> (2).ldg" and so on if that exists. Never an existing file.
+fn unused(dir: &Path, stem: &str) -> PathBuf {
+    let mut p = dir.join(format!("{stem}.ldg"));
+    let mut n = 2;
+    while p.exists() {
+        p = dir.join(format!("{stem} ({n}).ldg"));
+        n += 1;
+    }
+    p
 }
 
 /// Deletes the oldest automatic backups beyond 30. Only names exactly "<Owner> YYYY-MM-DD.ldg" are touched.
