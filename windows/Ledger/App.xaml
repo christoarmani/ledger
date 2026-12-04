@@ -23,6 +23,18 @@
             <Style x:Key="NegativeText" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
             </Style>
+            <Style x:Key="DepositText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            </Style>
+            <!-- The Clr column's icons, from the system icon font: an outlined check for Cleared, a filled one for Reconciled. -->
+            <Style x:Key="ClrIcon" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="ClrIconGreen" TargetType="TextBlock" BasedOn="{StaticResource ClrIcon}">
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            </Style>
             <Style x:Key="SecondaryText" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>

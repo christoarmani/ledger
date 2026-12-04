@@ -48,7 +48,7 @@ public sealed partial class MainWindow : Window
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
         ShowPrefs();
-        Notice.Attach(NoticeBar, () => Undo_Click(this, new RoutedEventArgs()), resize =>
+        Notice.Attach(this, NoticeBar, () => Undo_Click(this, new RoutedEventArgs()), resize =>
         {
             if (Main.Content is AccountView view) view.KeepEnd(resize);
             else resize();
@@ -93,7 +93,7 @@ public sealed partial class MainWindow : Window
         _dateTimer.Start();
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
-        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); SavePlace(); };
+        Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); SavePlace(); };
     }
 
     /// The window's normal size and place, kept while it is maximized or minimized.
@@ -187,6 +187,7 @@ public sealed partial class MainWindow : Window
 
     void ShowWelcome(string? note)
     {
+        CloseManage();
         _file?.Dispose();
         _file = null;
         _shown = null;
@@ -199,6 +200,7 @@ public sealed partial class MainWindow : Window
 
     async Task Use(LedgerFile file)
     {
+        CloseManage();
         _file?.Dispose();
         _file = file;
         _shown = null;
@@ -310,23 +312,9 @@ public sealed partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Dialogs.Error(Root, "Couldn't delete the new file", ex); }
             return;
         }
-        await AskClosedAccounts(imported);
-        await Use(imported.File);
-    }
-
-    /// A QIF export doesn't say which accounts are closed.
-    async Task AskClosedAccounts(ImportResult imported)
-    {
-        var boxes = imported.Report.Accounts.Where(a => !a.Placeholder)
-            .Select(a => new CheckBox { Content = $"{a.Name}   {Format.Money(a.EndingBalanceCents)}", Tag = a.Id }).ToList();
-        var list = new StackPanel();
-        foreach (var b in boxes) list.Children.Add(b);
-        var panel = new StackPanel { Spacing = 12, Width = 400 };
-        panel.Children.Add(new TextBlock { Text = "Quicken's export doesn't say. Closed accounts keep their entries but leave the sidebar. You can also do this later by right-clicking an account.", TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 400 });
-        if (!await Dialogs.Ask(Root, "Which accounts are closed?", panel, "Done", "Skip")) return;
-        try { foreach (var b in boxes.Where(b => b.IsChecked == true)) imported.File.SetAccountClosed((long)b.Tag, true); }
+        try { foreach (var id in check.ClosedAccounts) imported.File.SetAccountClosed(id, true); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't close the accounts", ex); }
+        await Use(imported.File);
     }
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
@@ -486,11 +474,12 @@ public sealed partial class MainWindow : Window
     /// A change made from Settings: menus, sidebar and the page itself.
     internal void FileChanged() => Refresh(reloadView: false);
 
-    void Refresh(bool reloadView = true)
+    void Refresh(bool reloadView = true, bool reloadManage = true)
     {
         Notice.FileChanged();
         UpdateMenus();
         if (_file is null) return;
+        if (reloadManage) _manage?.Reload();
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
         // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).
@@ -624,8 +613,45 @@ public sealed partial class MainWindow : Window
         if (args.InvokedItemContainer == BackupItem) await OpenSettings("Backup");
     }
 
-    /// Settings → Lists.
-    internal void Open(string page) => Nav.SelectedItem = Nav.FooterMenuItems.OfType<NavigationViewItem>().First(i => Equals(i.Tag, page));
+    // ---- Manage window ----
+
+    ManageWindow? _manage;
+
+    void Manage_Click(object sender, RoutedEventArgs e) => OpenManage((string)((FrameworkElement)sender).Tag);
+
+    /// From the Manage menu and Settings > Lists: the one Manage window, at a page.
+    internal void OpenManage(string page)
+    {
+        if (_file is not { } file) return;
+        if (_manage is null)
+        {
+            _manage = new ManageWindow(file, ManageChanged, () => Undo_Click(this, new RoutedEventArgs()), GoToFromManage, Root.RasterizationScale);
+            var opened = _manage;
+            opened.Closed += (_, _) => { if (_manage == opened) _manage = null; };
+        }
+        _manage.Open(page);
+    }
+
+    void CloseManage()
+    {
+        var m = _manage;
+        _manage = null;
+        m?.Close();
+    }
+
+    /// A change in the Manage window. The register is read again unless an entry is half-typed; then once it's done (the date timer).
+    void ManageChanged()
+    {
+        _pageIsOld = true;
+        Refresh(reloadView: Main.Content is not AccountView { IsChanged: true }, reloadManage: false);
+    }
+
+    /// Scheduled's Go to Transaction: the register is in this window, so it comes forward, asking about a half-typed entry first.
+    async void GoToFromManage(long accountId, long txnId)
+    {
+        BringToFront();
+        if (await MayLeave()) GoTo(accountId, txnId);
+    }
 
     async void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
@@ -655,9 +681,6 @@ public sealed partial class MainWindow : Window
             long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => Main.Content is AccountView v && v.AccountId == id && v.OpenFile == file
                 ? Kept(v, a.Name)
                 : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
-            "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
-            "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
-            "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
             "settings" => Keep(file, () => new SettingsView(file, this)),
             _ => null,
         };
@@ -781,6 +804,7 @@ public sealed partial class MainWindow : Window
 
     void UpdateMenus()
     {
+        ManageScheduledItem.IsEnabled = ManagePayeesItem.IsEnabled = ManageCategoriesItem.IsEnabled = _file is not null;
         NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
     }
@@ -840,6 +864,14 @@ public sealed partial class MainWindow : Window
         Refresh(reloadView: false);
     }
 
+    /// Green deposits and the Clr column's marks. Only Settings changes them, so the register is made again when it is next shown.
+    internal void SetRegisterLook(bool? green = null, bool? icons = null)
+    {
+        if (green is { } g) Prefs.GreenDeposits = g;
+        if (icons is { } i) Prefs.ClrIcons = i;
+        Prefs.Save();
+    }
+
     internal void SetShowBalance(bool show)
     {
         Prefs.ShowEndingBalance = show;
@@ -856,6 +888,7 @@ public sealed partial class MainWindow : Window
         ShowPrefs();
         Cols.Use(size);
         SetMinimumSize();
+        _manage?.Rebuild();
         if (_shown is not { } tag || Main.Content is SettingsView) return;
         Main.Content = null; // column widths are read once, so nothing on screen is kept
         ShowPage(tag, force: true);

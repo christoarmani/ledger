@@ -66,6 +66,18 @@
                         <ToggleSwitch x:Name="BalanceSwitch" Style="{StaticResource BareSwitch}" Toggled="Balance_Toggled" AutomationProperties.Name="Show ending balance under the register" />
                     </StackPanel>
                 </local:SettingsRow>
+                <local:SettingsRow Glyph="&#xE790;" Title="Show deposits in green" Description="As in Quicken">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind OnOff(GreenSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="GreenSwitch" Style="{StaticResource BareSwitch}" Toggled="Green_Toggled" AutomationProperties.Name="Show deposits in green" />
+                    </StackPanel>
+                </local:SettingsRow>
+                <local:SettingsRow Glyph="&#xE930;" Title="Clr column" Description="How Cleared and Reconciled are marked in the register">
+                    <ComboBox x:Name="ClrBox" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Clr_Changed" AutomationProperties.Name="Clr column">
+                        <x:String>Letters (c and R)</x:String>
+                        <x:String>Icons</x:String>
+                    </ComboBox>
+                </local:SettingsRow>
                 <local:SettingsRow Glyph="&#xE73E;" Title="Show reconciled dates in the sidebar">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                         <TextBlock Text="{x:Bind OnOff(ReconciledSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />

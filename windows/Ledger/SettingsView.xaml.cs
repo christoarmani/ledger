@@ -49,6 +49,8 @@ public sealed partial class SettingsView : UserControl, IFilePage
         SizeBox.SelectedIndex = (int)prefs.TextSize;
         DateBox.SelectedIndex = (int)prefs.DateStyle;
         BalanceSwitch.IsOn = prefs.ShowEndingBalance;
+        GreenSwitch.IsOn = prefs.GreenDeposits;
+        ClrBox.SelectedIndex = prefs.ClrIcons ? 1 : 0;
         ReconciledSwitch.IsOn = prefs.ShowReconciledDates;
         ClosedSwitch.IsOn = prefs.ShowClosedAccounts;
         _loading = false;
@@ -57,13 +59,15 @@ public sealed partial class SettingsView : UserControl, IFilePage
     void Size_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetTextSize((TextSize)SizeBox.SelectedIndex); }
     void Date_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetDateStyle((DateStyle)DateBox.SelectedIndex); }
     void Balance_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowBalance(BalanceSwitch.IsOn); }
+    void Green_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetRegisterLook(green: GreenSwitch.IsOn); }
+    void Clr_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetRegisterLook(icons: ClrBox.SelectedIndex == 1); }
     void Reconciled_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowReconciled(ReconciledSwitch.IsOn); }
     void Closed_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowClosed(ClosedSwitch.IsOn); }
 
     // ---- Lists, This file and About ----
 
-    void Payees_Click(object sender, RoutedEventArgs e) => _window.Open("payees");
-    void Categories_Click(object sender, RoutedEventArgs e) => _window.Open("categories");
+    void Payees_Click(object sender, RoutedEventArgs e) => _window.OpenManage(ManageWindow.Payees);
+    void Categories_Click(object sender, RoutedEventArgs e) => _window.OpenManage(ManageWindow.Categories);
     void BackUp_Click(object sender, RoutedEventArgs e) => _window.BackUp_Click(sender, e);
     void Restore_Click(object sender, RoutedEventArgs e) => _window.Restore_Click(sender, e);
     void Show_Click(object sender, RoutedEventArgs e) => Notice.ShowInFolder(_file.Path());

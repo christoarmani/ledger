@@ -37,6 +37,11 @@
                     <RadioMenuFlyoutItem x:Name="SizeLarge" Text="Large" GroupName="TextSize" Click="TextSize_Click" Tag="Large" />
                 </MenuFlyoutSubItem>
             </MenuBarItem>
+            <MenuBarItem Title="Manage">
+                <MenuFlyoutItem x:Name="ManageScheduledItem" Text="Scheduled" Tag="scheduled" Click="Manage_Click" />
+                <MenuFlyoutItem x:Name="ManagePayeesItem" Text="Payees" Tag="payees" Click="Manage_Click" />
+                <MenuFlyoutItem x:Name="ManageCategoriesItem" Text="Categories" Tag="categories" Click="Manage_Click" />
+            </MenuBarItem>
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem x:Name="CheckUpdatesItem" Text="Check for Updates…" Click="CheckUpdates_Click" />
                 <MenuFlyoutItem Text="About Ledger" Click="About_Click" />
@@ -59,15 +64,8 @@
             ItemInvoked="Nav_ItemInvoked"
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.FooterMenuItems>
-                <!-- In the footer, so they stay in view while a long list of accounts scrolls. -->
-                <NavigationViewItemSeparator />
-                <NavigationViewItem Content="Scheduled" Tag="scheduled" Icon="Calendar" />
-                <NavigationViewItem Content="Payees" Tag="payees">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE779;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Categories" Tag="categories" Icon="List" />
+                <!-- In the footer, so they stay in view while a long list of accounts scrolls. Scheduled, Payees and Categories
+                     are in the Manage window. -->
                 <NavigationViewItemSeparator />
                 <!-- Shown only when backups need attention. Opens Settings, where they are set up. -->
                 <NavigationViewItem x:Name="BackupItem" SelectsOnInvoked="False">

@@ -16,8 +16,11 @@ public sealed class ReadItem
     public string Chk => _t.ChkNo;
     public string Payee => _t.IsVoid ? $"VOID  {_t.Payee}" : _t.Payee;
     public string Payment => Format.Columns(_t.AmountCents).Payment;
-    public string Clr => Format.Clr(_t.Cleared);
+    public string Clr => Rows.ClrMark(_t.Cleared).Text;
+    public Style? ClrStyle => Rows.ClrMark(_t.Cleared).Style;
     public string Deposit => Format.Columns(_t.AmountCents).Deposit;
+    /// Settings > Show deposits in green; a reconciled row's green is faded with the rest of it.
+    public Style? DepositStyle => App.Current!.Prefs.GreenDeposits ? TextStyles.Deposit : null;
     public string Balance => Format.Money(_t.BalanceCents);
     public Style? BalanceStyle => _t.BalanceCents < 0 ? TextStyles.Negative : null;
     /// The category, "[Account]" for a transfer, or "--Split--".

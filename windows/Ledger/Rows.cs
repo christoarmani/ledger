@@ -22,6 +22,20 @@ static class Rows
         return menu;
     }
 
+    /// What the Clr column shows: c and R, or with Settings > Clr column on Icons, an outlined check for Cleared and a filled
+    /// one for Reconciled, green with Show deposits in green (like the Mac's marks, Chris 2026-12-04).
+    internal static (string Text, Style? Style) ClrMark(uniffi.ledger_core.Cleared state)
+    {
+        var prefs = App.Current!.Prefs;
+        if (!prefs.ClrIcons) return (LedgerKit.Format.Clr(state), null);
+        return state switch
+        {
+            uniffi.ledger_core.Cleared.Cleared => ("", TextStyles.ClrIcon),
+            uniffi.ledger_core.Cleared.Reconciled => ("", prefs.GreenDeposits ? TextStyles.ClrIconGreen : TextStyles.ClrIcon),
+            _ => ("", null),
+        };
+    }
+
     /// After a change: on the list, with the row that took a deleted one's place. Otherwise focus ends up in the search box,
     /// where Ctrl+Z undoes typing and not the change.
     internal static void Return(ListView list, int index)

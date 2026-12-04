@@ -6,16 +6,24 @@ using uniffi.ledger_core;
 
 namespace Ledger;
 
-/// Wireframe 14, like ImportCheckView in mac/Ledger/Backup.swift: the user types each ending balance from Quicken's Account
-/// List. Done only works when every account matches to the cent. It can be shown again and keeps what was typed.
+/// Wireframe 14, like ImportCheckView in mac/Ledger/Backup.swift, in two steps in one dialog (Chris, 2026-12-04). Step 1: the
+/// user types each ending balance from Quicken's Account List; Continue only works when every account matches to the cent.
+/// Step 2: which accounts are closed, as a QIF export doesn't say. Back returns to step 1. It can be shown again and keeps
+/// what was typed and ticked.
 sealed partial class ImportCheckDialog : Dialog
 {
     readonly List<(AccountReport Account, TextBox Typed, TextBlock Result)> _rows = [];
+    readonly List<CheckBox> _closed = [];
     readonly TextBlock _count = new() { Style = TextStyles.Secondary };
+    FrameworkElement _balances = null!, _closedPage = null!;
+    bool _second;
 
     internal bool AnythingTyped => _rows.Any(r => r.Typed.Text.Trim().Length > 0);
 
-    internal ImportCheckDialog(XamlRoot root, ImportReport report) : base(root, "Check your balances", "Done")
+    /// The accounts ticked as closed in step 2.
+    internal long[] ClosedAccounts => [.. _closed.Where(b => b.IsChecked == true).Select(b => (long)b.Tag)];
+
+    internal ImportCheckDialog(XamlRoot root, ImportReport report) : base(root, "", "Continue")
     {
         Resources["ContentDialogMaxWidth"] = 760d;
 
@@ -67,8 +75,68 @@ sealed partial class ImportCheckDialog : Dialog
                 TextWrapping = TextWrapping.Wrap,
             }, 2);
         Add(_count, 3);
-        Content = panel;
-        Check();
+        _balances = panel;
+        _closedPage = ClosedPage(report);
+        PrimaryButtonClick += (_, e) => { if (!_second) { e.Cancel = true; Step(second: true); } };
+        SecondaryButtonClick += (_, e) => { e.Cancel = true; Step(second: false); };
+        Opened += (_, _) => Focus();
+        Step(second: false);
+    }
+
+    /// Each step has its own title and buttons; the first balance field (or the first account) has focus.
+    void Step(bool second)
+    {
+        _second = second;
+        Title = StepTitle(second ? "Which accounts are closed?" : "Check your balances", second ? 2 : 1);
+        Content = second ? _closedPage : _balances;
+        PrimaryButtonText = second ? "Done" : "Continue";
+        SecondaryButtonText = second ? "Back" : "";
+        if (second) IsPrimaryButtonEnabled = true;
+        else Check();
+        if (IsLoaded) DispatcherQueue.TryEnqueue(Focus);
+    }
+
+    void Focus()
+    {
+        Control? first = _second ? _closed.FirstOrDefault() : _rows.FirstOrDefault().Typed;
+        first?.Focus(FocusState.Programmatic);
+    }
+
+    static StackPanel StepTitle(string title, int step) => new()
+    {
+        Children =
+        {
+            new TextBlock { Text = $"Step {step} of 2", Style = TextStyles.SecondaryCaption },
+            new TextBlock { Text = title },
+        },
+    };
+
+    /// One line per account, the balance on the right.
+    FrameworkElement ClosedPage(ImportReport report)
+    {
+        var list = new StackPanel();
+        foreach (var a in report.Accounts.Where(a => !a.Placeholder))
+        {
+            var line = new Grid { ColumnSpacing = 16 };
+            line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(new TextBlock { Text = a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
+            var amount = new TextBlock { Text = Format.Money(a.EndingBalanceCents) };
+            Grid.SetColumn(amount, 1);
+            line.Children.Add(amount);
+            var box = new CheckBox { Content = line, Tag = a.Id, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(box, $"{a.Name}, {Format.Money(a.EndingBalanceCents)}");
+            _closed.Add(box);
+            list.Children.Add(box);
+        }
+        var panel = new StackPanel { Spacing = 12, Width = 640 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Quicken's export doesn't say. Closed accounts keep their entries but leave the sidebar. You can also do this later by right-clicking an account.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 400, Padding = new Thickness(0, 0, 16, 0) });
+        return panel;
     }
 
     void Check()
@@ -82,6 +150,6 @@ sealed partial class ImportCheckDialog : Dialog
             result.Style = off == 0 ? null : TextStyles.Negative;
         }
         _count.Text = $"{matched} of {_rows.Count} match";
-        IsPrimaryButtonEnabled = matched == _rows.Count;
+        if (!_second) IsPrimaryButtonEnabled = matched == _rows.Count;
     }
 }

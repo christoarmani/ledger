@@ -20,7 +20,13 @@ public sealed class Prefs
     public bool ShowClosedAccounts { get; set; }
     public bool ShowEndingBalance { get; set; } = true;
     public bool ShowReconciledDates { get; set; } = true;
+    /// Deposits in green, as in Quicken and on the Mac (Chris, 2026-12-04).
+    public bool GreenDeposits { get; set; } = true;
+    /// The Clr column shows icons (a gray check for Cleared, a green one for Reconciled) instead of c and R.
+    public bool ClrIcons { get; set; } = true;
     public WindowPlace? Window { get; set; }
+    /// The Manage window (Scheduled, Payees, Categories).
+    public WindowPlace? ManageWindow { get; set; }
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ledger", "settings.json");

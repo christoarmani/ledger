@@ -75,7 +75,12 @@ public sealed partial class EditRow : UserControl
     internal Cleared Cleared
     {
         get => _cleared;
-        set { _cleared = value; ClrButton.Content = Format.Clr(value); }
+        set
+        {
+            _cleared = value;
+            var (text, style) = Rows.ClrMark(value);
+            ClrButton.Content = new TextBlock { Text = text, Style = style };
+        }
     }
 
     /// Nothing typed yet (a blank new row may be dropped for another row).

@@ -66,23 +66,37 @@ partial class Dialog : ContentDialog
 /// is in it. For anything Undo can reverse and for success messages; dialogs are for real choices and errors (Chris, 2026-12-03).
 static class Notice
 {
+    /// Each window has its own bar (the main window and Manage); a notice shows in the one last active.
     static InfoBar _bar = null!;
     static Action _undo = null!;
     /// Opens or closes the bar without moving the register's new row out of view.
     static Action<Action> _resize = null!;
+    static readonly Dictionary<InfoBar, Action<Action>> _bars = [];
+    static InfoBar? _active;
     static DispatcherQueueTimer _timer = null!;
     static Action? _click;
     static bool _mouseIn;
 
-    internal static void Attach(InfoBar bar, Action undo, Action<Action> resize)
+    /// The main window's bar, and what its Undo button does.
+    internal static void Attach(Window window, InfoBar bar, Action undo, Action<Action> resize)
     {
-        (_bar, _undo, _resize) = (bar, undo, resize);
+        _undo = undo;
+        (_bar, _resize) = (bar, resize);
         _timer = bar.DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(10);
         _timer.Tick += (_, _) => { if (!_mouseIn && !HasFocus()) Close(); };
+        Attach(window, bar, resize);
+    }
+
+    /// Another window's bar.
+    internal static void Attach(Window window, InfoBar bar, Action<Action> resize)
+    {
+        _bars[bar] = resize;
+        window.Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) _active = bar; };
+        window.Closed += (_, _) => { _bars.Remove(bar); if (_active == bar) _active = null; if (_bar == bar) { _timer.Stop(); _bar = _bars.Keys.First(); _resize = _bars[_bar]; } };
         bar.PointerEntered += (_, _) => _mouseIn = true;
         bar.PointerExited += (_, _) => _mouseIn = false;
-        bar.Closed += (_, _) => { _timer.Stop(); _mouseIn = false; };
+        bar.Closed += (_, _) => { if (bar == _bar) { _timer.Stop(); _mouseIn = false; } };
         ((Button)bar.ActionButton).Click += (_, _) => { var click = _click; Close(); click?.Invoke(); };
     }
 
@@ -96,6 +110,8 @@ static class Notice
     internal static void Show(string title, string message = "", string? button = null, Action? click = null)
     {
         _timer.Stop();
+        Close();
+        if (_active is { } active && _bars.TryGetValue(active, out var resize)) (_bar, _resize) = (active, resize);
         _bar.IsOpen = false; // opening is what a screen reader announces
         _bar.Title = title;
         _bar.Message = message;
