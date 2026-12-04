@@ -128,14 +128,14 @@ public class FormatTests
 
 public class SyncedFolderTests
 {
-    static readonly (string, string)[] Roots = [("OneDrive", @"C:\Users\dad\OneDrive"), ("Dropbox", @"D:\Dropbox\")];
+    static readonly (string, string)[] Roots = [("OneDrive", @"C:\Users\sam\OneDrive"), ("Dropbox", @"D:\Dropbox\")];
 
     [Theory]
-    [InlineData(@"C:\Users\dad\OneDrive\Ledger\Dad.ldg", "OneDrive")]
-    [InlineData(@"c:\users\DAD\onedrive\Dad.ldg", "OneDrive")]
-    [InlineData(@"D:\Dropbox\Dad.ldg", "Dropbox")]
-    [InlineData(@"C:\Users\dad\OneDriveOther\Dad.ldg", null)]
-    [InlineData(@"C:\Users\dad\Ledger\Dad.ldg", null)]
+    [InlineData(@"C:\Users\sam\OneDrive\Ledger\Sam.ldg", "OneDrive")]
+    [InlineData(@"c:\users\SAM\onedrive\Sam.ldg", "OneDrive")]
+    [InlineData(@"D:\Dropbox\Sam.ldg", "Dropbox")]
+    [InlineData(@"C:\Users\sam\OneDriveOther\Sam.ldg", null)]
+    [InlineData(@"C:\Users\sam\Ledger\Sam.ldg", null)]
     public void ServiceFor(string path, string? service) => Assert.Equal(service, SyncedFolders.ServiceFor(path, Roots));
 
     [Theory]
@@ -166,11 +166,11 @@ public class PrefsTests
         var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
         try
         {
-            new Prefs { LastFile = @"C:\x\Dad.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
+            new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
                 Window = new WindowPlace(-1910, 20, 1500, 900, true) }.Save(path);
             var p = Prefs.Load(path);
             Assert.Equal(new WindowPlace(-1910, 20, 1500, 900, true), p.Window);
-            Assert.Equal((@"C:\x\Dad.ldg", TextSize.Large, true, false, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance, p.ShowReconciledDates));
+            Assert.Equal((@"C:\x\Sam.ldg", TextSize.Large, true, false, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance, p.ShowReconciledDates));
             Assert.Equal(DateStyle.YearFirst, p.DateStyle);
             File.WriteAllText(path, "{}"); // saved before the setting existed
             Assert.Equal(DateStyle.Short, Prefs.Load(path).DateStyle);
@@ -181,7 +181,7 @@ public class PrefsTests
             Assert.Null(Prefs.Load(path).LastFile);
             // Half written (the PC went off while saving), empty, or a value of the wrong kind: the defaults, never a crash
             // (review step 51).
-            new Prefs { LastFile = "Dad.ldg", TextSize = TextSize.Large }.Save(path);
+            new Prefs { LastFile = "Sam.ldg", TextSize = TextSize.Large }.Save(path);
             var whole = File.ReadAllText(path);
             File.WriteAllText(path, whole[..(whole.Length / 2)]);
             Assert.Equal((null, TextSize.Medium), (Prefs.Load(path).LastFile, Prefs.Load(path).TextSize));
