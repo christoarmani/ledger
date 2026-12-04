@@ -118,8 +118,10 @@ public sealed partial class AccountView : UserControl
             // Transfers go from this account, so it must be open, with another open one to send to.
             var open = _file.Accounts().Where(a => !a.Closed).ToArray();
             TransferButton.IsEnabled = open.Length >= 2 && open.Any(a => a.Id == AccountId);
-            _nextCheck = _file.NextCheckNumber(AccountId);
-            var balance = _file.EndingBalance(AccountId);
+            // Both from the rows, as the core works them out: the highest all-digit check number plus one, and the last running balance.
+            _nextCheck = _rows.Select(r => r.ChkNo).Where(c => c.Length is > 0 and < 18 && c.All(char.IsAsciiDigit)).Select(long.Parse)
+                .DefaultIfEmpty(-1).Max() is var max and >= 0 ? (max + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            var balance = _rows.Length == 0 ? 0 : _rows[^1].BalanceCents;
             BalanceText.Text = Format.Money(balance);
             BalanceText.Style = balance < 0 ? TextStyles.Negative : null;
         }
@@ -157,24 +159,7 @@ public sealed partial class AccountView : UserControl
         new[] { t.Payee, t.Memo, t.ChkNo, t.Category, Format.Money(Math.Abs(t.AmountCents)) }
             .Any(s => s.Contains(f, StringComparison.OrdinalIgnoreCase));
 
-    static ReadItem Read(RegisterLine t) =>
-        new()
-        {
-            Id = t.Id,
-            Date = Format.Date(t.Date),
-            Chk = t.ChkNo,
-            Payee = t.IsVoid ? $"VOID  {t.Payee}" : t.Payee,
-            Payment = t.AmountCents < 0 ? Format.Money(-t.AmountCents) : "",
-            Clr = ClrLetter(t.Cleared),
-            Deposit = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "",
-            Balance = Format.Money(t.BalanceCents),
-            BalanceStyle = t.BalanceCents < 0 ? TextStyles.Negative : null,
-            Category = t.Category, // the category, "[Account]" for a transfer, or "--Split--"
-            Memo = t.Memo,
-            Opacity = t.Cleared == Cleared.Reconciled ? 0.6 : 1,
-        };
-
-    static string ClrLetter(Cleared c) => c switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
+    static ReadItem Read(RegisterLine t) => new(t);
 
     void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Search();
 

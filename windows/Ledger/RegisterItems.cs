@@ -112,22 +112,26 @@ static class Rows
     static readonly Brush Clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // not null: the whole row takes clicks
 }
 
-/// A saved entry as plain text for the read-only two-line row.
+/// A saved entry as plain text for the read-only two-line row. The text is made when the row is shown, so a long register
+/// only formats the rows on screen (review step 32).
 public sealed class ReadItem
 {
-    public long Id { get; init; }
-    public string Date { get; init; } = "";
-    public string Chk { get; init; } = "";
-    public string Payee { get; init; } = "";
-    public string Payment { get; init; } = "";
-    public string Clr { get; init; } = "";
-    public string Deposit { get; init; } = "";
-    public string Balance { get; init; } = "";
-    public Style? BalanceStyle { get; init; }
-    public string Category { get; init; } = "";
-    public string Memo { get; init; } = "";
+    readonly RegisterLine _t;
+    internal ReadItem(RegisterLine t) => _t = t;
+    public long Id => _t.Id;
+    public string Date => Format.Date(_t.Date);
+    public string Chk => _t.ChkNo;
+    public string Payee => _t.IsVoid ? $"VOID  {_t.Payee}" : _t.Payee;
+    public string Payment => _t.AmountCents < 0 ? Format.Money(-_t.AmountCents) : "";
+    public string Clr => _t.Cleared switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
+    public string Deposit => _t.AmountCents > 0 ? Format.Money(_t.AmountCents) : "";
+    public string Balance => Format.Money(_t.BalanceCents);
+    public Style? BalanceStyle => _t.BalanceCents < 0 ? TextStyles.Negative : null;
+    /// The category, "[Account]" for a transfer, or "--Split--".
+    public string Category => _t.Category;
+    public string Memo => _t.Memo;
     /// Reconciled entries are faded.
-    public double Opacity { get; init; } = 1;
+    public double Opacity => _t.Cleared == Cleared.Reconciled ? 0.6 : 1;
 }
 
 /// The one row being edited (or the blank new row at the bottom).
