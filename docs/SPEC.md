@@ -9,7 +9,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - **Three native apps** draw screens only and call the core:
   - macOS: SwiftUI (`mac/`) — via UniFFI Swift bindings
   - Windows: WinUI 3, C# (`windows/`) — via UniFFI C# bindings
-  - Linux: GTK4 + libadwaita, Rust (`linux/`) — calls the core directly
+  - Linux (later; no `linux/` folder yet): GTK4 + libadwaita, Rust — calls the core directly
 - **Data file:** one SQLite file per person on their own machine (for example `Chris.ldg`). Same format on all platforms.
   - Default location: a `Ledger` folder in the user's home folder (not Documents, which is often synced by OneDrive or iCloud). If the chosen folder is inside OneDrive, iCloud Drive or Dropbox, warn that syncing can damage the file.
   - A file can be open only once. A second open (second window, second copy of the app) gets "This file is already open".
@@ -127,15 +127,14 @@ One scrolling page of rows like Windows 11 Settings, in five groups:
 - **Capitals:** buttons, menu items, tabs and the titles of dialogs named after them use Title Case (Back Up Now…). Row labels, field labels, column headings and messages use sentence case (Back up now).
 
 ## Mac register (decided 2026-11-30)
-- Built on the stock SwiftUI List with a hand-built two-line row. Rows are plain text; only the row being edited swaps to fields.
-- Milestone 3 starts with a throwaway prototype of just the register, loaded with a made-up history the size of the real files (both go back to 2015 or earlier). It checks scrolling speed, opening at the bottom, and Tab/Enter/Esc focus behaviour.
-- If the prototype fails on speed or focus, the fallback is AppKit's table wrapped for SwiftUI. Chris is asked before switching.
+- A hand-built two-line SwiftUI row. Rows are plain text; only the row being edited swaps to fields.
+- The rows sit in AppKit's table (`NSTableView`) wrapped for SwiftUI, not a stock SwiftUI List: the prototype's List couldn't open at the bottom (Chris approved the switch 2026-12-01; `docs/REGISTER-PROTOTYPE-FINDINGS.md`).
 
 ## Out of scope (MVP)
 Reports, PDF import, bank downloads, bill pay, investments, loans, multi-currency, reminders/Enter-early/Skip, renaming rules, category groups/tax lines, file passwords.
 
 ## Repo, releases, data safety
-- One public GitHub repo (`christoarmani/ledger`), folders `core/ windows/ mac/ linux/ docs/ plans/`. Commit identity: `christoarmani <christoarmani@users.noreply.github.com>`.
+- One public GitHub repo (`christoarmani/ledger`), folders `core/ windows/ mac/ docs/ plans/` (`linux/` comes with the Linux app). Commit identity: `christoarmani <christoarmani@users.noreply.github.com>`.
 - **No real financial data in git, ever.** QIF exports, `.ldg` files and backups live in `private/` (gitignored). Tests use made-up fixtures.
 - Pushing a version tag → GitHub Actions builds installers → GitHub Release. Apps check for updates on launch: Velopack (Windows), Sparkle (Mac). Check for Updates… in the menus checks by hand and says what it found (Windows: Help, shown in Settings → About, Chris, 2026-12-03). Unsigned on Windows ("unknown publisher" accepted).
 - Windows development/testing on Chris's Windows PC with Claude Code installed there.

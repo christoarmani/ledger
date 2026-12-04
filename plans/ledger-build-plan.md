@@ -1,8 +1,8 @@
 # Ledger — Build Plan
 
-## Status (updated 2026-12-01)
+## Status (updated 2026-12-04)
 
-**Milestone 1 (core + QIF import): done, except the parts below.** 48 tests pass on the Mac and on Windows; clippy is clean;
+**Milestone 1 (core + QIF import): done, except the parts below.** 90 core tests pass (`cargo test --workspace`); clippy is clean;
 no floats in `core/src`. Repo: https://github.com/christoarmani/ledger
 
 | Step | State |
@@ -13,8 +13,8 @@ no floats in `core/src`. Repo: https://github.com/christoarmani/ledger
 | 3 Register ops, transfers, undo | Done. |
 | 4 QIF parser | Done (`docs/QIF.md`). |
 | 5 Importer | Done. `import_qif` is exposed through `LedgerFile`'s module in `ffi.rs` (added with step 10). |
-| 6 Real-data check | CLI built. **Waiting on Chris** (and the other user's export) — follow `docs/STEP6-REAL-DATA.md`. |
-| 7 Backup and restore | Done; security review run. Restore test passed on the Windows PC by hand (2026-12-01); runs on Windows CI once CI is pushed. |
+| 6 Real-data check | CLI built. Chris's export imports in the Windows app (2026-12-02); the other user's export is still open — follow `docs/STEP6-REAL-DATA.md`. |
+| 7 Backup and restore | Done; security review run. Restore test passed on the Windows PC by hand (2026-12-01) and runs on Windows CI. |
 | 8 Reconcile, Update Balance | Done. |
 | 9 Schedules, payees, categories, search, CSV | Done (one commit instead of 9a–9e). |
 | 10 Wrap-up | Full API in `ffi.rs`, `docs/API.md`, Swift and C# scenarios verified (same output). Not tagged `v0.1.0-core` yet: tag after step 6 passes. |
@@ -27,8 +27,8 @@ Decisions made while building (no real data involved):
 - QIF "Bank" accounts become Savings if the name contains "sav", otherwise Checking (Chris can fix after import).
 - A category can't be deleted while it has subcategories.
 
-**Windows check passed 2026-12-01** (`spikes\csharp\run.ps1`, details in `docs/BINDINGS.md`). Milestone 2's detailed
-plan is in `plans/milestone-2-windows.md`, waiting for Chris's approval before any code.
+**Windows check passed 2026-12-01** (`spikes\csharp\run.ps1`, details in `docs/BINDINGS.md`). Milestones 2 (Windows) and 3 (Mac)
+have their own plans: `plans/milestone-2-windows.md` and `plans/milestone-3-mac.md`.
 
 Objective: build Ledger as defined in `docs/SPEC.md` (read it first; it is the source of truth).
 Created 2026-11-27, revised the same day after adversarial review, and again on 2026-11-30 after a gap review (payee text on transactions, reconciled guard, file lock, backup status, CSV export, second export check, bigger spike). Milestone 1 (core + QIF import) is planned step by step. Milestones 2–5 are outlines and get their own detailed plan when Milestone 1 is done (see "Re-plan points").
