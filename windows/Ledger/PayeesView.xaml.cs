@@ -213,7 +213,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         try
         {
             _file.SetSetting("payees.auto_delete_months", months == "0" ? null : months);
-            if (months != "0") deleted = _file.ApplyPayeeAutoDelete(Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
+            if (months != "0") deleted = _file.ApplyPayeeAutoDelete(Format.Iso(Format.Today));
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); }
         Changed();

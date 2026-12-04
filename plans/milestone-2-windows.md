@@ -150,7 +150,7 @@ Transaction (on All, the entry it made last).
 - Title bar that follows the app theme.
 
 **Done (2026-12-02).** The white strip was the standard title bar, which stays light unless the app says otherwise. The
-window now has the stock `MicaBackdrop` and `TitleBar` control. `Rows.Setup` (`RegisterItems.cs`) sets each list's text
+window now has the stock `MicaBackdrop` and `TitleBar` control. `Rows.Setup` (`Rows.cs`) sets each list's text
 size and stripes. The stripe (`RowStripeBrush` in `App.xaml`, none in high contrast) is painted on the row template's
 root, because the stock `ListViewItem` never paints its own Background. `Rows.Setup` also clips each list at its wrapper
 Grid, which keeps rows off the footers, so the footers have no fill. New lists (steps 6 and 7) should use `Rows.Setup`.

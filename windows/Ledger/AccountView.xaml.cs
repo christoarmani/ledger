@@ -211,7 +211,7 @@ public sealed partial class AccountView : UserControl
     void AddNewRow(bool focus)
     {
         var row = MakeEditRow();
-        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
+        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(Format.Today));
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -223,15 +223,7 @@ public sealed partial class AccountView : UserControl
     internal async Task<bool> MayClose(long? showId = null)
     {
         if (_edit is not { } edit || !IsChanged) return true;
-        var ask = new Dialog
-        {
-            XamlRoot = XamlRoot,
-            Title = edit.IsNew ? "Save this new entry?" : "Save changes to this entry?",
-            PrimaryButtonText = "Save",
-            SecondaryButtonText = "Don't Save",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        };
+        var ask = new Dialog(XamlRoot, edit.IsNew ? "Save this new entry?" : "Save changes to this entry?", "Save") { SecondaryButtonText = "Don't Save" };
         return await ask.ShowAsync() switch
         {
             ContentDialogResult.Primary => await Save(showId),
@@ -276,8 +268,7 @@ public sealed partial class AccountView : UserControl
         row.ChkBox.Text = t.ChkNo;
         row.PayeeBox.Text = t.Payee;
         // A zero entry shows 0.00, since saving needs an amount.
-        row.PaymentBox.Text = t.AmountCents <= 0 ? Format.Money(-t.AmountCents) : "";
-        row.DepositBox.Text = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "";
+        (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(t.AmountCents, zeroIsPayment: true);
         row.Cleared = t.Cleared;
         row.CategoryBox.Text = line.Category;
         row.MemoBox.Text = t.Memo;
@@ -344,20 +335,16 @@ public sealed partial class AccountView : UserControl
         if (row.PayeePick is null && row.PayeeUntouched) return;
         var typed = row.PayeePick ?? row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
+        // The box has already put a whole name in its own capitals ("shell oil" → "SHELL OIL"), so the core's exact match is enough.
         Payee? match;
-        try
-        {
-            var found = _file.Payees(typed);
-            match = found.FirstOrDefault(p => p.Name == typed) ?? found.FirstOrDefault(p => p.Name.Equals(typed, StringComparison.OrdinalIgnoreCase));
-        }
+        try { match = _file.PayeeDefaults(typed); }
         catch (LedgerException) { return; }
         if (match is null) return;
         row.PayeeBox.Text = match.Name;
         if (row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled) return;
         if (match.AmountCents is { } a and not 0)
         {
-            if (a < 0) row.PaymentBox.Text = Format.Money(-a);
-            else row.DepositBox.Text = Format.Money(a);
+            (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
         }
         // A transfer payee fills its account ([Savings]); never this register's own account.
         if (!match.IsSplit && match.TransferAccountId != AccountId && row.CategoryBox.Text.Length == 0)
@@ -397,7 +384,7 @@ public sealed partial class AccountView : UserControl
     TxnInput? Input(EditRow row, Action<string, Control?> show)
     {
         TxnInput? Wrong(string text, Control box) { show(text, box); return null; }
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = Format.Today;
         if (Format.ParseDate(row.DateBox.Text, today) is not { } date) return Wrong($"Enter the date as {Format.DateHint}.", row.DateBox);
         long? Amount(string s) => s.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(s);
         const string number = "Enter the amount as a number, like 12.50.";
@@ -442,8 +429,7 @@ public sealed partial class AccountView : UserControl
         finally { _splitting = false; }
         if (editor.Lines is not { } lines) return;
         var total = lines.Sum(l => l.AmountCents);
-        row.PaymentBox.Text = total <= 0 ? Format.Money(-total) : "";
-        row.DepositBox.Text = total > 0 ? Format.Money(total) : "";
+        (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(total, zeroIsPayment: true);
         if (lines.Length == 1)
         {
             row.KeptSplits = null;

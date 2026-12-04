@@ -21,7 +21,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
 
     LedgerFile IFilePage.File => _file;
 
-    static string Today => Format.Iso(DateOnly.FromDateTime(DateTime.Today));
+    static string Today => Format.Iso(Format.Today);
 
     internal SettingsView(LedgerFile file, MainWindow window)
     {

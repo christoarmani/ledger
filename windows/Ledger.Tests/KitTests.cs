@@ -30,6 +30,23 @@ public class FormatTests
         finally { System.Globalization.CultureInfo.CurrentCulture = was; }
     }
 
+    /// The small rules every register and list shares (review step 29).
+    [Fact]
+    public void ColumnTexts()
+    {
+        Assert.Equal("c", Format.Clr(uniffi.ledger_core.Cleared.Cleared));
+        Assert.Equal("R", Format.Clr(uniffi.ledger_core.Cleared.Reconciled));
+        Assert.Equal("", Format.Clr(uniffi.ledger_core.Cleared.None));
+        Assert.Equal(("842.17", ""), Format.Columns(-84217));
+        Assert.Equal(("", "1,234.56"), Format.Columns(123456));
+        Assert.Equal(("", ""), Format.Columns(0));
+        Assert.Equal(("0.00", ""), Format.Columns(0, zeroIsPayment: true));
+        Assert.Equal(("", "5.00"), Format.Columns(500, zeroIsPayment: true));
+        Assert.Equal("Old Savings (closed)", Format.AccountName("Old Savings", closed: true));
+        Assert.Equal("Checking", Format.AccountName("Checking", closed: false));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today), Format.Today);
+    }
+
     [Theory]
     [InlineData("11/30/2026", "2026-11-30")]
     [InlineData("1/4/27", "2027-01-04")]

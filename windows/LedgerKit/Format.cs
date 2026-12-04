@@ -29,6 +29,20 @@ public static class Format
         LedgerCoreMethods.ParseDate(text, Iso(today), DateStyle == DateStyle.YearFirst) is { } iso
             ? DateOnly.ParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
 
+    /// Today on this PC.
+    public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    /// The Clr column: "c" for cleared, "R" for reconciled, blank otherwise.
+    internal static string Clr(Cleared state) => state switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
+
+    /// An amount in the Payment and Deposit columns: a payment shows in Payment without its minus sign. Zero shows in neither,
+    /// or as a 0.00 payment with `zeroIsPayment` (a register entry being edited, which says what was saved).
+    public static (string Payment, string Deposit) Columns(long cents, bool zeroIsPayment = false) =>
+        cents > 0 ? ("", Money(cents)) : cents < 0 || zeroIsPayment ? (Money(-cents), "") : ("", "");
+
+    /// An account's name in a list that also shows closed accounts: "Old Savings (closed)".
+    public static string AccountName(string name, bool closed) => closed ? $"{name} (closed)" : name;
+
     /// "1 payee", "1,234 payees". Like money, never in the PC's region's style ("1.234").
     public static string Count(long n, string one, string many) => $"{n.ToString("#,0", CultureInfo.InvariantCulture)} {(n == 1 ? one : many)}";
 

@@ -38,16 +38,14 @@ sealed partial class ScheduleEditor : Dialog
     readonly TextBox _due = new() { Header = "Next due" };
     readonly CheckBox _active = new() { Content = "Active", IsChecked = true };
     readonly StackPanel _rows = new() { Spacing = 6 };
-    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
     internal bool Saved { get; private set; }
     internal bool Deleted { get; private set; }
 
     internal static string FrequencyName(Frequency f) => f == Frequency.Biweekly ? "Every 2 weeks" : f.ToString();
 
-    internal ScheduleEditor(XamlRoot root, LedgerFile file, Schedule? schedule)
+    internal ScheduleEditor(XamlRoot root, LedgerFile file, Schedule? schedule) : base(root, schedule is null ? "New Schedule" : "Edit Schedule", "Save")
     {
-        XamlRoot = root;
         _file = file;
         _schedule = schedule;
         _names = new Names(file);
@@ -55,17 +53,13 @@ sealed partial class ScheduleEditor : Dialog
         _accounts = file.Accounts().Where(a => !a.Closed || schedule?.Input.Lines.Any(l => l.AccountId == a.Id) == true).ToArray();
         _kind = schedule?.Input.Kind ?? "bill";
 
-        Title = schedule is null ? "New Schedule" : "Edit Schedule";
-        PrimaryButtonText = "Save";
-        CloseButtonText = "Cancel";
-        DefaultButton = ContentDialogButton.Primary;
         Resources["ContentDialogMaxWidth"] = 820d;
         PrimaryButtonClick += Save;
 
         _name.Text = schedule?.Input.Name ?? "";
         _type.SelectedIndex = Array.IndexOf(Kinds, _kind);
         _frequency.SelectedIndex = Array.IndexOf(Frequencies, schedule?.Input.Frequency ?? Frequency.Monthly);
-        _due.Text = schedule is null ? Format.Date(DateOnly.FromDateTime(DateTime.Today)) : Format.Date(schedule.Input.NextDue);
+        _due.Text = schedule is null ? Format.Date(Format.Today) : Format.Date(schedule.Input.NextDue);
         _active.IsChecked = schedule?.Input.Active ?? true;
         foreach (var l in schedule?.Input.Lines ?? []) AddLine(l.AccountId, l);
         if (_lines.Count == 0) AddLine(null, null);
@@ -95,15 +89,9 @@ sealed partial class ScheduleEditor : Dialog
         if (schedule is not null) foot.Children.Add(DeleteButton(schedule));
 
         var panel = new StackPanel { Spacing = 16, Width = 700 };
-        foreach (var e in new UIElement[] { _name, _type, when, lines, foot, _error }) panel.Children.Add(e);
+        foreach (var e in new UIElement[] { _name, _type, when, lines, foot, Error }) panel.Children.Add(e);
         Content = panel;
         Opened += (_, _) => _name.Focus(FocusState.Keyboard);
-    }
-
-    void ShowProblem(string text)
-    {
-        _error.Text = text;
-        _error.Visibility = Visibility.Visible;
     }
 
     /// Deletes at once, like Delete on the Scheduled page, which then shows the bar with Undo.
@@ -114,7 +102,7 @@ sealed partial class ScheduleEditor : Dialog
         {
             if (Deleted) return; // a double-click
             try { _file.DeleteSchedule(schedule.Id); }
-            catch (LedgerException e) { ShowProblem(e.Message); return; }
+            catch (LedgerException e) { Error.Text = e.Message; return; }
             Deleted = true;
             Hide();
         };
@@ -197,7 +185,7 @@ sealed partial class ScheduleEditor : Dialog
     void Save(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true; // closed below only when it worked
-        if (Input(out var problem) is not { } input) { ShowProblem(problem!); return; }
+        if (Input(out var problem) is not { } input) { Error.Text = problem!; return; }
         try
         {
             if (_schedule is { } s) _file.EditSchedule(s.Id, input);
@@ -205,7 +193,7 @@ sealed partial class ScheduleEditor : Dialog
             Saved = true;
             args.Cancel = false;
         }
-        catch (LedgerException e) { ShowProblem(e.Message); }
+        catch (LedgerException e) { Error.Text = e.Message; }
     }
 
     /// The core input, or null with `problem` saying what's wrong.
@@ -213,7 +201,7 @@ sealed partial class ScheduleEditor : Dialog
     {
         var name = _name.Text.Trim();
         if (name.Length == 0) { problem = "Enter a name."; return null; }
-        if (Format.ParseDate(_due.Text, DateOnly.FromDateTime(DateTime.Today)) is not { } due) { problem = $"Enter the next due date as {Format.DateHint}."; return null; }
+        if (Format.ParseDate(_due.Text, Format.Today) is not { } due) { problem = $"Enter the next due date as {Format.DateHint}."; return null; }
         var lines = new List<ScheduleLine>();
         foreach (var l in Shown.Where(l => !l.IsBlank))
         {

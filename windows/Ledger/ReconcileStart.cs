@@ -29,25 +29,20 @@ sealed partial class ReconcileStartDialog : Dialog
     readonly TextBox _scAmount = Small("Amount"), _scDate = Small("Date"), _intAmount = Small("Amount"), _intDate = Small("Date");
     readonly AutoSuggestBox _scCategory = Category(), _intCategory = Category();
     readonly StackPanel _optional = new() { Spacing = 12 };
-    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
 
     internal bool Started { get; private set; }
 
     internal ReconcileStartDialog(XamlRoot root, LedgerFile file, Names names, long accountId, string accountName, long priorCents, ReconcileSession? session = null)
+        : base(root, session is not null ? $"Statement Details: {accountName}" : $"Reconcile: {accountName}", session is not null ? "Save" : "Continue")
     {
-        XamlRoot = root;
         _file = file;
         _names = names;
         _accountId = accountId;
         _accountName = accountName;
         _editing = session is not null;
-        Title = _editing ? $"Statement Details: {accountName}" : $"Reconcile: {accountName}";
-        PrimaryButtonText = _editing ? "Save" : "Continue";
         SecondaryButtonText = _editing ? "" : "Update Balance…";
-        CloseButtonText = "Cancel";
-        DefaultButton = ContentDialogButton.Primary;
 
-        if (session is null) _date.Text = _suggested = Format.Date(file.SuggestedStatementDate(accountId, Format.Iso(DateOnly.FromDateTime(DateTime.Today))));
+        if (session is null) _date.Text = _suggested = Format.Date(file.SuggestedStatementDate(accountId, Format.Iso(Format.Today)));
         // Prior balance comes from the last reconcile: the sum of reconciled entries.
         _prior.Text = Format.Money(priorCents);
         // The categories from last time. With no amount they are ignored.
@@ -77,11 +72,8 @@ sealed partial class ReconcileStartDialog : Dialog
         Grid.SetColumn(_ending, 1);
         balances.Children.Add(_prior);
         balances.Children.Add(_ending);
-        // The error line takes no room until there is one.
-        _error.Visibility = Visibility.Collapsed;
-        _error.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => _error.Visibility = _error.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
         var panel = new StackPanel { Spacing = 12, Width = 440 };
-        foreach (var e in new UIElement[] { _date, balances, _optional, _error }) panel.Children.Add(e);
+        foreach (var e in new UIElement[] { _date, balances, _optional, Error }) panel.Children.Add(e);
         Content = panel;
 
         PrimaryButtonClick += (_, args) => { if (_asked is not null) Answer(true, args); else Primary(args); };
@@ -135,24 +127,24 @@ sealed partial class ReconcileStartDialog : Dialog
         PrimaryButtonText = "Update";
         SecondaryButtonText = "";
         _date.Header = "Date";
-        if (_date.Text == _suggested) _date.Text = Format.Date(DateOnly.FromDateTime(DateTime.Today)); // not a statement date
+        if (_date.Text == _suggested) _date.Text = Format.Date(Format.Today); // not a statement date
         _ending.Header = "Balance";
         _prior.Visibility = _optional.Visibility = Visibility.Collapsed;
         Grid.SetColumn(_ending, 0);
         Grid.SetColumnSpan(_ending, 2);
-        _error.Text = "";
+        Error.Text = "";
         _ending.Focus(FocusState.Keyboard);
     }
 
-    static DateOnly? ParseDate(string text) => Format.ParseDate(text, DateOnly.FromDateTime(DateTime.Today));
+    static DateOnly? ParseDate(string text) => Format.ParseDate(text, Format.Today);
 
     void Primary(ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true; // closed below only when it worked
         var adjustOpening = _adjustOpening;
         _adjustOpening = null; // a later Continue checks again
-        if (ParseDate(_date.Text) is not { } date) { _error.Text = $"Enter the date as {Format.DateHint}."; return; }
-        if (LedgerCoreMethods.ParseMoney(_ending.Text) is not { } ending) { _error.Text = _updatingBalance ? "Enter the balance." : "Enter the ending balance."; return; }
+        if (ParseDate(_date.Text) is not { } date) { Error.Text = $"Enter the date as {Format.DateHint}."; return; }
+        if (LedgerCoreMethods.ParseMoney(_ending.Text) is not { } ending) { Error.Text = _updatingBalance ? "Enter the balance." : "Enter the ending balance."; return; }
         try
         {
             if (_updatingBalance)
@@ -164,7 +156,7 @@ sealed partial class ReconcileStartDialog : Dialog
             long? prior = null;
             if (_prior.Text.Trim().Length > 0)
             {
-                if (LedgerCoreMethods.ParseMoney(_prior.Text) is not { } p) { _error.Text = "Enter the prior balance as a number."; return; }
+                if (LedgerCoreMethods.ParseMoney(_prior.Text) is not { } p) { Error.Text = "Enter the prior balance as a number."; return; }
                 prior = p;
             }
             if (!Line(_scAmount, _scDate, _scCategory, date, out var sc) || !Line(_intAmount, _intDate, _intCategory, date, out var interest)) return;
@@ -179,7 +171,7 @@ sealed partial class ReconcileStartDialog : Dialog
             Started = true;
             args.Cancel = false;
         }
-        catch (LedgerException e) { _error.Text = e.Message; }
+        catch (LedgerException e) { Error.Text = e.Message; }
     }
 
     /// The question replaces the details in this dialog: WinUI can't show a second dialog over it.
@@ -218,11 +210,11 @@ sealed partial class ReconcileStartDialog : Dialog
     {
         line = null;
         if (amount.Text.Trim().Length == 0) return true;
-        if (LedgerCoreMethods.ParseMoney(amount.Text) is not { } cents || cents <= 0) { _error.Text = "Enter the amount as a number, like 2.50."; return false; }
+        if (LedgerCoreMethods.ParseMoney(amount.Text) is not { } cents || cents <= 0) { Error.Text = "Enter the amount as a number, like 2.50."; return false; }
         DateOnly? d = date.Text.Trim().Length == 0 ? statementDate : ParseDate(date.Text);
-        if (d is null) { _error.Text = $"Enter the date as {Format.DateHint}."; return false; }
-        if (_names.Parse(category.Text, out var problem) is not { } ids) { _error.Text = problem!; return false; }
-        if (ids.Transfer is not null) { _error.Text = $"There's no category named {category.Text.Trim()}."; return false; }
+        if (d is null) { Error.Text = $"Enter the date as {Format.DateHint}."; return false; }
+        if (_names.Parse(category.Text, out var problem) is not { } ids) { Error.Text = problem!; return false; }
+        if (ids.Transfer is not null) { Error.Text = $"There's no category named {category.Text.Trim()}."; return false; }
         line = new StatementLine(cents, Format.Iso(d.Value), ids.Category);
         return true;
     }
