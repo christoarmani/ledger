@@ -344,7 +344,7 @@ public sealed partial class MainWindow : Window
             try
             {
                 var rows = file.ExportCsv(result.Path, one?.Id, Format.Iso(first), Format.Iso(last));
-                Notice.Saved("Exported", $"{rows:#,0} {(rows == 1 ? "row" : "rows")} saved as {result.Path}.", result.Path);
+                Notice.Saved("Exported", $"{Format.Count(rows, "row", "rows")} saved as {result.Path}.", result.Path);
                 return;
             }
             catch (LedgerException ex) { Failed($"Couldn't export. {ex.Message}"); }

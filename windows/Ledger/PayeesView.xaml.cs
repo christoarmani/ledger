@@ -216,7 +216,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't delete the unused payees", ex); }
         Changed();
-        if (deleted > 0) Notice.Deleted($"{deleted:#,0} unused {(deleted == 1 ? "payee" : "payees")}", "Register entries keep them.");
+        if (deleted > 0) Notice.Deleted(Format.Count(deleted, "unused payee", "unused payees"), "Register entries keep them.");
     }
 
     void Changed()

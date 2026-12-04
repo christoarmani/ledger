@@ -13,6 +13,23 @@ public class FormatTests
     [InlineData(long.MinValue, "-92,233,720,368,547,758.08")]
     public void Money(long cents, string text) => Assert.Equal(text, Format.Money(cents));
 
+    /// Counts and month names stay in Ledger's own style when the PC's region writes 1.234 and Dezember (review step 18).
+    [Fact]
+    public void CountsAndMonthsIgnoreTheRegion()
+    {
+        var was = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+        try
+        {
+            Assert.Equal("1 payee", Format.Count(1, "payee", "payees"));
+            Assert.Equal("0 payees", Format.Count(0, "payee", "payees"));
+            Assert.Equal("1,234 payees", Format.Count(1234, "payee", "payees"));
+            Assert.Equal("December 2026", Format.Month(new DateOnly(2026, 12, 4)));
+            Assert.Equal("Mar", Format.Month(new DateOnly(2026, 3, 1), "MMM"));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = was; }
+    }
+
     [Theory]
     [InlineData("11/30/2026", "2026-11-30")]
     [InlineData("1/4/27", "2027-01-04")]

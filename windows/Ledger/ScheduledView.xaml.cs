@@ -64,7 +64,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         {
             var names = File.Accounts().ToDictionary(a => a.Id, a => a.Name);
             var m = File.SchedulesThisMonth(_month.Year, (uint)_month.Month);
-            MonthButton.Content = _month.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
+            MonthButton.Content = Format.Month(_month);
             _schedules = File.Schedules();
             var kinds = _schedules.ToDictionary(s => s.Id, s => s.Input.Kind);
             MonthList.ItemsSource = m.Transactions.Select(t =>
@@ -138,8 +138,8 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         for (var i = 0; i < 12; i++)
         {
             var month = new DateOnly(_pickYear, i + 1, 1);
-            var b = new Button { Content = month.ToString("MMM", CultureInfo.CurrentCulture), HorizontalAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(b, month.ToString("MMMM yyyy", CultureInfo.CurrentCulture));
+            var b = new Button { Content = Format.Month(month, "MMM"), HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(b, Format.Month(month));
             if (month == _month) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
             b.Click += (_, _) => { MonthFlyout.Hide(); _month = month; Reload(); };
             Grid.SetRow(b, i / 4);

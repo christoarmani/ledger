@@ -105,9 +105,9 @@ public sealed partial class SettingsView : UserControl, IFilePage
             LastText.Text = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.";
             FolderText.Text = folder is null ? "No folder chosen" : $"Folder: {folder}";
             var payees = _file.Payees("").Length;
-            PayeesText.Text = $"{payees:#,0} {(payees == 1 ? "payee" : "payees")} remembered for autofill";
+            PayeesText.Text = $"{Format.Count(payees, "payee", "payees")} remembered for autofill";
             var categories = _file.Categories("", CategoryFilter.All).Count(c => c.Kind != "transfer");
-            CategoriesText.Text = $"{categories:#,0} {(categories == 1 ? "category" : "categories")}";
+            CategoriesText.Text = Format.Count(categories, "category", "categories");
             _loading = true;
             Daily.IsOn = folder is not null;
             _loading = false;
