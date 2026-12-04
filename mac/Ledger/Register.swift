@@ -32,12 +32,49 @@ enum Col {
     static var category: CGFloat { 220 * TextSize.scale }
 }
 
-extension Cleared {
-    var letter: String { switch self { case .none: ""; case .cleared: "c"; case .reconciled: "R" } }
+extension Cleared: CaseIterable {
+    public static var allCases: [Cleared] { [.none, .cleared, .reconciled] }
+    var name: String { switch self { case .none: "Uncleared"; case .cleared: "Cleared"; case .reconciled: "Reconciled" } }
+    /// Quicken for Mac's marks (Chris 2026-12-04): gray c for Cleared, green check for Reconciled, blank for Uncleared.
+    /// 14 points across at Medium, Quicken's measured size (approved by Chris); the c and check are see-through, as in Quicken.
+    @ViewBuilder var mark: some View {
+        switch self {
+        case .none: Color.clear
+        case .cleared: Image(systemName: "c.circle.fill").font(.system(size: 14 * TextSize.scale)).foregroundStyle(.secondary)
+        case .reconciled: Image(systemName: "checkmark.circle.fill").font(.system(size: 14 * TextSize.scale)).foregroundStyle(.green)
+        }
+    }
+    /// For menus and pickers, whose rows draw their own colors.
+    var symbol: String { switch self { case .none: "circle"; case .cleared: "c.circle.fill"; case .reconciled: "checkmark.circle.fill" } }
+}
+
+/// The Clr column's menu, in the read row (just the mark) and the edit row (a bordered button).
+struct ClrMenu: View {
+    @Binding var selection: Cleared
+    let bordered: Bool
+
+    var body: some View {
+        let menu = Menu {
+            Picker("Clr", selection: $selection) {
+                ForEach(Cleared.allCases, id: \.self) { Label($0.name, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            if bordered { selection.mark } else { selection.mark.frame(width: Col.clr).contentShape(Rectangle()) }
+        }
+        .menuStyle(.button)
+        Group {
+            if bordered { menu } else { menu.buttonStyle(.plain).menuIndicator(.hidden) }
+        }
+        .frame(width: Col.clr)
+        .accessibilityLabel("Clr: \(selection.name)")
+        .help(selection.name)
+    }
 }
 
 struct ReadRow: View {
     let row: RegisterLine
+    var setCleared: @MainActor @Sendable (Cleared) -> Void = { _ in }
 
     var body: some View {
         let t = row
@@ -47,8 +84,10 @@ struct ReadRow: View {
                 Text(t.chkNo).frame(width: Col.chk, alignment: .leading)
                 Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
-                Text(t.cleared.letter).frame(width: Col.clr)
+                // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
+                ClrMenu(selection: Binding(get: { t.cleared }, set: setCleared), bordered: false)
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
+                    .foregroundStyle(.green)  // deposits in green, as in Quicken (Chris 2026-12-04)
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
                     .foregroundStyle(row.balanceCents < 0 ? .red : .primary)
             }
@@ -85,12 +124,7 @@ struct EditRow: View {
                 SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames).focused($focus, equals: .payee)
                 TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .payment).disabled(split)
-                Picker("Clr", selection: $reg.draft.cleared) {
-                    Text("–").tag(Cleared.none)
-                    Text("c").tag(Cleared.cleared)
-                    Text("R").tag(Cleared.reconciled)
-                }
-                .labelsHidden().frame(width: Col.clr)
+                ClrMenu(selection: $reg.draft.cleared, bordered: true)
                 TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .deposit).disabled(split)
                 Color.clear.frame(width: Col.balance, height: 1)
@@ -143,7 +177,7 @@ struct RegisterView: View {
             } else {
                 RegisterTable(reg: reg, version: reg.version,
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: reg.payeeDone, onSplit: { splitting = true }) },
-                              open: open, menu: menu)
+                              open: open, menu: menu, setCleared: setCleared)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
             }
         }
@@ -282,13 +316,24 @@ struct RegisterView: View {
         }
     }
 
+    /// The entry's own open row is closed first, or it would go on editing what the change replaced.
+    private func change(_ t: RegisterLine, _ c: @escaping (Bool) throws -> Void) {
+        if reg.editing == t.id { close { attempt(c) } } else { attempt(c) }
+    }
+
+    /// The Clr menu. Picking Reconciled asks nothing; leaving Reconciled asks first, as the edit row does.
+    private func setCleared(_ t: RegisterLine, _ c: Cleared) {
+        guard let file = model.file, c != t.cleared else { return }
+        change(t) { allow in
+            if t.cleared == .reconciled && !allow { throw LedgerError.Reconciled(message: "") }
+            try file.setCleared(id: t.id, cleared: c)
+        }
+    }
+
     private func menu(_ row: RegisterLine) -> [(String, () -> Void)] {
         guard let file = model.file else { return [] }
         let t = row
-        // The entry's own open row is closed first, or it would go on editing what the change replaced.
-        func change(_ c: @escaping (Bool) throws -> Void) {
-            if reg.editing == t.id { close { attempt(c) } } else { attempt(c) }
-        }
+        func change(_ c: @escaping (Bool) throws -> Void) { self.change(t, c) }
         return [
             ("Edit", { open(t.id) }),
             (t.isVoid ? "Unvoid" : "Void", { change { try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) } }),
