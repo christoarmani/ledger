@@ -7,7 +7,7 @@ fn d(day: u32) -> NaiveDate {
 
 fn setup() -> (tempfile::TempDir, Ledger, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
-    let mut l = Ledger::create(dir.path().join("Dad.ldg")).unwrap();
+    let mut l = Ledger::create(dir.path().join("Sam.ldg")).unwrap();
     let a = l.create_account("Checking", AccountKind::Checking).unwrap();
     l.add_transaction(&TxnInput {
         account_id: a,
@@ -29,7 +29,7 @@ fn setup() -> (tempfile::TempDir, Ledger, std::path::PathBuf) {
 fn daily_backup_due_and_not_due() {
     let (_d, mut l, folder) = setup();
     assert!(l.daily_backup_if_due(d(27)).unwrap());
-    assert!(folder.join("Dad 2026-11-27.ldg").exists());
+    assert!(folder.join("Sam 2026-11-27.ldg").exists());
     assert!(!l.daily_backup_if_due(d(27)).unwrap(), "not due twice a day");
     assert!(l.daily_backup_if_due(d(28)).unwrap(), "due on date change");
     let s = l.backup_status(d(28)).unwrap();
@@ -42,18 +42,18 @@ fn pruning_keeps_30_and_leaves_others_alone() {
     let (_d, mut l, folder) = setup();
     for i in 1..=35 {
         let day = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap() + chrono::Days::new(i - 1);
-        std::fs::write(folder.join(format!("Dad {day}.ldg")), b"x").unwrap();
+        std::fs::write(folder.join(format!("Sam {day}.ldg")), b"x").unwrap();
     }
-    for other in ["Dad 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+    for other in ["Sam 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Sam before-restore 2025-01-01 1200.ldg", "notes.txt"] {
         std::fs::write(folder.join(other), b"x").unwrap();
     }
     l.daily_backup_if_due(d(27)).unwrap();
     let names: Vec<String> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    let ours = names.iter().filter(|n| n.starts_with("Dad 20") && n.len() == "Dad 2026-11-27.ldg".len()).count();
+    let ours = names.iter().filter(|n| n.starts_with("Sam 20") && n.len() == "Sam 2026-11-27.ldg".len()).count();
     assert_eq!(ours, 30);
-    assert!(names.contains(&"Dad 2026-11-27.ldg".to_string()));
-    assert!(!names.contains(&"Dad 2025-01-01.ldg".to_string()), "oldest pruned");
-    for other in ["Dad 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Dad before-restore 2025-01-01 1200.ldg", "notes.txt"] {
+    assert!(names.contains(&"Sam 2026-11-27.ldg".to_string()));
+    assert!(!names.contains(&"Sam 2025-01-01.ldg".to_string()), "oldest pruned");
+    for other in ["Sam 2025-01-01 copy.ldg", "Backup 2025-01-01.ldg", "Chris 2025-01-01.ldg", "Sam before-restore 2025-01-01 1200.ldg", "notes.txt"] {
         assert!(names.contains(&other.to_string()), "{other} kept");
     }
 }
@@ -63,14 +63,14 @@ fn an_old_backup_that_cant_be_deleted_doesnt_fail_todays() {
     let (_d, mut l, folder) = setup();
     for i in 1..=31 {
         let day = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap() + chrono::Days::new(i - 1);
-        std::fs::write(folder.join(format!("Dad {day}.ldg")), b"x").unwrap();
+        std::fs::write(folder.join(format!("Sam {day}.ldg")), b"x").unwrap();
     }
     // A folder can't be removed as a file, like a backup that is locked or in use.
-    std::fs::create_dir(folder.join("Dad 2024-12-31.ldg")).unwrap();
+    std::fs::create_dir(folder.join("Sam 2024-12-31.ldg")).unwrap();
     assert!(l.daily_backup_if_due(d(27)).unwrap());
     let s = l.backup_status(d(27)).unwrap();
     assert_eq!((s.last_success, s.last_error), (Some(d(27)), None));
-    assert!(!folder.join("Dad 2025-01-01.ldg").exists(), "the rest are still pruned");
+    assert!(!folder.join("Sam 2025-01-01.ldg").exists(), "the rest are still pruned");
     assert!(!l.daily_backup_if_due(d(27)).unwrap(), "not rewritten at the next launch");
 }
 
@@ -87,9 +87,9 @@ fn a_damaged_backup_is_refused() {
     let mut bytes = std::fs::read(&copy).unwrap();
     bytes[(root - 1) * page_size + 3..][..2].copy_from_slice(&200u16.to_be_bytes());
     std::fs::write(&copy, bytes).unwrap();
-    let before = std::fs::read(dir.path().join("Dad.ldg")).unwrap();
+    let before = std::fs::read(dir.path().join("Sam.ldg")).unwrap();
     assert!(l.restore(&copy).unwrap_err().to_string().contains("damaged"));
-    assert_eq!(std::fs::read(dir.path().join("Dad.ldg")).unwrap(), before, "the open file is untouched");
+    assert_eq!(std::fs::read(dir.path().join("Sam.ldg")).unwrap(), before, "the open file is untouched");
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn restore_keeps_before_restore_copy() {
     l.restore(&backup).unwrap();
     assert_eq!(l.ending_balance(acc).unwrap(), 10_000);
     assert_eq!(l.accounts().unwrap().len(), 1);
-    let aside: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("Dad before-restore ")).collect();
+    let aside: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("Sam before-restore ")).collect();
     assert_eq!(aside.len(), 1);
     drop(l);
     let old = Ledger::open(aside[0].path()).unwrap();
@@ -129,7 +129,7 @@ fn corrupt_backup_is_refused_and_original_untouched() {
     let (dir, mut l, folder) = setup();
     let bad = folder.join("bad.ldg");
     std::fs::write(&bad, b"this is not a database at all, just text pretending").unwrap();
-    let path = dir.path().join("Dad.ldg");
+    let path = dir.path().join("Sam.ldg");
     let before = std::fs::read(&path).unwrap();
     assert!(l.restore(&bad).is_err());
     assert_eq!(l.accounts().unwrap().len(), 1, "still open and usable");
@@ -140,13 +140,13 @@ fn corrupt_backup_is_refused_and_original_untouched() {
 #[test]
 fn backup_onto_the_open_file_is_refused() {
     let (dir, l, folder) = setup();
-    for same in [dir.path().join("Dad.ldg"), folder.join("..").join("Dad.ldg")] {
+    for same in [dir.path().join("Sam.ldg"), folder.join("..").join("Sam.ldg")] {
         assert!(matches!(l.backup_to(&same), Err(Error::Invalid(_))), "{}", same.display());
     }
-    assert!(!dir.path().join("Dad.ldg-partial").exists());
+    assert!(!dir.path().join("Sam.ldg-partial").exists());
     assert_eq!(l.accounts().unwrap().len(), 1, "still open and usable");
     // The same name in another folder is fine.
-    l.backup_to(&folder.join("Dad.ldg")).unwrap();
+    l.backup_to(&folder.join("Sam.ldg")).unwrap();
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn restores_in_a_row_each_keep_their_own_copy() {
     let mut kept: Vec<String> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("Dad before-restore "))
+        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("Sam before-restore "))
         .map(|p| Ledger::open(p).unwrap().accounts().unwrap().last().unwrap().name.clone())
         .collect();
     kept.sort();
@@ -200,7 +200,7 @@ fn a_restore_that_cant_replace_the_file_leaves_it_alone() {
     let backup = folder.join("manual.ldg");
     l.backup_to(&backup).unwrap();
     l.create_account("After the backup", AccountKind::Savings).unwrap();
-    let path = dir.path().join("Dad.ldg");
+    let path = dir.path().join("Sam.ldg");
     let flag = |f: &str| assert!(std::process::Command::new("chflags").arg(f).arg(&path).status().unwrap().success());
     flag("uchg");
     let res = l.restore(&backup);

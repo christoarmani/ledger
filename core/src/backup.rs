@@ -20,7 +20,7 @@ pub struct BackupStatus {
 }
 
 impl Ledger {
-    /// "Dad" from "Dad.ldg".
+    /// "Sam" from "Sam.ldg".
     pub fn owner(&self) -> String {
         self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Ledger".into())
     }
@@ -32,7 +32,7 @@ impl Ledger {
         if self.conn.path().is_none_or(str::is_empty) {
             return invalid("No file is open, so there's nothing to back up.");
         }
-        // Compared without capitals: Windows and Mac treat dad.ldg and Dad.ldg as one file.
+        // Compared without capitals: Windows and Mac treat sam.ldg and Sam.ldg as one file.
         let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
         if real(dest).is_some_and(|d| Some(d) == real(&self.path)) {
             return invalid("That's the file you have open. A backup needs its own name or folder.");
