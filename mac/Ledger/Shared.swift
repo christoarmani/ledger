@@ -20,9 +20,9 @@ struct FormSheet<Content: View, Leading: View>: View {
                 ErrorLine(error)
             }
             .formStyle(.grouped)
-            // The title sits in the form's top inset, as in Lumenor's sheets, so the form's background runs
-            // behind it; stacked above the form, the form's edge cut in right under the title.
-            .safeAreaInset(edge: .top, spacing: 0) {
+            // The title sits over the form, as in Lumenor's sheets, so the form's background runs behind it;
+            // stacked above the form, the form's edge cut in right under the title.
+            .sheetHeader {
                 // Lumenor's SheetStepHeader: the row is only as tall as the capitals, so they sit 20 pt from the
                 // sheet's top and the form's own top inset below them.
                 Text(title).font(.title3.weight(.semibold)).lineLimit(1)
@@ -35,6 +35,43 @@ struct FormSheet<Content: View, Leading: View>: View {
             SheetFooter(main: main, role: role, disabled: disabled, action: action) { leading }
         }
         .frame(width: width)
+    }
+}
+
+/// The form's own top inset under a sheet's title (Lumenor's Spacing.underHeader).
+private let underHeader: CGFloat = 20
+
+extension View {
+    /// Lumenor's `sheetHeader`: the header over the top of the form. On macOS 26 a sheet that scrolls gets it in a
+    /// `safeAreaBar`, so rows go under the soft scroll edge instead of showing through the title; one that fits keeps
+    /// a plain inset (in the bar, hovering lit a line along the first card's top).
+    @ViewBuilder
+    func sheetHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
+        if #available(macOS 26.0, *) {
+            modifier(SheetHeaderBar(header: header()))
+        } else {
+            safeAreaInset(edge: .top, spacing: 0, content: header)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct SheetHeaderBar<Header: View>: ViewModifier {
+    let header: Header
+    @State private var fits = true
+
+    func body(content: Content) -> some View {
+        content.contentMargins(.top, underHeader, for: .scrollIndicators)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom <= g.containerSize.height + 1
+            } action: { _, now in fits = now }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if fits { header }
+            }
+            .safeAreaBar(edge: .top, spacing: fits ? 0 : -underHeader) {
+                if !fits { header.padding(.bottom, underHeader) }
+            }
     }
 }
 
