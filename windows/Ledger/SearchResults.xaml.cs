@@ -17,6 +17,7 @@ public sealed class HitItem
     public string Payee { get; init; } = "";
     public string Memo { get; init; } = "";
     public string Amount { get; init; } = "";
+    public override string ToString() => Rows.Spoken(Date, Account, Chk.Length > 0 ? $"check {Chk}" : "", Payee, Memo, Amount);
 }
 
 /// Wireframe 12, like mac/Ledger/SearchResults.swift: entries found in every account, shown in place of the register.

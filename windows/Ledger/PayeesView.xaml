@@ -25,7 +25,7 @@
         <Grid ColumnDefinitions="*,Auto" Style="{StaticResource PageTitle}" ColumnSpacing="8">
             <TextBlock Text="Payees" Style="{StaticResource PageTitleText}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search payees" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search payees" AutomationProperties.Name="Search payees" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
                 <DropDownButton Content="Possible Merges">
                     <DropDownButton.Flyout>
                         <MenuFlyout x:Name="MergesMenu" Placement="BottomEdgeAlignedRight" Opening="MergesMenu_Opening" />

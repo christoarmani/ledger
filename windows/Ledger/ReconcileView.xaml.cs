@@ -15,6 +15,7 @@ public sealed class TickItem
     public string Chk { get; init; } = "";
     public string Payee { get; init; } = "";
     public string Amount { get; init; } = "";
+    public override string ToString() => Rows.Spoken(Date, Chk.Length > 0 ? $"check {Chk}" : "", Payee, Amount);
 }
 
 /// Wireframe 6, like ReconcileWindow in mac/Ledger/Reconcile.swift: two columns with tick boxes, Mark All, live

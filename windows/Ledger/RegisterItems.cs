@@ -73,6 +73,9 @@ static class Rows
             h.Loaded += (_, _) => { foreach (var t in h.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
     }
 
+    /// A row's parts for a screen reader, leaving out the empty ones.
+    internal static string Spoken(params string[] parts) => string.Join(", ", parts.Where(p => p.Length > 0));
+
     /// Text size and stripes for each list's rows (with the RowList style). A list has no border, so its
     /// BorderBrush holds the stripe brush, and a theme change reaches it.
     /// Every change that moves rows gives the list a new ItemsSource, which prepares every row again.
@@ -132,6 +135,10 @@ public sealed class ReadItem
     public string Memo => _t.Memo;
     /// Reconciled entries are faded.
     public double Opacity => _t.Cleared == Cleared.Reconciled ? 0.6 : 1;
+    /// What a screen reader says for the row (review step 39); otherwise it reads the class name.
+    public override string ToString() => Rows.Spoken(Date, Chk.Length > 0 ? $"check {Chk}" : "", Payee,
+        Payment.Length > 0 ? $"payment {Payment}" : $"deposit {Deposit}",
+        _t.Cleared switch { Cleared.Cleared => "cleared", Cleared.Reconciled => "reconciled", _ => "" }, Category, Memo, $"balance {Balance}");
 }
 
 /// The one row being edited (or the blank new row at the bottom).
@@ -143,6 +150,7 @@ public sealed class EditItem(EditRow row, long id)
     internal ContentPresenter? Host { get; set; }
     public long Id { get; } = id;
     public bool IsNew => Id == NewRow;
+    public override string ToString() => IsNew ? "New entry" : "Entry being edited";
     /// A line sets the new row apart from the entries above it.
     public Thickness TopLine => new(0, IsNew ? 1 : 0, 0, 0);
 }

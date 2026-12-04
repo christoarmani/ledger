@@ -16,17 +16,17 @@
             <RowDefinition />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBox x:Name="DateBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" PlaceholderText="Date" TabIndex="1"
+        <TextBox x:Name="DateBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" PlaceholderText="Date" AutomationProperties.Name="Date" TabIndex="1"
                  BeforeTextChanging="DateBox_BeforeTextChanging" />
-        <TextBox x:Name="ChkBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Chk #" TabIndex="2" />
-        <AutoSuggestBox x:Name="PayeeBox" Margin="-11,0,0,0" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Payee" TabIndex="3"
+        <TextBox x:Name="ChkBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Chk #" AutomationProperties.Name="Check number" TabIndex="2" />
+        <AutoSuggestBox x:Name="PayeeBox" Margin="-11,0,0,0" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Payee" AutomationProperties.Name="Payee" TabIndex="3"
                         UpdateTextOnSelect="True" />
-        <TextBox x:Name="PaymentBox" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="3" PlaceholderText="Payment" TabIndex="4"
+        <TextBox x:Name="PaymentBox" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="3" PlaceholderText="Payment" AutomationProperties.Name="Payment" TabIndex="4"
                  TextAlignment="Right" InputScope="Number" />
         <Button x:Name="ClrButton" x:FieldModifier="internal" Grid.Column="4" IsTabStop="False" Padding="0" MinWidth="0"
-                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="ClrButton_Click"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="ClrButton_Click" AutomationProperties.Name="Cleared"
                 ToolTipService.ToolTip="Cleared: blank, c (cleared) or R (reconciled)" />
-        <TextBox x:Name="DepositBox" Margin="0,0,-7,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="5" PlaceholderText="Deposit" TabIndex="5"
+        <TextBox x:Name="DepositBox" Margin="0,0,-7,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="5" PlaceholderText="Deposit" AutomationProperties.Name="Deposit" TabIndex="5"
                  TextAlignment="Right" InputScope="Number" />
         <Button x:Name="SaveButton" x:FieldModifier="internal" Grid.Column="6" Margin="7,0,-11,0" Content="Save" TabIndex="8"
                 Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
@@ -35,13 +35,13 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <AutoSuggestBox x:Name="CategoryBox" x:FieldModifier="internal" PlaceholderText="Category" TabIndex="6"
+            <AutoSuggestBox x:Name="CategoryBox" x:FieldModifier="internal" PlaceholderText="Category" AutomationProperties.Name="Category" TabIndex="6"
                             UpdateTextOnSelect="True" />
             <Button x:Name="SplitButton" Grid.Column="1" Content="Split…" IsTabStop="False" Click="SplitButton_Click"
                     ToolTipService.ToolTip="Split this entry across categories or accounts" />
         </Grid>
         <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="4" Margin="0,0,-11,0"
-                 PlaceholderText="Memo" TabIndex="7" />
+                 PlaceholderText="Memo" AutomationProperties.Name="Memo" TabIndex="7" />
         <!-- Why the row can't be saved, under the field it's about. -->
         <TextBlock x:Name="Problem" Grid.Row="2" Style="{StaticResource NegativeText}" TextWrapping="Wrap" Visibility="Collapsed"
                    AutomationProperties.LiveSetting="Assertive" />
