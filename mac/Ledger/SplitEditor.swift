@@ -53,7 +53,7 @@ struct SplitEditor: View {
                         GridRow {
                             SuggestField(title: "Category", text: $l.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: 200)
                             TextField("Memo", text: $l.memo)
-                            TextField("Amount", text: $l.amount).frame(width: 96).multilineTextAlignment(.trailing)
+                            TextField("Amount", text: $l.amount).moneyField($l.amount).frame(width: 96).multilineTextAlignment(.trailing)
                         }
                     }
                 }
@@ -130,7 +130,7 @@ struct TransferMoneySheet: View {
         }) {
             LabeledContent("From", value: from.name)
             Picker("To", selection: $to) { ForEach(others, id: \.id) { Text($0.name).tag($0.id) } }
-            TextField("Amount", text: $amount)
+            TextField("Amount", text: $amount).moneyField($amount)
             TextField("Date", text: $date)
             TextField("Memo", text: $memo)
         }

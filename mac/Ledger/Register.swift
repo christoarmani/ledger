@@ -175,7 +175,12 @@ struct EditRow: View {
         // Only from the keyboard: a click on a field in a selected table row also sends the field's action, which would save.
         .onSubmit { if NSApp.currentEvent?.type == .keyDown { onSave() } }
         .onExitCommand(perform: onCancel)
-        .onChange(of: focus) { old, _ in if old == .payee { onPayeeDone() } }
+        .onChange(of: focus) { old, _ in
+            if old == .payee { onPayeeDone() }
+            // Amounts are shown as money once left, "0" as 0.00, like every other amount field (moneyField).
+            if old == .payment { reg.draft.payment = Format.tidyMoney(reg.draft.payment) }
+            if old == .deposit { reg.draft.deposit = Format.tidyMoney(reg.draft.deposit) }
+        }
         .onChange(of: reg.fieldError) { _, e in if let f = e?.field { focus = f } }
         .onChange(of: reg.draft) { reg.fieldError = nil }  // typing fixes it, so the message goes
     }

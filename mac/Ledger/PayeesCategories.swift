@@ -131,7 +131,7 @@ struct PayeeEditSheet: View {
 
     var body: some View {
         FormSheet(title: "Edit \(payee.name)", error: error, main: "Save", action: save) {
-            TextField("Amount", text: $amount, prompt: Text("None"))
+            TextField("Amount", text: $amount, prompt: Text("None")).moneyField($amount)
             if payee.isSplit {
                 LabeledContent("Category", value: "--Split--")
             } else {

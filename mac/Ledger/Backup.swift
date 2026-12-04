@@ -157,7 +157,7 @@ struct ImportCheckView: View {
     private var matched: Int { accounts.filter { off($0) == 0 }.count }
     /// "0" becomes "0.00", as Quicken shows it.
     private func tidy(_ name: String) {
-        if let s = typed[name], let c = parseMoney(text: s) { typed[name] = Format.money(c) }
+        if let s = typed[name] { typed[name] = Format.tidyMoney(s) }
     }
 
     var body: some View {

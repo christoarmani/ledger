@@ -291,7 +291,7 @@ struct ScheduleEditor: View {
                             SuggestField(title: "Category", text: $l.category, names: boxNames[l.account]?.all ?? [], pick: boxNames[l.account]?.pick ?? [],
                                          parts: true, prompt: Text(l.keptSplits == nil ? "" : "--Split--"))
                                 .labelsHidden().disabled(l.keptSplits != nil)
-                            TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().frame(width: 96).multilineTextAlignment(.trailing)
+                            TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().moneyField($l.amount).frame(width: 96).multilineTextAlignment(.trailing)
                                 .disabled(l.keptSplits != nil)
                         }
                     }

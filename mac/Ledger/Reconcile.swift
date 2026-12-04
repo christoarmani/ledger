@@ -34,11 +34,11 @@ struct ReconcileStartSheet: View {
                   action: { if updatingBalance { updateBalance() } else { start() } }) {
             if updatingBalance {
                 TextField("Date", text: $statementDate)
-                TextField("Balance", text: $ending)
+                TextField("Balance", text: $ending).moneyField($ending)
             } else {
                 TextField("Ending statement date", text: $statementDate)
-                TextField("Prior balance", text: $prior)
-                TextField("Ending balance", text: $ending)
+                TextField("Prior balance", text: $prior).moneyField($prior)
+                TextField("Ending balance", text: $ending).moneyField($ending)
                 Section("Optional") {
                     lineFields("Interest earned", $intAmount, $intDate, $intCategory)
                     lineFields("Service charge", $scAmount, $scDate, $scCategory)
@@ -65,7 +65,7 @@ struct ReconcileStartSheet: View {
     private func lineFields(_ label: String, _ amount: Binding<String>, _ date: Binding<String>, _ category: Binding<String>) -> some View {
         LabeledContent(label) {
             HStack {
-                TextField("Amount", text: amount, prompt: Text("Amount")).labelsHidden()
+                TextField("Amount", text: amount, prompt: Text("Amount")).labelsHidden().moneyField(amount)
                 // An empty date means the statement date, so that is what it shows.
                 TextField("Date", text: date, prompt: Text(statementDate.isEmpty ? "Date" : statementDate)).labelsHidden()
                 SuggestField(title: "Category", text: category, names: names.all, pick: names.pick, parts: true, prompt: Text("Category")).labelsHidden()
@@ -138,9 +138,9 @@ struct ReconcileStartSheet: View {
 
     private enum LineResult { case ok(StatementLine?), bad }
 
-    /// A service charge or interest line; empty amount means none. The date defaults to the statement date.
+    /// A service charge or interest line; an empty or 0.00 amount means none (Chris, 2026-12-04). The date defaults to the statement date.
     private func line(_ amount: String, _ date: String, _ category: String, _ statementDate: String) -> LineResult {
-        if amount.isEmpty { return .ok(nil) }
+        if amount.isEmpty || parseMoney(text: amount) == 0 { return .ok(nil) }
         guard let cents = parseMoney(text: amount), cents > 0 else { error = "Enter the amount as a number, like 2.50."; return .bad }
         guard let d = date.isEmpty ? statementDate : Format.iso(date) else { error = "Enter the date as \(DateStyle.current.hint)."; return .bad }
         var cat: Int64?

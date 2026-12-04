@@ -17,6 +17,8 @@ enum Format {
 
     /// The core's money text, the same on Windows.
     static func money(_ cents: Int64) -> String { formatMoney(cents: cents) }
+    /// Typed money shown the way it is saved ("0" → 0.00); anything else is returned as typed.
+    static func tidyMoney(_ text: String) -> String { parseMoney(text: text).map(money) ?? text }
 
     /// The core's YYYY-MM-DD → the chosen format.
     static func date(_ iso: String) -> String {

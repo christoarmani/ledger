@@ -104,6 +104,20 @@ struct SheetFooter<Leading: View>: View {
     }
 }
 
+extension View {
+    /// An amount field: leaving it shows what was typed as money, "0" as 0.00 and "1234.5" as 1,234.50, as the import
+    /// check does (Chris, 2026-12-04). Text that isn't an amount is left for the sheet's own error.
+    func moneyField(_ text: Binding<String>) -> some View { modifier(MoneyField(text: text)) }
+}
+
+private struct MoneyField: ViewModifier {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content.focused($focused).onChange(of: focused) { _, now in if !now { text = Format.tidyMoney(text) } }
+    }
+}
+
 struct ErrorLine: View {
     let text: String?
     init(_ text: String?) { self.text = text }
