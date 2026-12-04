@@ -41,7 +41,10 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico"));
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico");
+        AppWindow.SetIcon(icon);
+        // Our own title bar draws no icon unless it is given one.
+        Bar.IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) };
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
