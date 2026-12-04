@@ -16,7 +16,9 @@ struct BackupSettings: View {
                 Text("Open a file to set up its backups.").foregroundStyle(.secondary)
             } else {
                 Section {
-                    LabeledContent("Last backup", value: status?.lastSuccess.map { Format.date($0) } ?? "Never")
+                    LabeledContent("Last backup", value: status?.lastSuccess.map { d in
+                        Format.date(d) + (status?.lastSuccessTime.flatMap(Format.time).map { " at \($0)" } ?? "")
+                    } ?? "Never")
                     // A turned-off backup says so; the core has no warning for it.
                     if folder == nil {
                         // Same words as the sidebar warning that links here.

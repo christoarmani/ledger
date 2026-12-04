@@ -34,6 +34,7 @@ fn daily_backup_due_and_not_due() {
     assert!(l.daily_backup_if_due(d(28)).unwrap(), "due on date change");
     let s = l.backup_status(d(28)).unwrap();
     assert_eq!((s.last_success, s.days_since, s.warning), (Some(d(28)), Some(0), false));
+    assert!(s.last_success_time.is_some_and(|t| t.len() == 5 && t.as_bytes()[2] == b':'), "time kept as HH:MM");
     assert!(l.backup_status(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()).unwrap().warning, "3 days without backup");
 }
 

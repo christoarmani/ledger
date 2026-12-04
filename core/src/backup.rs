@@ -1,5 +1,5 @@
 //! Back Up Now, the daily automatic backup, backup status and restore.
-//! Settings: backup.folder, backup.last_auto_date, backup.last_success_date, backup.last_error.
+//! Settings: backup.folder, backup.last_auto_date, backup.last_success_date, backup.last_success_time, backup.last_error.
 
 use crate::ledger::{invalid, Error, Ledger, Result};
 use chrono::{Local, NaiveDate};
@@ -13,6 +13,8 @@ const WARN_AFTER_DAYS: i64 = 3;
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BackupStatus {
     pub last_success: Option<NaiveDate>,
+    /// Local time of that backup as 24-hour "HH:MM"; None for backups made before times were kept.
+    pub last_success_time: Option<String>,
     pub days_since: Option<i64>,
     pub last_error: Option<String>,
     /// True after 3 days without a successful backup (or none ever, once a folder is set).
@@ -72,6 +74,7 @@ impl Ledger {
             Ok(()) => {
                 self.set_setting("backup.last_auto_date", Some(&today_s))?;
                 self.set_setting("backup.last_success_date", Some(&today_s))?;
+                self.set_setting("backup.last_success_time", Some(&Local::now().format("%H:%M").to_string()))?;
                 self.set_setting("backup.last_error", None)?;
                 Ok(true)
             }
@@ -92,6 +95,7 @@ impl Ledger {
         let folder_set = self.setting("backup.folder")?.is_some();
         Ok(BackupStatus {
             last_success,
+            last_success_time: self.setting("backup.last_success_time")?,
             days_since,
             last_error: self.setting("backup.last_error")?,
             warning: folder_set && days_since.is_none_or(|d| d > WARN_AFTER_DAYS - 1),
