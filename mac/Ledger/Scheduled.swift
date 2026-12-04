@@ -297,6 +297,8 @@ struct ScheduleEditor: View {
                     }
                 }
                 .monospacedDigit()
+                // Outlined like the register's edit row (Chris, 2026-12-04), so the empty boxes read as fields.
+                .textFieldStyle(.roundedBorder)
             }
         } leading: {
             if schedule != nil {
