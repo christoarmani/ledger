@@ -130,3 +130,51 @@ struct MoneyCell: View {
     init(_ cents: Int64?) { self.cents = cents }
     var body: some View { Text(cents.map(Format.money) ?? "").frame(maxWidth: .infinity, alignment: .trailing) }
 }
+
+/// Relabel's magnifier, for the register, Payees and Categories: tinted while a filter is set, so a hidden filter still shows.
+/// ⌘F opens it, as it did the search field.
+struct FilterButton: View {
+    @Binding var isShowing: Bool
+    let text: String
+    let help: String
+
+    var body: some View {
+        Button { isShowing = true } label: {
+            // The same glyph either way, tinted while set (the filled circle read as a blue blob in the toolbar).
+            Label("Filter", systemImage: "magnifyingglass")
+                .foregroundStyle(text.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+        }
+        .keyboardShortcut("f")
+        .help(help)
+        .accessibilityValue(text.isEmpty ? "Off" : "On, \(text)")
+    }
+}
+
+/// Where the Filter popover hangs from, as in Relabel: a point at the top right of the page, not the magnifier, which can
+/// fold into the toolbar's » menu in a narrow window (a popover with nothing on screen to point at quits AppKit).
+/// Goes in `.overlay(alignment: .topTrailing)`; `trailing` puts it under the magnifier (measured per page).
+struct FilterAnchor: View {
+    @Binding var isShowing: Bool
+    @Binding var text: String
+    let prompt: String
+    let trailing: CGFloat
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .popover(isPresented: $isShowing, arrowEdge: .bottom) {
+                TextField("Filter", text: $text, prompt: Text(prompt))
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .frame(width: 220)
+                    .focused($isFocused)
+                    .onAppear { isFocused = true }
+                    .onSubmit { isShowing = false }
+                    .padding(12)
+            }
+            // After the popover, so the arrow points at this point and not the middle of the padding.
+            .padding(.trailing, trailing)
+            .accessibilityHidden(true)
+    }
+}

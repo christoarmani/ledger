@@ -208,7 +208,6 @@ struct RegisterView: View {
     @State private var reconciling = false
     /// Relabel's Filter: a magnifier in the toolbar opens the field in a popover (Chris, 2026-12-04), so it can sit left of the actions.
     @State private var isShowingFilter = false
-    @FocusState private var isFilterFocused: Bool
     @Environment(\.openWindow) private var openWindow
     @AppStorage(TextSize.key) private var textSize = 1
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
@@ -300,37 +299,13 @@ struct RegisterView: View {
             }
     }
 
-    /// Relabel's magnifier: tinted while a filter is set, so a hidden filter still shows. ⌘F opens it, as it did the search field.
     private var filterButton: some View {
-        Button { isShowingFilter = true } label: {
-            // The same glyph either way, tinted while set (the filled circle read as a blue blob in the toolbar).
-            Label("Filter", systemImage: "magnifyingglass")
-                .foregroundStyle(reg.filter.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
-        }
-        .keyboardShortcut("f")
-        .help("Filter Register (⌘F)")
-        .accessibilityValue(reg.filter.isEmpty ? "Off" : "On, \(reg.filter)")
+        FilterButton(isShowing: $isShowingFilter, text: reg.filter, help: "Filter Register (⌘F)")
     }
 
-    /// Where the Filter popover hangs from, as in Relabel: a point at the top right of the register, not the magnifier,
-    /// which can fold into the toolbar's » menu in a narrow window (a popover with nothing on screen to point at quits AppKit).
+    /// 159 pt in from the register's right edge (measured) is under the magnifier, and keeps the popover inside the window.
     private var filterAnchor: some View {
-        Color.clear
-            .frame(width: 1, height: 1)
-            .popover(isPresented: $isShowingFilter, arrowEdge: .bottom) {
-                TextField("Filter", text: $reg.filter, prompt: Text(reg.allAccounts ? "Search All Accounts" : "Filter Register"))
-                    .textFieldStyle(.roundedBorder)
-                    .labelsHidden()
-                    .frame(width: 220)
-                    .focused($isFilterFocused)
-                    .onAppear { isFilterFocused = true }
-                    .onSubmit { isShowingFilter = false }
-                    .padding(12)
-            }
-            // After the popover, so the arrow points at this point and not the middle of the padding: under the magnifier,
-            // 159 pt in from the register's right edge (measured), which keeps the popover inside the window.
-            .padding(.trailing, 159)
-            .accessibilityHidden(true)
+        FilterAnchor(isShowing: $isShowingFilter, text: $reg.filter, prompt: reg.allAccounts ? "Search All Accounts" : "Filter Register", trailing: 159)
     }
 
     /// A search result in this account: clear the search and scroll the register to it, opening it to edit if asked

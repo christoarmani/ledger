@@ -115,9 +115,9 @@ struct MainView: View {
                 if selection == Self.scheduled {
                     ScheduledView(model: model).navigationTitle("Scheduled")
                 } else if selection == Self.payees {
-                    PayeesView(model: model).navigationTitle("Payees")
+                    PayeesView(model: model, canTransfer: canTransfer) { transfer = true }.navigationTitle("Payees")
                 } else if selection == Self.categories {
-                    CategoriesView(model: model).navigationTitle("Categories")
+                    CategoriesView(model: model, canTransfer: canTransfer) { transfer = true }.navigationTitle("Categories")
                 } else if let a = model.accounts.first(where: { $0.id == selection }) {
                     RegisterView(model: model, reg: RegisterState(accountId: a.id), canTransfer: canTransfer) { transfer = true }
                         .id(a.id)
@@ -141,8 +141,9 @@ struct MainView: View {
             if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
         }
         .toolbar {
-            // An account's register shows its own, after Filter (Chris, 2026-12-04): this toolbar's items always come first.
-            if !model.accounts.contains(where: { $0.id == selection }) {
+            // An account's register, Payees and Categories show their own, after Filter (Chris, 2026-12-04): this toolbar's
+            // items always come first.
+            if !model.accounts.contains(where: { $0.id == selection }), selection != Self.payees, selection != Self.categories {
                 ToolbarItem {
                     Button("Transfer Money…", systemImage: "arrow.left.arrow.right") { transfer = true }
                         .help("Transfer Money")

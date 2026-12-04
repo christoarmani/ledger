@@ -4,6 +4,10 @@ import SwiftUI
 /// except Merge/Rename, which renames the payee on every entry.
 struct PayeesView: View {
     let model: AppModel
+    /// Transfer Money sits after Filter, so the page shows it, as the register does.
+    let canTransfer: Bool
+    let transfer: () -> Void
+    @State private var isShowingFilter = false
     @State private var payees: [Payee] = []
     @State private var categoryNames: [Int64: String] = [:]
     /// "[Savings]" by account id.
@@ -42,7 +46,10 @@ struct PayeesView: View {
                 editing = payees.first { ids.contains($0.id) }
             }
         }
-        .searchable(text: $search, prompt: "Search payees")
+        // Relabel's magnifier and popover, as in the register (Chris, 2026-12-04).
+        .overlay(alignment: .topTrailing) {
+            FilterAnchor(isShowing: $isShowingFilter, text: $search, prompt: "Filter Payees", trailing: 110)
+        }
         .task(id: model.revision) { await reload() }
         .task(id: "\(model.revision) \(search)") {
             // Waits for a pause in typing; the next key cancels this one.
@@ -60,6 +67,14 @@ struct PayeesView: View {
         }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
+            ToolbarGap()
+            ToolbarItem { FilterButton(isShowing: $isShowingFilter, text: search, help: "Filter Payees (⌘F)") }
+            ToolbarGap()
+            ToolbarItem {
+                Button("Transfer Money…", systemImage: "arrow.left.arrow.right", action: transfer)
+                    .help("Transfer Money")
+                    .disabled(!canTransfer)
+            }
             ToolbarGap()
             ToolbarItem {
                 Menu("Possible Merges", systemImage: "arrow.triangle.merge") {
@@ -189,6 +204,10 @@ struct PayeeMergeSheet: View {
 /// Wireframe 11: categories nested up to 3 levels (shown as an outline). Transfers aren't listed.
 struct CategoriesView: View {
     let model: AppModel
+    /// Transfer Money sits after Filter, so the page shows it, as the register does.
+    let canTransfer: Bool
+    let transfer: () -> Void
+    @State private var isShowingFilter = false
     @State private var rows: [CategoryRow] = []
     /// Every category, whatever the search and filter: what New Category and Delete offer.
     @State private var all: [CategoryRow] = []
@@ -242,7 +261,10 @@ struct CategoriesView: View {
         } primaryAction: { ids in
             editing = rows.first { ids.contains($0.id) }
         }
-        .searchable(text: $search, prompt: "Search categories")
+        // Relabel's magnifier and popover, as in the register (Chris, 2026-12-04).
+        .overlay(alignment: .topTrailing) {
+            FilterAnchor(isShowing: $isShowingFilter, text: $search, prompt: "Filter Categories", trailing: 110)
+        }
         .task(id: "\(model.revision) \(search) \(String(describing: filter))") { reload() }
         .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: all.filter { $0.depth < 3 }, parentId: selection) }
         .sheet(item: $editing) { CategorySheet(model: model, category: $0, parents: [], parentId: nil) }
@@ -257,6 +279,14 @@ struct CategoriesView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+            }
+            ToolbarGap()
+            ToolbarItem { FilterButton(isShowing: $isShowingFilter, text: search, help: "Filter Categories (⌘F)") }
+            ToolbarGap()
+            ToolbarItem {
+                Button("Transfer Money…", systemImage: "arrow.left.arrow.right", action: transfer)
+                    .help("Transfer Money")
+                    .disabled(!canTransfer)
             }
             ToolbarGap()
             ToolbarItem(placement: .primaryAction) {
