@@ -135,6 +135,7 @@ struct LedgerApp: App {
         Window("Import from Quicken", id: "import") {
             ImportWindow(model: model).font(TextSize.body(textSize))
         }
+        .defaultSize(width: 560, height: 600)
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
         .commandsRemoved()  // opens only from an import, not from the Window menu

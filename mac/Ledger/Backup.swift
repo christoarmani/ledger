@@ -152,6 +152,10 @@ struct ImportCheckView: View {
         return a.endingBalanceCents - c
     }
     private var matched: Int { accounts.filter { off($0) == 0 }.count }
+    /// "0" becomes "0.00", as Quicken shows it.
+    private func tidy(_ name: String) {
+        if let s = typed[name], let c = parseMoney(text: s) { typed[name] = Format.money(c) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -203,6 +207,7 @@ struct ImportCheckView: View {
         }
         .padding(20)
         // A Grid, not a Table: a table cell's field needs a click to select the row first, and Tab stays in the row.
+        ScrollViewReader { proxy in
         ScrollView {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
@@ -219,6 +224,7 @@ struct ImportCheckView: View {
                         TextField("Quicken says", text: Binding(get: { typed[a.name] ?? "" }, set: { typed[a.name] = $0 }), prompt: Text("Balance"))
                             .labelsHidden().multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 120)
                             .focused($field, equals: a.name)
+                            .id(a.name)
                         if let d = off(a) {
                             Text(d == 0 ? "Match" : "Off \(Format.money(abs(d)))").foregroundStyle(d == 0 ? Color.green : Color.red)
                         } else {
@@ -231,6 +237,12 @@ struct ImportCheckView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
         }
+        .onChange(of: field) { left, now in
+            // Tab past the bottom of the list shows the next field.
+            if let now { proxy.scrollTo(now) }
+            if let left { tidy(left) }
+        }
+        }
         if !report.skippedAccounts.isEmpty {
             Text("Not imported: " + report.skippedAccounts.map { "\($0.name) (\($0.qifType))" }.joined(separator: ", "))
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
@@ -240,7 +252,7 @@ struct ImportCheckView: View {
             Text("\(matched) of \(accounts.count) match").foregroundStyle(.secondary)
             Spacer()
             cancelButton
-            Button("Continue") { closedStep = true }
+            Button("Continue") { field.map(tidy); closedStep = true }  // the field still being typed in, too
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
                 .disabled(matched != accounts.count)
@@ -252,6 +264,7 @@ struct ImportCheckView: View {
     @ViewBuilder private var closedPage: some View {
         header("Which accounts are closed?", step: 2) { closedStep = false }
             .padding([.horizontal, .top], 20)
+            .padding(.bottom, 12)
         Form {
             Section {
                 ForEach(accounts) { a in
