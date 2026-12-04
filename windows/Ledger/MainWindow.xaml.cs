@@ -494,7 +494,7 @@ public sealed partial class MainWindow : Window
         var shape = string.Join("\n", accounts.Select(a => $"{a.Id}|{a.Name}|{a.Kind}|{a.Closed}|{a.LastReconciledOn}").Prepend($"{Prefs.ShowReconciledDates}|{Format.DateStyle}"));
         if (shape == _sidebarShape && _file == _sidebarFile)
         {
-            foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var text)) ShowBalance(text, _file.EndingBalance(a.Id));
+            foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var shown)) ShowBalance(shown, a, _file.EndingBalance(a.Id));
             ShowBackupStatus(settings: false);
             if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true);
             return;
@@ -527,12 +527,16 @@ public sealed partial class MainWindow : Window
     /// What the sidebar's account items were made from, and their balance text by account.
     string? _sidebarShape;
     LedgerFile? _sidebarFile;
-    readonly Dictionary<long, TextBlock> _balances = [];
+    readonly Dictionary<long, (TextBlock Text, NavigationViewItem Item)> _balances = [];
 
-    static void ShowBalance(TextBlock text, long cents)
+    /// Also what a screen reader says for the item, which otherwise reads its class name: "Checking, balance 1,234.56,
+    /// reconciled 12/1/2026".
+    void ShowBalance((TextBlock Text, NavigationViewItem Item) shown, Account a, long cents)
     {
-        text.Text = Format.Money(cents);
-        text.Style = cents < 0 ? TextStyles.Negative : null;
+        shown.Text.Text = Format.Money(cents);
+        shown.Text.Style = cents < 0 ? TextStyles.Negative : null;
+        var reconciled = Prefs.ShowReconciledDates && a.LastReconciledOn is { } r ? $", reconciled {Format.Date(r)}" : "";
+        AutomationProperties.SetName(shown.Item, $"{Format.AccountName(a.Name, a.Closed)}, balance {shown.Text.Text}{reconciled}");
     }
 
     /// The sidebar's backup line, only there when something needs doing. `settings` also reads the Settings page again.
@@ -558,8 +562,6 @@ public sealed partial class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition());
         grid.Children.Add(new TextBlock { Text = Format.AccountName(a.Name, a.Closed), TextTrimming = TextTrimming.CharacterEllipsis });
         var balance = new TextBlock();
-        ShowBalance(balance, _file!.EndingBalance(a.Id));
-        _balances[a.Id] = balance;
         Grid.SetColumn(balance, 1);
         grid.Children.Add(balance);
         if (Prefs.ShowReconciledDates && a.LastReconciledOn is { } r)
@@ -570,6 +572,8 @@ public sealed partial class MainWindow : Window
             grid.Children.Add(rec);
         }
         var item = new NavigationViewItem { Content = grid, Tag = a.Id, CanDrag = true, AllowDrop = true, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        _balances[a.Id] = (balance, item);
+        ShowBalance(_balances[a.Id], a, _file!.EndingBalance(a.Id));
         if (a.Closed) item.Opacity = 0.6;
         item.DragStarting += (_, e) => { _dragId = a.Id; e.Data.SetText(a.Name); e.Data.RequestedOperation = DataPackageOperation.Move; };
         item.DragOver += (_, e) => e.AcceptedOperation = _dragId is { } d && d != a.Id ? DataPackageOperation.Move : DataPackageOperation.None;
