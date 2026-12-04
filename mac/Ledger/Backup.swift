@@ -17,8 +17,11 @@ struct BackupSettings: View {
             } else {
                 Section {
                     LabeledContent("Last backup", value: status?.lastSuccess.map { Format.date($0) } ?? "Never")
-                    // A turned-off backup has no problem to show (the core's warning is off too).
-                    if folder != nil, let e = status?.lastError {
+                    // A turned-off backup says so; the core has no warning for it.
+                    if folder == nil {
+                        // Same words as the sidebar warning that links here.
+                        Label("Backup not set up", systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).foregroundStyle(.orange)
+                    } else if let e = status?.lastError {
                         Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     } else if status?.warning == true {
                         Label("No backup for more than 3 days", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)

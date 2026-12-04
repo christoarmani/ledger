@@ -55,24 +55,48 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding(get: { highlighted }, set: go)) {
-                ForEach(Self.groups, id: \.0) { title, kinds in
-                    let rows = model.accounts.filter { kinds.contains($0.kind) && (showClosed || !$0.closed) }
-                    if !rows.isEmpty {
-                        Section(title) {
-                            ForEach(rows, id: \.id) { AccountRow(account: $0, balance: model.balances[$0.id] ?? 0).tag($0.id) }
-                                .onMove { model.move(in: rows, from: $0, to: $1) }
+            // The backup warning sits below the list, not over it, so rows never scroll under it (as in Relabel's sidebar footer).
+            VStack(spacing: 0) {
+                List(selection: Binding(get: { highlighted }, set: go)) {
+                    ForEach(Self.groups, id: \.0) { title, kinds in
+                        let rows = model.accounts.filter { kinds.contains($0.kind) && (showClosed || !$0.closed) }
+                        if !rows.isEmpty {
+                            Section(title) {
+                                ForEach(rows, id: \.id) { AccountRow(account: $0, balance: model.balances[$0.id] ?? 0).tag($0.id) }
+                                    .onMove { model.move(in: rows, from: $0, to: $1) }
+                            }
+                        }
+                    }
+                    Section {
+                        Label("Scheduled", systemImage: "calendar").tag(Self.scheduled)
+                        Label("Payees", systemImage: "person.2").tag(Self.payees)
+                        Label("Categories", systemImage: "folder").tag(Self.categories)
+                    }
+                }
+                .listStyle(.sidebar)
+                .task(id: model.revision) {
+                    guard let file = model.file, let today = Format.iso(Format.today()), let s = try? file.backupStatus(today: today) else { backupProblem = nil; return }
+                    if (try? file.setting(key: "backup.folder")) == nil { backupProblem = "Backup not set up"; return }
+                    backupProblem = s.lastError ?? (s.warning ? s.daysSince.map { "No backup for \($0) days" } ?? "No backup yet" : nil)
+                }
+                .textControlSize()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
+                .contextMenu(forSelectionType: Int64.self) { ids in
+                    if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
+                        // The type decides which group the account is listed in.
+                        Picker("Account Type", selection: Binding(get: { a.kind }, set: { k in
+                            if k != a.kind { model.run { try $0.setAccountKind(ids: [id], kind: k) } }
+                        })) {
+                            ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        Button("Rename Account…") { renaming = a }
+                        Button("Move Accounts…") { moving = true }
+                        Button(a.closed ? "Reopen Account" : "Close Account") {
+                            model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
                         }
                     }
                 }
-                Section {
-                    Label("Scheduled", systemImage: "calendar").tag(Self.scheduled)
-                    Label("Payees", systemImage: "person.2").tag(Self.payees)
-                    Label("Categories", systemImage: "folder").tag(Self.categories)
-                }
-            }
-            .listStyle(.sidebar)
-            .safeAreaInset(edge: .bottom) {
                 if let p = backupProblem {
                     SettingsLink {
                         Label(p, systemImage: "exclamationmark.triangle")
@@ -84,29 +108,6 @@ struct MainView: View {
                     .buttonStyle(.plain)
                     .padding(12)
                     .help("Open Backup Settings")
-                }
-            }
-            .task(id: model.revision) {
-                guard let file = model.file, let today = Format.iso(Format.today()), let s = try? file.backupStatus(today: today) else { backupProblem = nil; return }
-                if (try? file.setting(key: "backup.folder")) == nil { backupProblem = "Backup not set up"; return }
-                backupProblem = s.lastError ?? (s.warning ? s.daysSince.map { "No backup for \($0) days" } ?? "No backup yet" : nil)
-            }
-            .textControlSize()
-            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
-            .contextMenu(forSelectionType: Int64.self) { ids in
-                if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
-                    // The type decides which group the account is listed in.
-                    Picker("Account Type", selection: Binding(get: { a.kind }, set: { k in
-                        if k != a.kind { model.run { try $0.setAccountKind(ids: [id], kind: k) } }
-                    })) {
-                        ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    Button("Rename Account…") { renaming = a }
-                    Button("Move Accounts…") { moving = true }
-                    Button(a.closed ? "Reopen Account" : "Close Account") {
-                        model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
-                    }
                 }
             }
         } detail: {
