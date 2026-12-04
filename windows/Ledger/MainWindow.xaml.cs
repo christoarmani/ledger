@@ -181,13 +181,31 @@ public sealed partial class MainWindow : Window
         Nav.IsPaneVisible = true;
         _today = DateOnly.FromDateTime(DateTime.Today);
         await RunDailyTasks();
-        Refresh();
-        SelectFirstAccount();
+        Refresh(); // nothing is selected yet, so it shows the first account
     }
 
+    /// The first account in the sidebar, or, with none to show, a way to make one rather than a blank page (review step 18).
     void SelectFirstAccount()
     {
-        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) Nav.SelectedItem = first;
+        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) { Nav.SelectedItem = first; return; }
+        var create = new Button { Content = "New Account…", Style = (Style)Application.Current.Resources["AccentButtonStyle"], HorizontalAlignment = HorizontalAlignment.Center };
+        create.Click += (_, _) => NewAccount_Click(create, new RoutedEventArgs());
+        Main.Content = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = _file?.Accounts().Length > 0 ? "No open accounts" : "No accounts yet",
+                    Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                },
+                create,
+            },
+        };
     }
 
     async void NewFile_Click(object sender, RoutedEventArgs e)
@@ -379,7 +397,6 @@ public sealed partial class MainWindow : Window
         Main.Content = null; // nothing on screen is from this file any more
         await RunDailyTasks();
         Refresh();
-        if (_shown is null) SelectFirstAccount();
     }
 
     bool IsOpenFile(string path) => string.Equals(path, _file?.Path(), StringComparison.OrdinalIgnoreCase);
@@ -448,11 +465,13 @@ public sealed partial class MainWindow : Window
 
         ShowBackupStatus(settings: false);
 
-        var keep = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, selected));
+        // The backup line has no tag, so nothing selected mustn't match it.
+        var keep = selected is null ? null : Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, selected));
         _reselecting = true;
         if (keep is not null) Nav.SelectedItem = keep;
         _reselecting = false;
-        if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; }
+        // The page on screen is gone (its account was closed or deleted) or nothing was shown yet.
+        if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectFirstAccount(); }
         else if (reloadView) ShowPage(keep.Tag, force: true);
     }
 
