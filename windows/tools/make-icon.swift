@@ -1,4 +1,4 @@
-// Builds windows/Ledger/Assets/Ledger.ico from Ledger-Glyph.svg. Runs on a Mac (macOS draws the SVG):
+// Builds windows/Ledger/Assets/Ledger.ico from Ledger-Glyph.svg. Runs on a Mac (macOS draws the SVG); make-icon.ps1 does the same on Windows:
 //   swift windows/tools/make-icon.swift
 import AppKit
 

@@ -20,7 +20,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- Explorer, Start menu and the installer. Made from Assets\Ledger-Glyph.svg by tools/make-icon.swift. -->
+    <!-- Explorer, Start menu and the installer. Made from Assets\Ledger-Glyph.svg by tools/make-icon.ps1 (make-icon.swift on a Mac). -->
     <ApplicationIcon>Assets\Ledger.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
