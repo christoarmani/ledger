@@ -22,8 +22,8 @@
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,Auto,*">
-        <Grid ColumnDefinitions="Auto,*,Auto" Padding="16,8" ColumnSpacing="16">
-            <TextBlock Text="Categories" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+        <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PageTitle}">
+            <TextBlock Text="Categories" Style="{StaticResource PageTitleText}" />
             <!-- The margin keeps the tabs from making the toolbar taller than the other pages' (AccountView). -->
             <SelectorBar x:Name="Filter" Grid.Column="1" Margin="0,-8" SelectionChanged="Filter_SelectionChanged">
                 <SelectorBarItem Text="All" IsSelected="True" />
@@ -35,7 +35,7 @@
                 <Button Content="New Category…" Style="{StaticResource AccentButtonStyle}" Click="New_Click" />
             </StackPanel>
         </Grid>
-        <Grid x:Name="Header" Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Grid x:Name="Header" Grid.Row="1" Style="{StaticResource ListHeading}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
@@ -48,10 +48,9 @@
             <TextBlock Grid.Column="3" Text="Hide" />
         </Grid>
         <Grid Grid.Row="2">
-            <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource CategoryTemplate}"
+            <ListView x:Name="List" Style="{StaticResource RowList}" ItemTemplate="{StaticResource CategoryTemplate}"
                       DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown"
-                      ContextRequested="List_ContextRequested"
-                      ItemContainerStyle="{StaticResource ListRow}" />
+                      ContextRequested="List_ContextRequested" />
         </Grid>
     </Grid>
 </UserControl>

@@ -57,7 +57,7 @@ public sealed partial class AccountView : UserControl
             e.Handled = true;
             CancelEdit();
         };
-        Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Rows.Headings(Header);
         Loaded += (_, _) =>
         {
             var id = JumpTo;

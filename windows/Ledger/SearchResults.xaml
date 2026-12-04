@@ -25,7 +25,7 @@
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,*,Auto">
-        <Grid x:Name="Header" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Grid x:Name="Header" Style="{StaticResource ListHeading}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
                 <ColumnDefinition Width="2*" />
@@ -42,10 +42,10 @@
             <TextBlock Grid.Column="5" Text="Amount" TextAlignment="Right" />
         </Grid>
         <Grid Grid.Row="1">
-            <ListView x:Name="List" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource HitTemplate}"
-                      ItemContainerStyle="{StaticResource ListRow}" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
+            <ListView x:Name="List" Style="{StaticResource RowList}" ItemTemplate="{StaticResource HitTemplate}"
+                      DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" />
         </Grid>
-        <Border Grid.Row="2" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Border Grid.Row="2" Style="{StaticResource PageFooter}">
             <TextBlock x:Name="CountText" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Border>
     </Grid>

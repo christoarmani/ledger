@@ -39,6 +39,21 @@ public static class Cols
         new[] { Date, Chk, W(160), Amount, Clr, Deposit, Balance }.Sum(c => c.Value) + 6 * 8 + 2 * 16);
 }
 
+/// The register's seven columns, Date · Chk # · Payee · Payment · Clr · Deposit · Balance, for its rows, its headings and the
+/// edit row: `local:RegisterColumns.On="True"` on a Grid.
+public sealed partial class RegisterColumns : DependencyObject
+{
+    public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached("On", typeof(bool), typeof(RegisterColumns),
+        new PropertyMetadata(false, (d, e) =>
+        {
+            if (d is not Grid g || e.NewValue is not true) return;
+            foreach (var w in new[] { Cols.Date, Cols.Chk, new GridLength(1, GridUnitType.Star), Cols.Amount, Cols.Clr, Cols.Deposit, Cols.Balance })
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        }));
+    public static bool GetOn(Grid g) => (bool)g.GetValue(OnProperty);
+    public static void SetOn(Grid g, bool on) => g.SetValue(OnProperty, on);
+}
+
 static class Rows
 {
     /// After a change: on the list, with the row that took a deleted one's place. Otherwise focus ends up in the search box,
@@ -51,7 +66,14 @@ static class Rows
         list.Focus(FocusState.Programmatic);
     }
 
-    /// Text size and stripes for each list's rows. A list has no border, so its
+    /// Column headings over a list follow View → Text Size, like its rows.
+    internal static void Headings(params Grid[] headings)
+    {
+        foreach (var h in headings)
+            h.Loaded += (_, _) => { foreach (var t in h.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+    }
+
+    /// Text size and stripes for each list's rows (with the RowList style). A list has no border, so its
     /// BorderBrush holds the stripe brush, and a theme change reaches it.
     /// Every change that moves rows gives the list a new ItemsSource, which prepares every row again.
     internal static void Setup(params ListView[] lists)

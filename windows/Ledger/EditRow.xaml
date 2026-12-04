@@ -10,16 +10,7 @@
          Date, Chk #, Payee and Category move left by a text box's 11 px inset, so their text lines up with the rows above. Deposit moves right by its 7 px.
          Save and Memo reach 11 px past the right edge, so the row has the same 5 px margin on all four sides.
          Category and Split… share Payee's column and Memo starts at Payment's, so the corners meet at any width. -->
-    <Grid ColumnSpacing="8" RowSpacing="8" Padding="0,5">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-            <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-            <ColumnDefinition Width="{x:Bind local:Cols.Clr}" />
-            <ColumnDefinition Width="{x:Bind local:Cols.Deposit}" />
-            <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
-        </Grid.ColumnDefinitions>
+    <Grid local:RegisterColumns.On="True" ColumnSpacing="8" RowSpacing="8" Padding="0,5">
         <Grid.RowDefinitions>
             <RowDefinition />
             <RowDefinition />

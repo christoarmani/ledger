@@ -29,7 +29,7 @@ public sealed partial class SearchResults : UserControl
     {
         InitializeComponent();
         Rows.Setup(List);
-        Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Rows.Headings(Header);
     }
 
     internal void Search(LedgerFile file, string query)

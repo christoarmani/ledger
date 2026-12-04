@@ -44,7 +44,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         Rows.Setup(List);
         _file = file;
         _changed = changed;
-        Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Rows.Headings(Header);
         Loaded += (_, _) => Reload();
     }
 
