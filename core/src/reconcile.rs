@@ -141,14 +141,24 @@ fn update_statement_txn(t: &mut Tx, account: i64, id: Option<i64>, new: Option<&
     Ok(Some(id))
 }
 
+fn month_end(d: NaiveDate) -> bool {
+    d.succ_opt().is_some_and(|n| n.day() == 1)
+}
+
+/// Kept in settings so the file version doesn't change. Not undone with the reconcile: it is only a suggestion.
+fn statement_day_key(account: i64) -> String {
+    format!("reconcile.statement_day.{account}")
+}
+
 impl Ledger {
-    /// The statement date to start from: a month after the last one, where a month-end stays a month-end. Before the
-    /// first reconcile it is the latest month-end for checking and savings, and today for cash and credit cards.
+    /// The statement date to start from: a month after the last one, on the account's statement day (a 30th stays the
+    /// 30th after February; a month-end stays a month-end). Before the first reconcile it is the latest month-end for
+    /// checking and savings, and today for cash and credit cards.
     pub fn suggested_statement_date(&self, account: i64, today: NaiveDate) -> Result<NaiveDate> {
-        let month_end = |d: NaiveDate| d.succ_opt().is_some_and(|n| n.day() == 1);
         let a = self.account(account)?;
+        let day = self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok());
         Ok(match (a.last_reconciled_on, a.kind) {
-            (Some(last), _) => advance(last, Frequency::Monthly, if month_end(last) { 31 } else { last.day() }),
+            (Some(last), _) => advance(last, Frequency::Monthly, day.unwrap_or(if month_end(last) { 31 } else { last.day() })),
             (None, AccountKind::Cash | AccountKind::Credit) => today,
             (None, _) if month_end(today) => today,
             (None, _) => today.with_day(1).and_then(|d| d.pred_opt()).unwrap_or(today),
@@ -333,8 +343,16 @@ impl Ledger {
         if status.difference_cents != 0 && !create_adjustment {
             return invalid("The difference isn't zero");
         }
+        let old_day: Option<u32> = self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok());
         self.mutate(|t| {
             let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            // The statement day to come back to. A 30th that landed on 2/28 keeps 30; choosing a month-end means month-ends.
+            let d = s.statement_date;
+            let day = if month_end(d) { old_day.filter(|o| *o >= d.day()).unwrap_or(31) } else { d.day() };
+            t.tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![statement_day_key(account), day.to_string()],
+            )?;
             if status.difference_cents != 0 {
                 add_in(
                     t,

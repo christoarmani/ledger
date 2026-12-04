@@ -218,6 +218,26 @@ fn suggested_statement_date() {
 }
 
 #[test]
+fn statement_day_is_remembered() {
+    let (_d, mut l, chk) = setup();
+    let day = |s: &str| s.parse::<NaiveDate>().unwrap();
+    // A 30th stays the 30th through February and April; picking a month-end then makes it month-ends.
+    for (statement, next) in [
+        ("2027-01-30", "2027-02-28"),
+        ("2027-02-28", "2027-03-30"),
+        ("2027-03-30", "2027-04-30"),
+        ("2027-04-30", "2027-05-30"),
+        ("2027-05-31", "2027-06-30"),
+        ("2027-06-30", "2027-07-31"),
+        ("2027-07-14", "2027-08-14"),
+    ] {
+        l.start_reconcile(chk, day(statement), None, 0, None, None).unwrap();
+        l.finish_reconcile(chk, false).unwrap();
+        assert_eq!(l.suggested_statement_date(chk, day("2027-01-01")).unwrap(), day(next), "after {statement}");
+    }
+}
+
+#[test]
 fn statement_categories_are_remembered() {
     let (_d, mut l, chk) = setup();
     let sav = l.create_account("Savings", AccountKind::Savings).unwrap();

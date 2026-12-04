@@ -62,7 +62,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 1. Details: ending statement date, prior balance, ending balance; optional interest earned (+date, category) and service charge (+date, category), interest first, each dated the statement date unless changed, with the category used last time (this account's, else any account's) (Chris, 2026-12-02).
 2. Two columns (Payments and Checks / Deposits) with tick boxes, Mark All, Finish Later, Cleared Balance, Statement Ending Balance, Difference.
 3. On Done with a non-zero difference, offer an adjustment entry.
-- The statement date starts at one month after the account's last one (a month-end stays a month-end). Before the first reconcile it starts at the latest month-end for checking and savings, and today for cash and credit cards (Chris, 2026-12-02).
+- The statement date starts at one month after the account's last one, on its statement day: a 30th stays the 30th after February, and a month-end stays a month-end (Chris, 2026-12-04). Before the first reconcile it starts at the latest month-end for checking and savings, and today for cash and credit cards (Chris, 2026-12-02).
 - Statement Details… on the ticking page reopens step 1 to correct it; ticks are kept (Chris, 2026-12-02).
 - A prior balance that differs from Ledger's reconciled total (an old reconciled entry changed) is asked about on Continue or Save: Add Adjustment adds a reconciled "Opening Balance Adjustment" for the gap, dated the last reconcile, so the Difference covers only this statement; Continue Without leaves it to Done's adjustment, as in Quicken (Chris, 2026-12-04).
 - Update Balance: quick adjustment entry, no ticking.
