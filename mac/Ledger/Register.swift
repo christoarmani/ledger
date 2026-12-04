@@ -87,6 +87,7 @@ struct ReadRow: View {
                 // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
                 ClrMenu(selection: Binding(get: { t.cleared }, set: setCleared), bordered: false)
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").frame(width: Col.amount, alignment: .trailing)
+                    .foregroundStyle(.green)  // deposits in green, as in Quicken (Chris 2026-12-04)
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
                     .foregroundStyle(row.balanceCents < 0 ? .red : .primary)
             }
