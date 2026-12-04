@@ -570,23 +570,41 @@ public sealed partial class AccountView : UserControl
         return true;
     }
 
-    /// The Clr column: blank → c → R → blank. Taking an R off asks first. Doesn't move the balance, so the row is updated in place.
-    async void Clr_Tapped(object sender, TappedRoutedEventArgs e)
+    /// The Clr column opens Uncleared / Cleared / Reconciled with a check on the current one, like Quicken's Clr menu without
+    /// its Reconcile item (Chris, decision B). Picking Reconciled asks nothing; taking an R off asks first. Doesn't move the
+    /// balance, so the row is updated in place.
+    void Clr_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not ReadItem item) return;
+        if (sender is not FrameworkElement { DataContext: ReadItem item } cell) return;
         var i = Array.FindIndex(_rows, r => r.Id == item.Id);
         if (i < 0) return;
+        var current = _rows[i].Cleared;
+        var menu = new MenuFlyout();
+        foreach (var (text, state) in new[] { ("Uncleared", Cleared.None), ("Cleared", Cleared.Cleared), ("Reconciled", Cleared.Reconciled) })
+        {
+            var choice = new ToggleMenuFlyoutItem { Text = text, IsChecked = state == current };
+            choice.Click += (_, _) => SetClr(item.Id, state);
+            menu.Items.Add(choice);
+        }
+        menu.ShowAt(cell);
+        e.Handled = true;
+    }
+
+    async void SetClr(long id, Cleared next)
+    {
+        var i = Array.FindIndex(_rows, r => r.Id == id);
+        if (i < 0 || _rows[i].Cleared == next) return;
         var t = _rows[i];
-        var next = t.Cleared switch { Cleared.None => Cleared.Cleared, Cleared.Cleared => Cleared.Reconciled, _ => Cleared.None };
         if (t.Cleared == Cleared.Reconciled &&
             !await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return;
         try { _file.SetCleared(t.Id, next); }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't change Clr", ex); return; }
-        _rows[i] = t with { Cleared = next };
-        var at = _items.IndexOf(item);
+        i = Array.FindIndex(_rows, r => r.Id == id); // the register may have been loaded again while asking
+        if (i < 0) return;
+        _rows[i] = _rows[i] with { Cleared = next };
+        var at = _items.IndexOf(_items.OfType<ReadItem>().FirstOrDefault(r => r.Id == id)!);
         if (at >= 0) _items[at] = Read(_rows[i]);
         _sidebarChanged(); // Undo becomes available
-        e.Handled = true;
     }
 
     [Conditional("DEBUG")]

@@ -25,7 +25,7 @@
                     <TextBlock Grid.Column="1" Text="{x:Bind Chk}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="3" Text="{x:Bind Payment}" TextAlignment="Right" />
-                    <!-- Clicking Clr cycles blank → c → R. -->
+                    <!-- Clicking Clr opens Uncleared / Cleared / Reconciled. -->
                     <TextBlock Grid.Column="4" Text="{x:Bind Clr}" TextAlignment="Center" Tapped="Clr_Tapped" />
                     <TextBlock Grid.Column="5" Text="{x:Bind Deposit}" TextAlignment="Right" />
                     <TextBlock Grid.Column="6" Text="{x:Bind Balance}" TextAlignment="Right" Style="{x:Bind BalanceStyle}" />
