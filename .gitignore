@@ -5,6 +5,15 @@ target/
 *.QIF
 *.qdf
 *.QDF
+*.ldg-*
+*.restore-tmp
+*.qfx
+*.QFX
+*.ofx
+*.OFX
+*.csv
+*.CSV
+import-details.txt
 !core/tests/fixtures/*.qif
 .DS_Store
 # Xcode

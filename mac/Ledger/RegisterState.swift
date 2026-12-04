@@ -1,0 +1,248 @@
+import Foundation
+import Observation
+
+/// One account's register: rows from the core, plus the row being edited.
+@Observable @MainActor
+final class RegisterState {
+    static let newRow: Int64 = -1
+
+    let accountId: Int64
+    private(set) var rows: [RegisterLine] = []
+    /// Weak: the app owns it, and an old register kept around by its table would keep a closed file open.
+    private weak var file: LedgerFile?
+    /// Category full names by id, and transfer names ("[Savings]") by account id.
+    private(set) var categoryNames: [Int64: String] = [:]
+    private(set) var transferNames: [Int64: String] = [:]
+    private(set) var categoryIds: [String: Int64] = [:]
+    private(set) var transferIds: [String: Int64] = [:]
+    /// What the Payee and Category boxes suggest.
+    private(set) var payeeNames: [String] = []
+    private(set) var boxNames = BoxNames()
+    var filter = ""
+    /// Search scope: false filters this register, true searches every account.
+    var allAccounts = false
+    /// An entry to select and scroll to on the next table update.
+    var jumpTo: Int64?
+    var editing: Int64?
+    var draft = Draft()
+    /// The draft as the row was opened.
+    private(set) var original = Draft()
+    /// The filter text the register on screen was filtered by.
+    private(set) var appliedFilter = ""
+    /// Bumped whenever the table must reload.
+    private(set) var version = 0
+    var shown: [RegisterLine] = []
+    var nextCheck: String?
+    /// The model's revision the rows are from.
+    var loadedRevision = -1
+
+    init(accountId: Int64) { self.accountId = accountId }
+
+    func load(_ file: LedgerFile) throws {
+        self.file = file
+        rows = try file.registerLines(accountId: accountId)
+        (categoryNames, transferNames, categoryIds, transferIds) = try Self.categoryMaps(file)
+        payeeNames = try file.payees(search: "").map(\.name)
+        boxNames = try BoxNames(file, account: accountId)
+        nextCheck = try file.nextCheckNumber(accountId: accountId)
+        // The entry being edited is gone (undone, or deleted from another window).
+        if let id = editing, id != Self.newRow, !rows.contains(where: { $0.id == id }) { editing = nil }
+        applyFilter()
+    }
+
+    /// Category names by id, transfer names ("[Savings]") by account id, and both back by lowercased name.
+    static func categoryMaps(_ file: LedgerFile) throws -> ([Int64: String], [Int64: String], [String: Int64], [String: Int64]) {
+        var names: [Int64: String] = [:], tNames: [Int64: String] = [:], ids: [String: Int64] = [:], tIds: [String: Int64] = [:]
+        for c in try file.categories(search: "", filter: .all) {
+            if c.kind == "transfer" { tNames[c.id] = c.fullName; tIds[c.fullName.lowercased()] = c.id }
+            else { names[c.id] = c.fullName; ids[c.fullName.lowercased()] = c.id }
+        }
+        return (names, tNames, ids, tIds)
+    }
+
+    func applyFilter() {
+        let f = allAccounts ? "" : filter.trimmingCharacters(in: .whitespaces).lowercased()
+        shown = f.isEmpty ? rows : rows.filter { r in
+            [r.payee, r.memo, r.chkNo, r.category, Format.money(abs(r.amountCents))]
+                .contains { $0.lowercased().contains(f) }
+        }
+        if !allAccounts { appliedFilter = filter }
+        version += 1
+    }
+
+    func beginEdit(_ id: Int64) {
+        // Rows carry no split lines; the full entry is fetched for the one row being edited.
+        guard let line = rows.first(where: { $0.id == id }), let t = try? file?.transaction(id: id) else { return }
+        draft = Draft(t, category: line.category)
+        original = draft
+        editing = id
+        version += 1
+    }
+
+    /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
+    /// A core date (YYYY-MM-DD), so View > Date Format can change. Kept in memory only: after a restart new entries start at today.
+    static var lastNewDate: String?
+
+    func beginNew() {
+        draft = Draft()
+        draft.date = Self.lastNewDate.map(Format.date) ?? Format.today()
+        original = draft
+        editing = Self.newRow
+        version += 1
+    }
+
+    func endEdit() { editing = nil; version += 1 }
+
+    /// True for a new row nobody has typed in. A date or Clr alone isn't an entry.
+    var isBlankNew: Bool {
+        editing == Self.newRow && draft.payee.isEmpty && draft.payment.isEmpty && draft.deposit.isEmpty
+            && draft.category.isEmpty && draft.memo.isEmpty && draft.chk.isEmpty
+    }
+
+    /// True when closing the row would lose something.
+    var isChanged: Bool { editing != nil && !isBlankNew && (editing == Self.newRow || draft != original) }
+
+    /// The core input for the draft, or a message saying what's wrong.
+    func input() -> Result<TxnInput, DraftError> {
+        guard let date = Format.iso(draft.date) else { return .failure(DraftError("Enter the date as \(DateStyle.current.hint).")) }
+        let pay = draft.payment.isEmpty ? 0 : parseMoney(text: draft.payment)
+        let dep = draft.deposit.isEmpty ? 0 : parseMoney(text: draft.deposit)
+        guard let pay, let dep else { return .failure("Enter the amount as a number, like 12.50.") }
+        // 0.00 is fine when typed. A split entry's amount comes from its lines.
+        if draft.keptSplits == nil, draft.payment.isEmpty, draft.deposit.isEmpty {
+            return .failure("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.")
+        }
+        let amount = dep - pay
+        var splits: [SplitInput]
+        if let kept = draft.keptSplits {
+            // A split entry's lines are changed in the split editor; here only the other fields change.
+            splits = kept
+        } else {
+            var line = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: amount, memo: "")
+            do { try line.setCategory(draft.category, categoryIds, transferIds) } catch { return .failure(error) }
+            splits = [line]
+        }
+        return .success(TxnInput(accountId: accountId, date: date, chkNo: draft.chk.trimmingCharacters(in: .whitespaces),
+                                 payee: draft.payee.trimmingCharacters(in: .whitespaces),
+                                 memo: draft.memo, cleared: draft.cleared, splits: splits))
+    }
+
+    /// The change that saves the open row; its argument is allowReconciled. Nil when there is nothing to save:
+    /// Enter on an untouched new row saves nothing.
+    func saving() throws(DraftError) -> ((Bool) throws -> Void)? {
+        guard let file, let id = editing, !isBlankNew else { return nil }
+        let input = try input().get()
+        guard id == Self.newRow else { return { try file.editTransaction(id: id, input: input, allowReconciled: $0) } }
+        return { _ in
+            _ = try file.addTransaction(input: input)
+            Self.lastNewDate = input.date
+        }
+    }
+
+    enum CloseAnswer { case save, discard, cancel }
+
+    /// Closes the row being edited, then runs `then`. If something was changed, asks first. Cancel, or an entry that can't
+    /// be saved (`save` doesn't call back), keeps the row open and runs `cancelled` or nothing.
+    func close(ask: () -> CloseAnswer, save: (@escaping () -> Void) -> Void, cancelled: () -> Void = {}, then: @escaping () -> Void) {
+        guard isChanged else { if editing != nil { endEdit() }; then(); return }
+        switch ask() {
+        case .save: save { self.endEdit(); then() }
+        case .discard: endEdit(); then()
+        case .cancel: cancelled()
+        }
+    }
+
+    /// Why the open row can't be saved as the window closes, or nil.
+    var saveBlocked: String? {
+        guard isChanged else { return nil }
+        if original.cleared == .reconciled { return "This entry is reconciled. To save it, choose Cancel, then Save on the row." }
+        if case .failure(let e) = input() { return "It can’t be saved yet. \(e.message)" }
+        return nil
+    }
+
+    /// One line back from the split editor makes a normal entry again; several make a split entry.
+    func applySplit(_ lines: [SplitInput]) {
+        let total = lines.reduce(Int64(0)) { $0 + $1.amountCents }
+        draft.payment = total <= 0 ? Format.money(-total) : ""
+        draft.deposit = total > 0 ? Format.money(total) : ""
+        if lines.count == 1, let l = lines.first {
+            draft.keptSplits = nil
+            draft.category = l.transferAccountId.flatMap { transferNames[$0] } ?? l.categoryId.flatMap { categoryNames[$0] } ?? ""
+        } else {
+            draft.keptSplits = lines
+            draft.category = "--Split--"
+        }
+    }
+
+    /// Leaving Payee with the whole name of a memorized payee (the box completes it while typing): fill its amount and category.
+    /// A saved payee that wasn't retyped stays as it is.
+    func payeeDone() {
+        guard let file else { return }
+        let typed = draft.payee.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty, draft.payee != original.payee, let found = try? file.payees(search: typed),
+              let match = found.first(where: { $0.name == typed }) ?? found.first(where: { $0.name.caseInsensitiveCompare(typed) == .orderedSame })
+        else { return }
+        draft.payee = match.name
+        // Fill only an entry with no amount yet, so editing an old entry never overwrites it.
+        guard draft.payment.isEmpty, draft.deposit.isEmpty, draft.keptSplits == nil else { return }
+        if let a = match.amountCents, a != 0 {
+            if a < 0 { draft.payment = Format.money(-a) } else { draft.deposit = Format.money(a) }
+        }
+        if !match.isSplit, let c = match.categoryId {
+            draft.category = categoryNames[c] ?? draft.category
+        } else if !match.isSplit, let a = match.transferAccountId, a != accountId {
+            // A transfer payee fills its account ([Savings]); never this register's own account.
+            draft.category = transferNames[a] ?? draft.category
+        }
+    }
+}
+
+extension SplitInput {
+    /// Sets what a Category box holds: "[Savings]" is a transfer account, anything else a category, empty neither.
+    mutating func setCategory(_ text: String, _ categoryIds: [String: Int64], _ transferIds: [String: Int64]) throws(DraftError) {
+        let name = text.trimmingCharacters(in: .whitespaces)
+        categoryId = nil; transferAccountId = nil
+        if name.hasPrefix("[") {
+            guard let a = transferIds[name.lowercased()] else { throw DraftError("There's no account named \(name).") }
+            transferAccountId = a
+        } else if !name.isEmpty {
+            guard let c = categoryIds[name.lowercased()] else { throw DraftError("There's no category named \(name).") }
+            categoryId = c
+        }
+    }
+}
+
+struct DraftError: Error, ExpressibleByStringLiteral {
+    let message: String
+    init(stringLiteral value: String) { message = value }
+    init(_ m: String) { message = m }
+}
+
+struct Draft: Equatable {
+    var date = ""
+    var chk = ""
+    var payee = ""
+    var payment = ""
+    var deposit = ""
+    var cleared = Cleared.none
+    var category = ""
+    var memo = ""
+    /// Set for a split entry, whose amount and lines only the split editor changes.
+    var keptSplits: [SplitInput]?
+
+    init() {}
+    init(_ t: Txn, category: String) {
+        date = Format.date(t.date)
+        chk = t.chkNo
+        payee = t.payee
+        // A zero entry shows 0.00, since saving needs an amount.
+        payment = t.amountCents <= 0 ? Format.money(-t.amountCents) : ""
+        deposit = t.amountCents > 0 ? Format.money(t.amountCents) : ""
+        cleared = t.cleared
+        self.category = category
+        memo = t.memo
+        if t.splits.count > 1 {
+            keptSplits = t.splits.map { SplitInput(categoryId: $0.categoryId, transferAccountId: $0.transferAccountId, amountCents: $0.amountCents, memo: $0.memo) }
+        }
+    }
+}

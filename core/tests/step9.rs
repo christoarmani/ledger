@@ -219,6 +219,7 @@ fn csv_export_rows_sum_and_quoting() {
     let split_count: usize = l.register(chk).unwrap().iter().map(|r| r.txn.splits.len()).sum();
     assert_eq!(n, split_count);
     let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("\u{feff}Date,"), "UTF-8 marker for Excel");
     let mut sum = 0i64;
     let mut found_payee = false;
     for rec in parse_csv(&text).into_iter().skip(1) {
@@ -257,4 +258,100 @@ fn parse_csv(s: &str) -> Vec<Vec<String>> {
         }
     }
     rows
+}
+
+#[test]
+fn a_bad_schedule_line_is_refused_when_saved() {
+    let (_d, mut l, chk, sav) = setup();
+    let mut s = bill(chk, ymd(2026, 9, 1), 1);
+    s.lines[0].splits[0].transfer_account_id = Some(chk);
+    assert!(matches!(l.create_schedule(&s), Err(LedgerError::Invalid(_))));
+    s.lines[0].splits[0].transfer_account_id = Some(sav);
+    let id = l.create_schedule(&s).unwrap();
+    s.lines[0].account_id = sav;
+    assert!(matches!(l.edit_schedule(id, &s), Err(LedgerError::Invalid(_))));
+    assert_eq!(l.run_due_schedules(ymd(2026, 9, 1)).unwrap(), 1);
+}
+
+#[test]
+fn a_group_is_entered_again_after_one_entry_was_deleted() {
+    let (_d, mut l, chk, _) = setup();
+    let mut s = bill(chk, ymd(2026, 9, 1), 1);
+    s.kind = "group".into();
+    s.lines.push(ScheduleLine { payee: "Water".into(), splits: vec![amt(-2_000)], ..s.lines[0].clone() });
+    let id = l.create_schedule(&s).unwrap();
+    assert_eq!(l.run_due_schedules(ymd(2026, 9, 1)).unwrap(), 2);
+    let first = l.register(chk).unwrap()[0].txn.id;
+    l.delete_transaction(first, false).unwrap();
+    l.edit_schedule(id, &s).unwrap(); // due again on 9/1
+    assert_eq!(l.run_due_schedules(ymd(2026, 9, 1)).unwrap(), 1, "only the missing one");
+    assert_eq!(l.ending_balance(chk).unwrap(), -122_000);
+}
+
+#[test]
+fn duplicate_names_say_so() {
+    let (_d, mut l, _, sav) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    let pets = l.create_category(None, "Pets", false, "").unwrap();
+    let told = |r: Result<()>, what: &str| assert!(matches!(&r, Err(LedgerError::Invalid(m)) if m.contains(what)), "{r:?}");
+    told(l.create_account("Checking", AccountKind::Cash).map(|_| ()), "already an account named Checking");
+    told(l.rename_account(sav, "Checking"), "already an account named Checking");
+    told(l.create_category(None, "Food", false, "").map(|_| ()), "already a category named Food");
+    told(l.edit_category(pets, "Food", false, "", false), "already a category named Food");
+    l.create_category(Some(food), "Food", false, "").unwrap(); // under another parent it's fine
+}
+
+#[test]
+fn search_finds_a_check_number_in_any_capitals() {
+    let (_d, mut l, chk, _) = setup();
+    l.add_transaction(&TxnInput { chk_no: "TXFR".into(), ..entry(chk, ymd(2026, 1, 1), "Someone", vec![amt(-100)]) }).unwrap();
+    assert_eq!(l.search("txfr", None).unwrap().len(), 1);
+}
+
+#[test]
+fn weekly_quarterly_and_yearly_schedules() {
+    let (_d, mut l, chk, _) = setup();
+    for (frequency, first, until, dates) in [
+        (Frequency::Weekly, ymd(2026, 12, 22), ymd(2027, 1, 5), vec![ymd(2026, 12, 22), ymd(2026, 12, 29), ymd(2027, 1, 5)]),
+        (Frequency::Quarterly, ymd(2026, 8, 31), ymd(2027, 5, 31), vec![ymd(2026, 8, 31), ymd(2026, 11, 30), ymd(2027, 2, 28), ymd(2027, 5, 31)]),
+        (Frequency::Yearly, ymd(2028, 2, 29), ymd(2032, 2, 29), vec![ymd(2028, 2, 29), ymd(2029, 2, 28), ymd(2030, 2, 28), ymd(2031, 2, 28), ymd(2032, 2, 29)]),
+    ] {
+        let mut s = bill(chk, first, chrono::Datelike::day(&first));
+        s.frequency = frequency;
+        let id = l.create_schedule(&s).unwrap();
+        assert_eq!(l.run_due_schedules(until).unwrap(), dates.len());
+        let got: Vec<_> = l.register(chk).unwrap().into_iter().map(|r| r.txn.date).collect();
+        assert_eq!(got, dates);
+        l.undo().unwrap();
+        l.delete_schedule(id).unwrap();
+    }
+}
+
+#[test]
+fn csv_export_keeps_to_its_dates_and_account() {
+    let (d, mut l, chk, sav) = setup();
+    for day in 1..=5 {
+        l.add_transaction(&entry(chk, ymd(2026, 1, day), "Shop", vec![amt(-100)])).unwrap();
+    }
+    l.add_transaction(&entry(sav, ymd(2026, 1, 3), "Bank", vec![amt(5)])).unwrap();
+    let path = d.path().join("range.csv");
+    // Both end dates are included.
+    assert_eq!(l.export_csv(&path, Some(chk), ymd(2026, 1, 2), ymd(2026, 1, 4)).unwrap(), 3);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let dates: Vec<String> = parse_csv(&text).into_iter().skip(1).map(|r| r[0].clone()).collect();
+    assert_eq!(dates, ["1/2/2026", "1/3/2026", "1/4/2026"]);
+    assert_eq!(l.export_csv(&path, None, ymd(2026, 1, 3), ymd(2026, 1, 3)).unwrap(), 2);
+    assert_eq!(l.export_csv(&path, None, ymd(2026, 2, 1), ymd(2026, 2, 28)).unwrap(), 0);
+}
+
+#[test]
+fn a_bad_schedule_can_be_paused_but_not_turned_on() {
+    let (_d, mut l, chk, _) = setup();
+    let mut s = bill(chk, ymd(2026, 1, 1), 1);
+    s.lines[0].splits[0].transfer_account_id = Some(chk);
+    s.active = false;
+    let id = l.create_schedule(&s).unwrap();
+    assert_eq!(l.run_due_schedules(ymd(2026, 3, 1)).unwrap(), 0);
+    s.active = true;
+    assert!(matches!(l.edit_schedule(id, &s), Err(Error::Invalid(_))));
 }

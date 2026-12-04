@@ -50,6 +50,8 @@ per-computer preferences (text size, last file) outside the `.ldg` file.
 Before starting: `suggested_statement_date(account, today)` and `statement_categories(account)` (the categories last used for
 interest and service charges) fill in the details. `update_reconcile(...)` takes the same arguments as `start_reconcile` and
 corrects an open session, keeping its ticks; `reconcile_session` has the current details, including both lines.
+`opening_difference(account, prior)` is the statement's prior balance minus the reconciled total; when it isn't 0, offer
+`add_opening_adjustment(account, prior, date)` before starting (a reconciled "Opening Balance Adjustment", one undo step).
 
 `start_reconcile(account, statement_date, prior?, ending, service_charge?, interest?)` → `reconcile_items(account)`
 (split by sign into Payments/Deposits) → `toggle_cleared(txn)` / `mark_all(account)` → `reconcile_status(account)`

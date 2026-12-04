@@ -22,6 +22,7 @@ struct LedgerApp: App {
     @AppStorage(TextSize.key) private var textSize = 1
     @AppStorage(DateStyle.key) private var dateStyle = 0
     @AppStorage(showReconciledKey) private var showReconciled = true
+    @AppStorage(showClosedKey) private var showClosed = false
 
     init() {
         // SPEC: check on every launch, not only when Sparkle's daily interval has passed. Silent unless there's an update.
@@ -33,15 +34,14 @@ struct LedgerApp: App {
         Window("Ledger", id: "main") {
             Group {
                 if let p = model.pendingImport {
-                    ImportCheckView(model: model, report: p.report)
+                    ImportCheckView(model: model, report: p.report).textControlSize()
                 } else if model.file != nil {
                     MainView(model: model)
                 } else {
-                    FirstRunView(model: model)
+                    FirstRunView(model: model).textControlSize()
                 }
             }
             .font(TextSize.body(textSize))
-            .controlSize(TextSize.controlSize(min(max(textSize, 0), 2)))
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
             .onAppear { delegate.model = model }
@@ -53,6 +53,7 @@ struct LedgerApp: App {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
             }
             CommandGroup(replacing: .newItem) {
+                Button("New Account…") { model.creatingAccount = true }.disabled(model.file == nil)
                 Button("Close File") { model.leaving { model.close() } }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(model.file == nil)
@@ -78,6 +79,7 @@ struct LedgerApp: App {
                     ForEach(DateStyle.allCases, id: \.rawValue) { Text($0.hint).tag($0.rawValue) }
                 }
                 Toggle("Show Reconciled Dates", isOn: $showReconciled)
+                Toggle("Show Closed Accounts", isOn: $showClosed)
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") {
@@ -85,9 +87,12 @@ struct LedgerApp: App {
                     if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
                         um.undo()
                     } else {
-                        model.run { file in
-                            do { try file.undo() } catch LedgerError.NothingToUndo { NSSound.beep() }
+                        let undo = {
+                            model.run { file in
+                                do { try file.undo() } catch LedgerError.NothingToUndo { NSSound.beep() }
+                            }
                         }
+                        if let before = model.beforeUndo { before(undo) } else { undo() }
                     }
                 }
                 .keyboardShortcut("z")

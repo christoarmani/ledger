@@ -9,6 +9,7 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <Platforms>x64;ARM64</Platforms>
+    <Platform Condition="('$(Platform)' == '' or '$(Platform)' == 'AnyCPU') and '$(RuntimeIdentifier)' == 'win-arm64'">ARM64</Platform>
     <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
@@ -19,6 +20,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Explorer, Start menu and the installer. Made from Assets\Ledger-Glyph.svg by tools/make-icon.swift. -->
+    <ApplicationIcon>Assets\Ledger.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
@@ -27,6 +30,11 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\LedgerKit\LedgerKit.csproj" />
+    <!-- The title bar and taskbar (MainWindow sets it). -->
+    <Content Include="Assets\Ledger.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The core DLL is built for the chip this app is built for, not the chip of the PC building it (review step 18). -->
+    <ProjectReference Include="..\LedgerKit\LedgerKit.csproj" AdditionalProperties="CoreArch=$(Platform)" />
   </ItemGroup>
 </Project>

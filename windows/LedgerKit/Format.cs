@@ -40,6 +40,12 @@ public static class Format
         return y is >= 1900 and <= 9999 && m is >= 1 and <= 12 && d >= 1 && d <= DateTime.DaysInMonth(y, m) ? new DateOnly(y, m, d) : null;
     }
 
+    /// "1 payee", "1,234 payees". Like money, never in the PC's region's style ("1.234").
+    public static string Count(long n, string one, string many) => $"{n.ToString("#,0", CultureInfo.InvariantCulture)} {(n == 1 ? one : many)}";
+
+    /// "December 2026", or "Dec" with `pattern` "MMM". In English whatever the PC's region, like the rest of Ledger.
+    public static string Month(DateOnly date, string pattern = "MMMM yyyy") => date.ToString(pattern, CultureInfo.InvariantCulture);
+
     /// A date for a date field: "11/30/2026", or as chosen.
     public static string Date(DateOnly date) =>
         date.ToString(DateStyle switch { DateStyle.Padded => "MM/dd/yyyy", DateStyle.YearFirst => "yyyy/MM/dd", _ => "M/d/yyyy" }, CultureInfo.InvariantCulture);

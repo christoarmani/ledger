@@ -28,6 +28,10 @@ impl Ledger {
     /// Copies the open file to `dest` with SQLite's online backup (safe while open). Overwrites `dest`,
     /// unless that is the open file itself.
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
+        // After a failed restore the file may be closed; a backup of that would be empty.
+        if self.conn.path().is_none_or(str::is_empty) {
+            return invalid("No file is open, so there's nothing to back up.");
+        }
         // Compared without capitals: Windows and Mac treat dad.ldg and Dad.ldg as one file.
         let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
         if real(dest).is_some_and(|d| Some(d) == real(&self.path)) {
@@ -103,7 +107,18 @@ impl Ledger {
         let staged = dir.join(format!("{}.restore-tmp", self.owner()));
         let _ = std::fs::remove_file(&staged);
         std::fs::copy(from, &staged)?;
-        let valid = Ledger::open(&staged).and_then(|l| l.check_consistency().map(|_| ()));
+        // Opening an empty file would turn it into a new, empty ledger, so it must already be one.
+        let version = Connection::open(&staged).and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)));
+        if !matches!(version, Ok(v) if v > 0) {
+            let _ = std::fs::remove_file(&staged);
+            return invalid("That file isn't a Ledger backup.");
+        }
+        // The backup's Undo history belongs to the backup: after a restore, Undo would reverse a change made before it.
+        let valid = Ledger::open(&staged).and_then(|l| {
+            l.check_consistency()?;
+            l.conn.execute("DELETE FROM undo_log", [])?;
+            Ok(())
+        });
         if let Err(e) = valid {
             // Nothing was closed or changed yet.
             let _ = std::fs::remove_file(&staged);
@@ -116,24 +131,50 @@ impl Ledger {
         let aside = unused(&dir, &format!("{owner} before-restore {}", Local::now().format("%Y-%m-%d %H%M%S")));
         if let Err(e) = std::fs::copy(&path, &aside) {
             let _ = std::fs::remove_file(&staged);
-            *self = Ledger::open(&path)?;
-            return Err(e.into());
+            let _ = std::fs::remove_file(&aside);
+            return self.reopen_after(e.into(), None);
         }
-        // 4. Replace and reopen; on any failure put the original back.
-        let swap = std::fs::rename(&staged, &path).map_err(Error::from).and_then(|_| Ledger::open(&path));
-        match swap {
+        // 4. Replace and reopen.
+        if let Err(e) = std::fs::rename(&staged, &path) {
+            // Nothing was replaced, so the original is still there as it was: open it again, don't copy over it.
+            let _ = std::fs::remove_file(&staged);
+            return self.reopen_after(e.into(), Some(&aside));
+        }
+        match Ledger::open(&path) {
             Ok(l) => {
                 *self = l;
                 Ok(())
             }
             Err(e) => {
-                let _ = std::fs::remove_file(&staged);
-                std::fs::copy(&aside, &path)?;
-                *self = Ledger::open(&path)?;
-                Err(e)
+                // The backup is in place but won't open: put the original back.
+                if let Err(copy) = std::fs::copy(&aside, &path) {
+                    return Err(stuck(&path, Some(&aside), copy.into()));
+                }
+                self.reopen_after(e, Some(&aside))
             }
         }
     }
+
+    /// After a failed restore: opens this file again and returns `err`. If even that fails, this object stays closed
+    /// (no backup can be written from it) and the message says where the data is.
+    fn reopen_after(&mut self, err: Error, aside: Option<&Path>) -> Result<()> {
+        match Ledger::open(&self.path) {
+            Ok(l) => {
+                *self = l;
+                Err(err)
+            }
+            Err(e) => Err(stuck(&self.path, aside, e)),
+        }
+    }
+}
+
+fn stuck(path: &Path, aside: Option<&Path>, e: Error) -> Error {
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let copy = aside.map(|a| format!(", and a copy is in \"{}\"", name(a))).unwrap_or_default();
+    Error::Invalid(format!(
+        "The restore didn't work, and Ledger couldn't open \"{}\" again ({e}). Your data is still in that file{copy}. Close Ledger and open the file again.",
+        name(path)
+    ))
 }
 
 /// "<stem>.ldg", or "<stem> (2).ldg" and so on if that exists. Never an existing file.

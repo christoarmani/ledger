@@ -10,16 +10,17 @@ extension AccountKind {
 
 /// View > Show Reconciled Dates.
 let showReconciledKey = "showReconciledDates"
+/// View > Show Closed Accounts.
+let showClosedKey = "showClosedAccounts"
 
 /// Wireframe 1: sidebar of accounts, register on the right (the register arrives in M3.3).
 struct MainView: View {
     @Bindable var model: AppModel
-    @AppStorage("showClosedAccounts") private var showClosed = false
+    @AppStorage(showClosedKey) private var showClosed = false
     /// The page on screen.
     @State private var selection: Int64?
     /// The sidebar's highlight; goes back to `selection` when leaving is canceled.
     @State private var highlighted: Int64?
-    @State private var newAccount = false
     @State private var transfer = false
     @State private var moving = false
     /// Shown at the bottom of the sidebar only when backups have a problem (Chris, 2026-12-02: stock Label).
@@ -89,6 +90,7 @@ struct MainView: View {
                 if (try? file.setting(key: "backup.folder")) == nil { backupProblem = "Backup not set up"; return }
                 backupProblem = s.lastError ?? (s.warning ? s.daysSince.map { "No backup for \($0) days" } ?? "No backup yet" : nil)
             }
+            .textControlSize()
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
             .contextMenu(forSelectionType: Int64.self) { ids in
                 if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
@@ -103,12 +105,6 @@ struct MainView: View {
                     Button(a.closed ? "Reopen Account" : "Close Account") {
                         model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
                     }
-                }
-            }
-            .toolbar {
-                ToolbarItem {
-                    Button("New Account…", systemImage: "plus") { newAccount = true }
-                        .help("New Account")
                 }
             }
         } detail: {
@@ -132,11 +128,11 @@ struct MainView: View {
         }
         .onChange(of: selection) { highlighted = selection }
         .onChange(of: model.jump) { _, j in if let j { selection = j.accountId } }
-        .sheet(isPresented: $model.exporting) { ExportSheet(model: model) }
-        .sheet(isPresented: $newAccount) { NewAccountSheet(model: model) }
-        .sheet(isPresented: $moving) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }) }
+        .sheet(isPresented: $model.exporting) { ExportSheet(model: model).textControlSize() }
+        .sheet(isPresented: $model.creatingAccount) { NewAccountSheet(model: model).textControlSize() }
+        .sheet(isPresented: $moving) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }
         .sheet(isPresented: $transfer) {
-            if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from) }
+            if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
         }
         .toolbar {
             ToolbarItem {
@@ -145,6 +141,14 @@ struct MainView: View {
                     .disabled(!canTransfer)
             }
         }
+    }
+}
+
+/// Keeps toolbar icons in a circle of their own; without it macOS 26+ joins neighbors into one pill (Chris, 2026-12-03).
+/// Goes before each page's own items, to part them from Transfer Money: at the end of MainView's toolbar it is dropped.
+struct ToolbarGap: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
     }
 }
 
@@ -177,35 +181,19 @@ struct NewAccountSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var kind = AccountKind.checking
+    @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("New Account").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                TextField("Name", text: $name)
-                Picker("Type", selection: $kind) {
-                    ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
-                }
+        FormSheet(title: "New Account", error: error, main: "Create", disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: {
+            let n = name.trimmingCharacters(in: .whitespaces)
+            error = model.tried { _ = try $0.createAccount(name: n, kind: kind) }
+            if error == nil { dismiss() }
+        }) {
+            TextField("Name", text: $name)
+            Picker("Type", selection: $kind) {
+                ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Create") {
-                    let n = name.trimmingCharacters(in: .whitespaces)
-                    model.run { _ = try $0.createAccount(name: n, kind: kind) }
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .padding(20)
         }
-        .frame(width: 480)
         .navigationTitle("New Account")
     }
 }
@@ -217,6 +205,7 @@ struct MoveAccountsSheet: View {
     struct Item: Identifiable { let account: Account; var ticked = false; var id: Int64 { account.id } }
     @State private var items: [Item]
     @State private var kind = AccountKind.savings
+    @State private var error: String?
 
     init(model: AppModel, accounts: [Account]) {
         self.model = model
@@ -226,46 +215,30 @@ struct MoveAccountsSheet: View {
     private var ticked: [Int64] { items.filter(\.ticked).map(\.id) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Move Accounts").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                Section {
-                    Picker("Move to", selection: $kind) {
-                        ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    Toggle("Select All", sources: $items, isOn: \.ticked)
+        FormSheet(title: "Move Accounts", main: "Move", disabled: ticked.isEmpty, action: {
+            error = model.tried { try $0.setAccountKind(ids: ticked, kind: kind) }
+            if error == nil { dismiss() }
+        }) {
+            Section {
+                Picker("Move to", selection: $kind) {
+                    ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
                 }
-                // Under a heading for each type, in the sidebar's order.
-                ForEach([AccountKind.checking, .cash, .savings, .credit], id: \.self) { k in
-                    if items.contains(where: { $0.account.kind == k }) {
-                        Section(k.title) {
-                            ForEach($items) { $i in
-                                if i.account.kind == k {
-                                    Toggle(i.account.closed ? "\(i.account.name) (closed)" : i.account.name, isOn: $i.ticked)
-                                }
+                Toggle("Select All", sources: $items, isOn: \.ticked)
+                ErrorLine(error)
+            }
+            // Under a heading for each type, in the sidebar's order.
+            ForEach([AccountKind.checking, .cash, .savings, .credit], id: \.self) { k in
+                if items.contains(where: { $0.account.kind == k }) {
+                    Section(k.title) {
+                        ForEach($items) { $i in
+                            if i.account.kind == k {
+                                Toggle(i.account.closed ? "\(i.account.name) (closed)" : i.account.name, isOn: $i.ticked)
                             }
                         }
                     }
                 }
             }
-            .formStyle(.grouped)
-            .toggleStyle(.checkbox)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Move") {
-                    model.run { try $0.setAccountKind(ids: ticked, kind: kind) }
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(ticked.isEmpty)
-            }
-            .padding(20)
         }
-        .frame(width: 480)
+        .toggleStyle(.checkbox)
     }
 }

@@ -14,14 +14,15 @@ jobs:
       run:
         shell: bash
     env:
-      GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'win-v0.0.1' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false # only Publish gets the token
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: x86_64-pc-windows-msvc
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
       - name: Test
@@ -40,8 +41,10 @@ jobs:
           # Not "Ledger": Velopack owns %LOCALAPPDATA%\<packId> and deletes it on uninstall, and the app keeps its
           # preferences in %LOCALAPPDATA%\Ledger. Never change the id, or installed copies stop finding updates.
           # Start menu only. The default also puts an icon on the desktop.
-          vpk-tool/vpk pack --packId LedgerApp --packTitle Ledger --packAuthors christoarmani --packVersion "$VERSION" --packDir "$APP" --mainExe Ledger.exe --shortcuts StartMenuRoot --outputDir dist
+          vpk-tool/vpk pack --packId LedgerApp --packTitle Ledger --packAuthors christoarmani --packVersion "$VERSION" --packDir "$APP" --mainExe Ledger.exe --icon windows/Ledger/Assets/Ledger.ico --shortcuts StartMenuRoot --outputDir dist
           ls -l dist
       - name: Publish
         if: github.ref_type == 'tag' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release create "$TAG" dist/*.nupkg dist/*.exe dist/releases.win.json --latest=false --title "Ledger for Windows $VERSION" --generate-notes

@@ -15,7 +15,8 @@
     <None Include="native\ledger_core.dll" Link="ledger_core.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <Target Name="GenerateBindings" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\gen-bindings.ps1&quot;" />
+    <!-- CoreArch comes from the app (x64 or ARM64); the tests leave it empty, which means this PC's chip. -->
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\gen-bindings.ps1&quot; -Arch &quot;$(CoreArch)&quot;" />
     <ItemGroup>
       <Compile Remove="Generated\**" />
       <Compile Include="Generated\*.cs" />

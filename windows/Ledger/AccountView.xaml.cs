@@ -315,10 +315,17 @@ public sealed partial class AccountView : UserControl
         return row;
     }
 
+    /// Only once: the list loads the row again whenever it re-creates it (scrolled away and back, or the list rebuilt), and
+    /// that mustn't pull the cursor back into Date.
     static void FocusWhenLoaded(EditRow row)
     {
-        if (row.IsLoaded) row.FocusRow();
-        else row.Loaded += (_, _) => row.FocusRow();
+        if (row.IsLoaded) { row.FocusRow(); return; }
+        void Once(object sender, RoutedEventArgs e)
+        {
+            row.Loaded -= Once;
+            row.FocusRow();
+        }
+        row.Loaded += Once;
     }
 
     /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: fill its amount

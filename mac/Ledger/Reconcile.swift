@@ -24,47 +24,42 @@ struct ReconcileStartSheet: View {
     @State private var intDate = ""
     @State private var intCategory = ""
     @State private var updatingBalance = false
+    /// Statement prior balance minus Ledger's reconciled total, while asking about an adjustment.
+    @State private var openingOff: Int64?
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                if updatingBalance {
-                    TextField("Date", text: $statementDate)
-                    TextField("Balance", text: $ending)
-                } else {
-                    TextField("Ending statement date", text: $statementDate)
-                    TextField("Prior balance", text: $prior)
-                    TextField("Ending balance", text: $ending)
-                    Section("Optional") {
-                        lineFields("Interest earned", $intAmount, $intDate, $intCategory)
-                        lineFields("Service charge", $scAmount, $scDate, $scCategory)
-                    }
+        FormSheet(title: "\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)",
+                  width: 640, error: error, main: updatingBalance ? "Update" : session == nil ? "Continue" : "Save",
+                  action: { if updatingBalance { updateBalance() } else { start() } }) {
+            if updatingBalance {
+                TextField("Date", text: $statementDate)
+                TextField("Balance", text: $ending)
+            } else {
+                TextField("Ending statement date", text: $statementDate)
+                TextField("Prior balance", text: $prior)
+                TextField("Ending balance", text: $ending)
+                Section("Optional") {
+                    lineFields("Interest earned", $intAmount, $intDate, $intCategory)
+                    lineFields("Service charge", $scAmount, $scDate, $scCategory)
                 }
-                if let error { Text(error).foregroundStyle(.red) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                if !updatingBalance, session == nil {
-                    Button("Update Balance…") {
-                        updatingBalance = true; error = nil
-                        if statementDate == suggested { statementDate = Format.today() }  // not a statement date
-                    }
+        } leading: {
+            if !updatingBalance, session == nil {
+                Button("Update Balance…") {
+                    updatingBalance = true; error = nil
+                    if statementDate == suggested { statementDate = Format.today() }  // not a statement date
                 }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(updatingBalance ? "Update" : session == nil ? "Continue" : "Save") { if updatingBalance { updateBalance() } else { start() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
             }
-            .padding(20)
         }
-        .frame(width: 640)
         .onAppear(perform: load)
+        .confirmationDialog("The prior balance doesn't match", isPresented: Binding(get: { openingOff != nil }, set: { if !$0 { openingOff = nil } })) {
+            Button("Add Adjustment") { start(adjustOpening: true) }
+            Button("Continue Without") { start(adjustOpening: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Ledger's reconciled entries are \(Format.money(openingOff ?? 0)) off the statement's prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.")
+        }
     }
 
     private func lineFields(_ label: String, _ amount: Binding<String>, _ date: Binding<String>, _ category: Binding<String>) -> some View {
@@ -107,7 +102,8 @@ struct ReconcileStartSheet: View {
         return (Format.money(l.amountCents), l.date == session?.statementDate ? "" : Format.date(l.date), l.categoryId.flatMap { maps.0[$0] } ?? "")
     }
 
-    private func start() {
+    /// `adjustOpening` is nil until the prior balance has been checked against Ledger's reconciled total.
+    private func start(adjustOpening: Bool? = nil) {
         guard let date = Format.iso(statementDate) else { error = "Enter the statement date as \(DateStyle.current.hint)."; return }
         guard let end = parseMoney(text: ending) else { error = "Enter the ending balance."; return }
         let priorCents: Int64?
@@ -118,6 +114,13 @@ struct ReconcileStartSheet: View {
         guard case .ok(let sc) = line(scAmount, scDate, scCategory, date), case .ok(let int) = line(intAmount, intDate, intCategory, date) else { return }
         guard let file = model.file else { return }
         do {
+            if let p = priorCents {
+                if adjustOpening == nil, case let off = try file.openingDifference(accountId: accountId, priorCents: p), off != 0 {
+                    openingOff = off
+                    return
+                }
+                if adjustOpening == true { _ = try file.addOpeningAdjustment(accountId: accountId, priorCents: p, date: date) }
+            }
             if session == nil {
                 try file.startReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end,
                                         serviceCharge: sc, interest: int)
@@ -153,8 +156,8 @@ struct ReconcileStartSheet: View {
     private func updateBalance() {
         guard let date = Format.iso(statementDate) else { error = "Enter the date as \(DateStyle.current.hint)."; return }
         guard let target = parseMoney(text: ending) else { error = "Enter the balance."; return }
-        model.run { _ = try $0.updateBalance(accountId: accountId, date: date, targetCents: target) }
-        dismiss()
+        error = model.tried { _ = try $0.updateBalance(accountId: accountId, date: date, targetCents: target) }
+        if error == nil { dismiss() }
     }
 }
 
@@ -171,6 +174,7 @@ struct ReconcileWindow: View {
     @State private var offerAdjustment = false
     /// The open session, while its details are being corrected.
     @State private var details: ReconcileSession?
+    @State private var error: String?
 
     private var payments: [Txn] { items.filter { $0.amountCents < 0 } }
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
@@ -202,8 +206,8 @@ struct ReconcileWindow: View {
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) {
-                    model.run { try $0.cancelReconcile(accountId: accountId) }
-                    dismiss()
+                    error = model.tried { try $0.cancelReconcile(accountId: accountId) }
+                    if error == nil { dismiss() }
                 }
                 Button("Finish Later") { dismiss() }
                 Button("Done") {
@@ -218,9 +222,11 @@ struct ReconcileWindow: View {
         .frame(minWidth: 860, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
+        .onChange(of: model.file == nil) { _, closed in if closed { dismiss() } }
         .sheet(item: $details) { s in
             ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
         }
+        .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {}
         .confirmationDialog("The difference isn't 0.00", isPresented: $offerAdjustment) {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}
@@ -241,7 +247,7 @@ struct ReconcileWindow: View {
                 TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
                 TableColumn("Chk #") { t in Text(t.chkNo) }.width(44)
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
-                TableColumn("Amount") { t in Text(Format.money(abs(t.amountCents))).frame(maxWidth: .infinity, alignment: .trailing) }
+                TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
                     .width(80)
             }
             .monospacedDigit()
@@ -264,8 +270,8 @@ struct ReconcileWindow: View {
     private func markAll() { model.run { try $0.markAll(accountId: accountId) } }
 
     private func finish(adjust: Bool) {
-        model.run { try $0.finishReconcile(accountId: accountId, createAdjustment: adjust) }
-        dismiss()
+        error = model.tried { try $0.finishReconcile(accountId: accountId, createAdjustment: adjust) }
+        if error == nil { dismiss() }
     }
 }
 

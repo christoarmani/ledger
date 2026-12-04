@@ -77,15 +77,19 @@ pub fn import_bytes(bytes: &[u8], out_path: &Path, details_path: Option<&Path>, 
         return invalid("This file has no accounts. Export from Quicken with all accounts selected.");
     }
     let mut ledger = Ledger::create(out_path)?;
-    let result = ledger.write_untracked(|tx| write_all(tx, &file));
-    let (mut report, unmatched) = match result {
-        Ok(r) => r,
+    match fill(&mut ledger, &file, details_path, today) {
+        Ok(report) => Ok((ledger, report)),
         Err(e) => {
+            // Any failure, or the retry would say the file already exists.
             drop(ledger);
             let _ = std::fs::remove_file(out_path);
-            return Err(e);
+            Err(e)
         }
-    };
+    }
+}
+
+fn fill(ledger: &mut Ledger, file: &qif::QifFile, details_path: Option<&Path>, today: NaiveDate) -> Result<ImportReport> {
+    let (mut report, unmatched) = ledger.write_untracked(|tx| write_all(tx, file))?;
     ledger.check_consistency()?;
     for a in &mut report.accounts {
         a.ending_balance_cents = ledger.ending_balance(a.id)?;
@@ -94,7 +98,7 @@ pub fn import_bytes(bytes: &[u8], out_path: &Path, details_path: Option<&Path>, 
     if let Some(p) = details_path {
         std::fs::write(p, details(&report, &unmatched))?;
     }
-    Ok((ledger, report))
+    Ok(report)
 }
 
 fn details(r: &ImportReport, unmatched: &[String]) -> String {
@@ -405,27 +409,28 @@ fn write_all(tx: &Transaction, file: &qif::QifFile) -> Result<(ImportReport, Vec
     // 6. Payees: memorized list first, then every other payee from its most recent use.
     for m in &file.memorized {
         let Some(name) = m.payee.as_deref().filter(|p| !p.is_empty()) else { continue };
-        let (cat, split) = match (&m.category, m.splits.len()) {
-            (_, n) if n > 1 => (None, true),
-            (QifTarget::Category(c), _) => (Some(cats.get(c, m.amount_cents > 0)?), false),
-            _ => (None, false),
+        let (cat, xfer, split) = match (&m.category, m.splits.len()) {
+            (_, n) if n > 1 => (None, None, true),
+            (QifTarget::Category(c), _) => (Some(cats.get(c, m.amount_cents > 0)?), None, false),
+            (QifTarget::Transfer(a), _) => (None, acct.get(a).copied(), false),
+            _ => (None, None, false),
         };
         let last = last_use.get(name).map(|x| x.0);
         let n = tx.execute(
-            "INSERT OR IGNORE INTO payees (name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![name, m.amount_cents, cat, split, last],
+            "INSERT OR IGNORE INTO payees (name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on, memo_transfer_account_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![name, m.amount_cents, cat, split, last, xfer],
         )?;
         r.memorized_payees += n as i64;
     }
     for (name, (date, txn_id, amount)) in &last_use {
-        let (cat, split): (Option<i64>, bool) = tx.query_row(
-            "SELECT CASE WHEN count(*) = 1 THEN max(category_id) END, count(*) > 1 FROM splits WHERE transaction_id = ?1",
+        let (cat, xfer, split): (Option<i64>, Option<i64>, bool) = tx.query_row(
+            "SELECT CASE WHEN count(*) = 1 THEN max(category_id) END, CASE WHEN count(*) = 1 THEN max(transfer_account_id) END, count(*) > 1 FROM splits WHERE transaction_id = ?1",
             [txn_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
         tx.execute(
-            "INSERT OR IGNORE INTO payees (name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![name, amount, cat, split, date],
+            "INSERT OR IGNORE INTO payees (name, memo_amount_cents, memo_category_id, memo_is_split, last_used_on, memo_transfer_account_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![name, amount, cat, split, date, xfer],
         )?;
     }
     r.distinct_payees = last_use.len() as i64;

@@ -9,6 +9,8 @@ final class AppModel {
     var alert: String?
     /// File > Export CSV shows its sheet on the main window.
     var exporting = false
+    /// File > New Account shows its sheet on the main window.
+    var creatingAccount = false
     /// Sidebar data, reloaded after every change.
     private(set) var accounts: [Account] = []
     private(set) var balances: [Int64: Int64] = [:]
@@ -21,6 +23,8 @@ final class AppModel {
 
     /// Set by the register on screen: closes the row being edited (asking first if it was changed), then runs the rest.
     var closeEntry: ((@escaping () -> Void) -> Void)?
+    /// Set with closeEntry: closes an open saved entry before Undo changes the file.
+    var beforeUndo: ((@escaping () -> Void) -> Void)?
     /// Runs `then` once nothing half-typed would be lost by leaving the page.
     func leaving(_ then: @escaping () -> Void) {
         if let closeEntry { closeEntry(then) } else { then() }
@@ -57,9 +61,15 @@ final class AppModel {
     }
 
     /// The daily automatic backup, when a folder is set. A failure is kept in the file and shown in Settings.
+    /// A sleeping NAS can take a minute to answer, so it is woken off the main thread first; the file's own lock is free meanwhile.
     func backupIfDue() {
-        guard let file, let today = Format.iso(Format.today()) else { return }
-        _ = try? file.dailyBackupIfDue(today: today)
+        guard let file, let today = Format.iso(Format.today()), let folder = try? file.setting(key: "backup.folder") else { return }
+        Task { [weak file] in  // or a file closed meanwhile would stay open until the NAS answers
+            await Task.detached { _ = FileManager.default.fileExists(atPath: folder) }.value
+            guard let file, self.file === file else { return }
+            // Nothing to show when it had already run today.
+            do { if try file.dailyBackupIfDue(today: today) { changed() } } catch { changed() }
+        }
     }
 
     // MARK: Import
@@ -68,12 +78,15 @@ final class AppModel {
     struct PendingImport { let file: LedgerFile; let report: ImportReport; let path: String }
     private(set) var pendingImport: PendingImport?
 
-    func importFromQuicken() {
+    func chooseQuickenExport() -> String? {
         let qif = NSOpenPanel()
         qif.title = "Choose the Quicken Export (QIF)"
         qif.allowedContentTypes = [UTType(filenameExtension: "qif") ?? .data]
-        guard qif.runModal() == .OK, let qifPath = qif.url?.path,
-              let out = choosePathForNewFile(), let today = Format.iso(Format.today()) else { return }
+        return qif.runModal() == .OK ? qif.url?.path : nil
+    }
+
+    func importFromQuicken(_ qifPath: String, to out: String) {
+        guard let today = Format.iso(Format.today()) else { return }
         do {
             let r = try importQif(qifPath: qifPath, outPath: out, detailsPath: nil, today: today)
             pendingImport = PendingImport(file: r.file, report: r.report, path: out)
@@ -116,8 +129,16 @@ final class AppModel {
         return panel.runModal() == .OK ? panel.url?.path : nil
     }
 
+    /// Asks about a half-typed entry first. Entries due since the backup are then made again, as at launch.
     func restore(from path: String) {
-        run { try $0.restore(from: path) }
+        // After the confirmation has gone: the question is modal.
+        DispatchQueue.main.async { [self] in
+            leaving { [self] in
+                guard let file else { return }
+                do { try file.restore(from: path); runDueSchedules(); backupIfDue() } catch { alert = Self.message(error) }
+                changed()
+            }
+        }
     }
 
     func create(path: String) {
@@ -130,6 +151,8 @@ final class AppModel {
     }
 
     func close() {
+        closeEntry = nil  // these hold the last register, and it holds the file
+        beforeUndo = nil
         file = nil  // dropping the last reference closes the SQLite file
         UserDefaults.standard.removeObject(forKey: Self.lastFileKey)
     }
@@ -138,9 +161,14 @@ final class AppModel {
 
     /// Runs one core call, shows its error if any, and refreshes what the window shows.
     func run(_ change: (LedgerFile) throws -> Void) {
-        guard let file else { return }
-        do { try change(file) } catch { alert = Self.message(error) }
-        changed()
+        if let e = tried(change) { alert = e }
+    }
+
+    /// The same for a sheet, which shows the returned error itself and stays open.
+    func tried(_ change: (LedgerFile) throws -> Void) -> String? {
+        guard let file else { return nil }
+        defer { changed() }
+        do { try change(file); return nil } catch { return Self.message(error) }
     }
 
     func changed() {
@@ -181,7 +209,9 @@ final class AppModel {
 
     /// Non-nil when the path is inside a folder that a sync service manages.
     static func syncService(for path: String) -> String? {
-        if path.contains("/Library/Mobile Documents/") { return "iCloud Drive" }
+        // Documents and Desktop can be in iCloud too, without it showing in the path. A new file isn't there yet, so ask about its folder.
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        if path.contains("/Library/Mobile Documents/") || FileManager.default.isUbiquitousItem(at: folder) { return "iCloud Drive" }
         if path.contains("/OneDrive") { return "OneDrive" }
         if path.contains("/Dropbox") { return "Dropbox" }
         if path.contains("/Library/CloudStorage/") { return "a cloud storage service" }

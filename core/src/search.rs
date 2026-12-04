@@ -34,7 +34,7 @@ impl Ledger {
             "SELECT DISTINCT t.id FROM transactions t JOIN splits s ON s.transaction_id = t.id
              WHERE (?2 IS NULL OR t.account_id = ?2)
                AND (instr(lower(t.payee), lower(?1)) > 0 OR instr(lower(t.memo), lower(?1)) > 0
-                    OR instr(lower(s.memo), lower(?1)) > 0 OR t.chk_no = ?1
+                    OR instr(lower(s.memo), lower(?1)) > 0 OR lower(t.chk_no) = lower(?1)
                     OR (?3 IS NOT NULL AND (abs(s.amount_cents) = ?3
                         OR abs((SELECT sum(amount_cents) FROM splits WHERE transaction_id = t.id)) = ?3)))
              ORDER BY t.date DESC, t.id DESC LIMIT ?4",
@@ -73,7 +73,8 @@ impl Ledger {
              WHERE (?1 IS NULL OR t.account_id = ?1) AND t.date >= ?2 AND t.date <= ?3
              ORDER BY t.account_id, {REGISTER_ORDER}, s.id"
         ))?;
-        let mut out = String::from("Date,Account,Chk #,Payee,Category,Memo,Amount,Clr\r\n");
+        // Starts with a UTF-8 marker, or Excel shows "Café" as garbage.
+        let mut out = String::from("\u{feff}Date,Account,Chk #,Payee,Category,Memo,Amount,Clr\r\n");
         let mut n = 0;
         let mut rows = st.query(params![account, from, to])?;
         while let Some(r) = rows.next()? {

@@ -58,7 +58,7 @@ sealed partial class ImportCheckDialog : Dialog
         void Add(FrameworkElement e, int row) { Grid.SetRow(e, row); panel.Children.Add(e); }
         Add(new TextBlock
         {
-            Text = $"Type each ending balance from Quicken's Account List. {report.MemorizedPayees:#,0} payees and {report.Categories:#,0} categories were imported.",
+            Text = $"Type each ending balance from Quicken's Account List. {Format.Count(report.MemorizedPayees, "payee", "payees")} and {Format.Count(report.Categories, "category", "categories")} were imported.",
             TextWrapping = TextWrapping.Wrap,
         }, 0);
         Add(new ScrollViewer { Content = table, MaxHeight = 400 }, 1);

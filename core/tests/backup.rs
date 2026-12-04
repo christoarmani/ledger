@@ -134,3 +134,49 @@ fn restores_in_a_row_each_keep_their_own_copy() {
     kept.sort();
     assert_eq!(kept, ["First", "Second", "Third"]);
 }
+
+#[test]
+fn undo_after_a_restore_changes_nothing() {
+    let (_dir, mut l, folder) = setup();
+    l.create_account("Savings", AccountKind::Savings).unwrap();
+    let backup = folder.join("manual.ldg");
+    l.backup_to(&backup).unwrap();
+    l.restore(&backup).unwrap();
+    assert!(!l.can_undo().unwrap(), "Undo would reach into the backup's own history");
+    assert!(matches!(l.undo(), Err(Error::NothingToUndo)));
+    assert_eq!(l.accounts().unwrap().len(), 2);
+}
+
+#[test]
+fn an_empty_file_is_not_a_backup() {
+    let (dir, mut l, folder) = setup();
+    let empty = folder.join("empty.ldg");
+    std::fs::write(&empty, b"").unwrap();
+    assert!(matches!(l.restore(&empty), Err(Error::Invalid(m)) if m.contains("isn't a Ledger backup")));
+    assert_eq!(l.accounts().unwrap().len(), 1, "still the original, open");
+    let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(!left.iter().any(|n| n.to_string_lossy().ends_with(".restore-tmp")), "{left:?}");
+}
+
+/// The file is made unchangeable (macOS `chflags uchg`), so the restore can't replace it.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_restore_that_cant_replace_the_file_leaves_it_alone() {
+    let (dir, mut l, folder) = setup();
+    let backup = folder.join("manual.ldg");
+    l.backup_to(&backup).unwrap();
+    l.create_account("After the backup", AccountKind::Savings).unwrap();
+    let path = dir.path().join("Dad.ldg");
+    let flag = |f: &str| assert!(std::process::Command::new("chflags").arg(f).arg(&path).status().unwrap().success());
+    flag("uchg");
+    let res = l.restore(&backup);
+    let blank_backup = l.backup_to(&folder.join("after.ldg"));
+    flag("nouchg");
+    // The original is untouched and open again, not copied over and not a blank ledger.
+    assert!(matches!(res, Err(Error::Io(_))), "{res:?}");
+    assert_eq!(l.accounts().unwrap().len(), 2);
+    assert!(blank_backup.is_ok(), "a backup of the real data");
+    assert_eq!(Ledger::open(folder.join("after.ldg")).unwrap().accounts().unwrap().len(), 2);
+    drop(l);
+    assert_eq!(Ledger::open(&path).unwrap().accounts().unwrap().len(), 2, "nothing lost");
+}

@@ -13,11 +13,12 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-      GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'mac-v0.0.0' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false # only Publish gets the token
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Build
@@ -47,6 +48,8 @@ jobs:
           grep -q 'sparkle:edSignature=' dist/appcast.xml
       - name: Publish
         if: github.ref_type == 'tag' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$TAG" "dist/Ledger-$VERSION.zip" --title "Ledger for Mac $VERSION" --generate-notes
           # The app reads the appcast from this fixed release, so Windows releases can't hide it.

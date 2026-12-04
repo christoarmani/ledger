@@ -294,6 +294,84 @@ fn account_kind_changes_and_undoes() {
 }
 
 #[test]
+fn moving_an_entry_to_another_account() {
+    let mut t = setup();
+    let a = t.l.add_transaction(&simple(t.chk, d(1, 5), "Shop", -1_000)).unwrap();
+    t.l.edit_transaction(a, &simple(t.card, d(1, 5), "Shop", -1_000), false).unwrap();
+    assert!(t.l.register(t.chk).unwrap().is_empty());
+    assert_eq!(t.l.ending_balance(t.card).unwrap(), -1_000);
+    // A transfer moved to another account: its other side follows and nothing is left behind.
+    let x = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 6), -2_500)).unwrap();
+    t.l.edit_transaction(x, &xfer(t.sav2, t.sav, d(1, 6), -2_500), false).unwrap();
+    assert!(t.l.register(t.chk).unwrap().is_empty());
+    assert_eq!(t.l.register(t.sav).unwrap().len(), 1);
+    assert_eq!((t.l.ending_balance(t.sav2).unwrap(), t.l.ending_balance(t.sav).unwrap()), (-2_500, 2_500));
+    assert_eq!(mirror_txn(&t.l, x, 0).splits[0].transfer_account_id, Some(t.sav2));
+    t.l.check_consistency().unwrap();
+    // A reconciled entry asks first.
+    t.l.set_cleared(a, Cleared::Reconciled).unwrap();
+    assert!(matches!(t.l.edit_transaction(a, &simple(t.chk, d(1, 5), "Shop", -1_000), false), Err(Error::Reconciled)));
+}
+
+#[test]
+fn a_transfer_becomes_a_split_and_back() {
+    let mut t = setup();
+    let id = t.l.add_transaction(&xfer(t.chk, t.sav, d(2, 1), -3_000)).unwrap();
+    let mirror = mirror_txn(&t.l, id, 0).id;
+    t.l.set_cleared(mirror, Cleared::Cleared).unwrap();
+    let mut split = xfer(t.chk, t.sav, d(2, 1), -3_000);
+    split.splits.push(SplitInput { amount_cents: -700, ..Default::default() });
+    t.l.edit_transaction(id, &split, false).unwrap();
+    assert_eq!((t.l.ending_balance(t.chk).unwrap(), t.l.ending_balance(t.sav).unwrap()), (-3_700, 3_000));
+    t.l.check_consistency().unwrap();
+    t.l.edit_transaction(id, &xfer(t.chk, t.sav, d(2, 1), -3_000), false).unwrap();
+    let m = mirror_txn(&t.l, id, 0);
+    assert_eq!((m.id, m.cleared), (mirror, Cleared::Cleared), "the other side keeps its own entry and Clr");
+    assert_eq!((t.l.ending_balance(t.chk).unwrap(), t.l.ending_balance(t.sav).unwrap()), (-3_000, 3_000));
+    t.l.check_consistency().unwrap();
+    // Back to a plain entry: the other side goes.
+    t.l.edit_transaction(id, &simple(t.chk, d(2, 1), "Shop", -3_000), false).unwrap();
+    assert!(t.l.register(t.sav).unwrap().is_empty());
+}
+
+#[test]
+fn voiding_a_split_transfer_from_either_side() {
+    let mut t = setup();
+    let mut input = simple(t.chk, d(3, 1), "Bank", 0);
+    input.splits = vec![
+        SplitInput { transfer_account_id: Some(t.sav), amount_cents: -10_000, ..Default::default() },
+        SplitInput { transfer_account_id: Some(t.sav2), amount_cents: -15_000, ..Default::default() },
+        SplitInput { amount_cents: -5_000, ..Default::default() },
+    ];
+    let id = t.l.add_transaction(&input).unwrap();
+    for side in [id, mirror_txn(&t.l, id, 0).id] {
+        t.l.set_void(side, true, false).unwrap();
+        for a in [t.chk, t.sav, t.sav2] {
+            assert_eq!(t.l.ending_balance(a).unwrap(), 0);
+            assert!(t.l.register(a).unwrap().iter().all(|r| r.txn.is_void));
+        }
+        t.l.check_consistency().unwrap();
+        t.l.set_void(side, false, false).unwrap();
+        assert_eq!([t.chk, t.sav, t.sav2].map(|a| t.l.ending_balance(a).unwrap()), [-30_000, 10_000, 15_000]);
+    }
+}
+
+#[test]
+fn undo_goes_back_50_steps_and_no_further() {
+    let mut t = setup();
+    for i in 0..60 {
+        t.l.add_transaction(&simple(t.chk, d(1, 1), "Shop", -(i + 1))).unwrap();
+    }
+    for _ in 0..50 {
+        assert!(t.l.can_undo().unwrap());
+        t.l.undo().unwrap();
+    }
+    assert!(!t.l.can_undo().unwrap());
+    let left: Vec<i64> = t.l.register(t.chk).unwrap().iter().map(|r| -r.txn.amount_cents).collect();
+    assert_eq!(left, (1..=10).collect::<Vec<_>>());
+}
+
+#[test]
 fn repointing_a_transfer_asks_about_a_reconciled_other_side() {
     let mut t = setup();
     let a = t.l.add_transaction(&xfer(t.chk, t.sav, d(1, 5), -100)).unwrap();

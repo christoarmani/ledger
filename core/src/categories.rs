@@ -1,6 +1,6 @@
 //! Categories: nested parent:child up to 3 levels.
 
-use crate::ledger::{invalid, Error, Ledger, Result};
+use crate::ledger::{invalid, name_taken, Error, Ledger, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 
@@ -68,35 +68,37 @@ impl Ledger {
     pub fn create_category(&mut self, parent_id: Option<i64>, name: &str, income: bool, description: &str) -> Result<i64> {
         let name = name.trim().to_string();
         if name.is_empty() || name.contains(':') {
-            return invalid("category name is empty or contains ':'");
+            return invalid("Enter a category name without a colon (:).");
         }
         if let Some(p) = parent_id {
             if depth(&self.conn, p)? >= 3 {
-                return invalid("categories nest at most 3 levels");
+                return invalid("Categories can be at most 3 levels deep.");
             }
         }
-        self.mutate(|t| {
+        let r = self.mutate(|t| {
             t.insert(
                 "categories",
                 "INSERT INTO categories (parent_id, name, kind, description) VALUES (?1, ?2, ?3, ?4)",
                 params![parent_id, name, if income { "income" } else { "expense" }, description],
             )
-        })
+        });
+        name_taken(r, "a category", &name)
     }
 
     pub fn edit_category(&mut self, id: i64, name: &str, income: bool, description: &str, hidden: bool) -> Result<()> {
         let name = name.trim().to_string();
         if name.is_empty() || name.contains(':') {
-            return invalid("category name is empty or contains ':'");
+            return invalid("Enter a category name without a colon (:).");
         }
-        self.mutate(|t| {
+        let r = self.mutate(|t| {
             t.change(
                 "categories",
                 id,
                 "UPDATE categories SET name = ?2, kind = ?3, description = ?4, hidden = ?5 WHERE id = ?1",
                 params![id, name, if income { "income" } else { "expense" }, description, hidden],
             )
-        })
+        });
+        name_taken(r, "a category", &name)
     }
 
     /// Deletes a category. If it's in use, `replacement` is required and every use is re-pointed to it.

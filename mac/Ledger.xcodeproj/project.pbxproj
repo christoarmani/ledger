@@ -9,8 +9,11 @@
 /* Begin PBXBuildFile section */
 		0BB112900526D998CA053F7D /* RegisterTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90DEBE651BFF1C93B3006288 /* RegisterTable.swift */; };
 		1176CC00449538BB2CD3BE6C /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B6CC5C64A9D321F63E06C172 /* Sparkle */; };
+		3169C77A8465374770525B8E /* RegisterState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25584A1DA50740E5D69FB3A5 /* RegisterState.swift */; };
 		3D524C667B329177E864963A /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F89527701EDD5F4FE99945 /* Format.swift */; };
 		42FF1E85AE956873D5F79C60 /* Matching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE63E78B0C7DE614941D20B /* Matching.swift */; };
+		53BF3E27628C4CE6E2C35039 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */; };
+		5703E03BD0BDB990BDF91F59 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82DC196823BED65AAFA5DF3C /* Shared.swift */; };
 		58BDA43AFA4B45016D196CCC /* ledger_core.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEB11BB62FFAAD32EF874021 /* ledger_core.swift */; };
 		5C8BD5026E8359BFBBF9C626 /* LedgerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CCD766E564773A2A9602B /* LedgerApp.swift */; };
 		6C192D43A4AE1253257A9B7F /* Reconcile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E59185B47D73E349B29B2A /* Reconcile.swift */; };
@@ -31,10 +34,13 @@
 		0881F38AAC8AC805C2DEBC5D /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		20092E8219E6CF43C6B72837 /* SplitEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitEditor.swift; sourceTree = "<group>"; };
 		20EBB6A589E025D080A0A6EB /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		25584A1DA50740E5D69FB3A5 /* RegisterState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterState.swift; sourceTree = "<group>"; };
 		35B3D1FC2B42E75D8606D529 /* Scheduled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scheduled.swift; sourceTree = "<group>"; };
 		3D6BDC08DE8D5C26855B3D51 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
+		45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		80F89527701EDD5F4FE99945 /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
 		813AA453119E973A3A35C61B /* SearchResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResults.swift; sourceTree = "<group>"; };
+		82DC196823BED65AAFA5DF3C /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
 		86665B9089FF6316D3AD2560 /* SuggestField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestField.swift; sourceTree = "<group>"; };
 		8DE63E78B0C7DE614941D20B /* Matching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Matching.swift; sourceTree = "<group>"; };
 		90DEBE651BFF1C93B3006288 /* RegisterTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterTable.swift; sourceTree = "<group>"; };
@@ -61,6 +67,7 @@
 		386FEA08CC77E210641F703D /* Ledger */ = {
 			isa = PBXGroup;
 			children = (
+				45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */,
 				20EBB6A589E025D080A0A6EB /* AppModel.swift */,
 				0881F38AAC8AC805C2DEBC5D /* Backup.swift */,
 				F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */,
@@ -71,9 +78,11 @@
 				05E10E80D7965AD6F03E83D1 /* PayeesCategories.swift */,
 				95E59185B47D73E349B29B2A /* Reconcile.swift */,
 				D2ED4A0343973724A14F3D5B /* Register.swift */,
+				25584A1DA50740E5D69FB3A5 /* RegisterState.swift */,
 				90DEBE651BFF1C93B3006288 /* RegisterTable.swift */,
 				35B3D1FC2B42E75D8606D529 /* Scheduled.swift */,
 				813AA453119E973A3A35C61B /* SearchResults.swift */,
+				82DC196823BED65AAFA5DF3C /* Shared.swift */,
 				20092E8219E6CF43C6B72837 /* SplitEditor.swift */,
 				86665B9089FF6316D3AD2560 /* SuggestField.swift */,
 			);
@@ -114,6 +123,7 @@
 			buildPhases = (
 				8A087EE3D082FB0A34C6D05C /* Build Rust core */,
 				F1F080D0181C4541717A419D /* Sources */,
+				14420028183664A5B903B70E /* Resources */,
 				BEDB20D07F84761F660CA805 /* Frameworks */,
 			);
 			buildRules = (
@@ -165,6 +175,17 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		14420028183664A5B903B70E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				53BF3E27628C4CE6E2C35039 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXShellScriptBuildPhase section */
 		8A087EE3D082FB0A34C6D05C /* Build Rust core */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -202,9 +223,11 @@
 				AF5A181D39F62AC9237B0646 /* PayeesCategories.swift in Sources */,
 				6C192D43A4AE1253257A9B7F /* Reconcile.swift in Sources */,
 				7A6032673194CB282E08841C /* Register.swift in Sources */,
+				3169C77A8465374770525B8E /* RegisterState.swift in Sources */,
 				0BB112900526D998CA053F7D /* RegisterTable.swift in Sources */,
 				F1135C6D32B720E4F1238690 /* Scheduled.swift in Sources */,
 				A5443540052C95187725D7DB /* SearchResults.swift in Sources */,
+				5703E03BD0BDB990BDF91F59 /* Shared.swift in Sources */,
 				C6556EADF34ADDAB0DF02C62 /* SplitEditor.swift in Sources */,
 				88CD38C4162C4CA68F2875C4 /* SuggestField.swift in Sources */,
 				58BDA43AFA4B45016D196CCC /* ledger_core.swift in Sources */,

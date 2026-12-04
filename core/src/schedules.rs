@@ -1,7 +1,7 @@
 //! Scheduled transactions: entered automatically on the due date, catching up missed ones.
 
 use crate::ledger::{invalid, Error, Ledger, Result, Tx};
-use crate::register::{add_in, load_txn, Cleared, SplitInput, Txn, TxnInput};
+use crate::register::{self, add_in, load_txn, Cleared, SplitInput, Txn, TxnInput};
 use chrono::{Datelike, Months, NaiveDate};
 use rusqlite::{params, OptionalExtension};
 
@@ -100,8 +100,17 @@ fn validate(s: &ScheduleInput) -> Result<()> {
     Ok(())
 }
 
-fn write_lines(t: &mut Tx, id: i64, lines: &[ScheduleLine]) -> Result<()> {
-    for l in lines {
+/// The entry a line makes on `d`.
+fn entry(l: &ScheduleLine, d: NaiveDate) -> TxnInput {
+    TxnInput { account_id: l.account_id, date: d, chk_no: l.chk_no.clone(), payee: l.payee.clone(), memo: l.memo.clone(), cleared: Cleared::None, splits: l.splits.clone() }
+}
+
+fn write_lines(t: &mut Tx, id: i64, s: &ScheduleInput) -> Result<()> {
+    for l in &s.lines {
+        // A line that can't be entered would stop every schedule on every launch. A paused one enters nothing, so an old bad one can be paused.
+        if s.active {
+            register::validate(t.conn(), &entry(l, s.next_due))?;
+        }
         let lid = t.insert(
             "schedule_lines",
             "INSERT INTO schedule_lines (schedule_id, account_id, payee, chk_no, memo) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -147,7 +156,7 @@ impl Ledger {
                 "INSERT INTO schedules (name, kind, frequency, anchor_day, next_due, active) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![s.name, s.kind, s.frequency.as_str(), s.anchor_day, s.next_due, s.active],
             )?;
-            write_lines(t, id, &s.lines)?;
+            write_lines(t, id, s)?;
             Ok(id)
         })
     }
@@ -162,7 +171,7 @@ impl Ledger {
                 params![id, s.name, s.kind, s.frequency.as_str(), s.anchor_day, s.next_due, s.active],
             )?;
             delete_lines(t, id)?;
-            write_lines(t, id, &s.lines)
+            write_lines(t, id, s)
         })
     }
 
@@ -231,23 +240,22 @@ impl Ledger {
             for s in &scheds {
                 let mut d = s.input.next_due;
                 while d <= today {
-                    let done: bool = t.conn().query_row(
-                        "SELECT EXISTS(SELECT 1 FROM transactions WHERE schedule_id = ?1 AND occurrence_date = ?2)",
-                        params![s.id, d],
-                        |r| r.get(0),
-                    )?;
-                    if !done {
-                        for (i, l) in s.input.lines.iter().enumerate() {
-                            let id = add_in(
-                                t,
-                                &TxnInput { account_id: l.account_id, date: d, chk_no: l.chk_no.clone(), payee: l.payee.clone(), memo: l.memo.clone(), cleared: Cleared::None, splits: l.splits.clone() },
-                            )?;
-                            // The UNIQUE (schedule_id, occurrence_date) pair holds one line; later lines of a
-                            // group are stored with the occurrence date plus a line suffix.
-                            let occ = if i == 0 { d.to_string() } else { format!("{d}#{i}") };
-                            t.change("transactions", id, "UPDATE transactions SET schedule_id = ?2, occurrence_date = ?3 WHERE id = ?1", params![id, s.id, occ])?;
-                            made += 1;
+                    for (i, l) in s.input.lines.iter().enumerate() {
+                        // The UNIQUE (schedule_id, occurrence_date) pair holds one line; later lines of a
+                        // group are stored with the occurrence date plus a line suffix.
+                        let occ = if i == 0 { d.to_string() } else { format!("{d}#{i}") };
+                        // Checked per line: one entry of a group may have been deleted.
+                        let done: bool = t.conn().query_row(
+                            "SELECT EXISTS(SELECT 1 FROM transactions WHERE schedule_id = ?1 AND occurrence_date = ?2)",
+                            params![s.id, occ],
+                            |r| r.get(0),
+                        )?;
+                        if done {
+                            continue;
                         }
+                        let id = add_in(t, &entry(l, d))?;
+                        t.change("transactions", id, "UPDATE transactions SET schedule_id = ?2, occurrence_date = ?3 WHERE id = ?1", params![id, s.id, occ])?;
+                        made += 1;
                     }
                     d = advance(d, s.input.frequency, s.input.anchor_day);
                 }

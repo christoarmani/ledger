@@ -58,7 +58,11 @@ struct BackupSettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.run { try $0.setSetting(key: "backup.folder", value: url.path) }
+        // A new folder gets today's backup at once, even if another folder had it already, so a problem shows now.
+        model.run {
+            try $0.setSetting(key: "backup.folder", value: url.path)
+            try $0.setSetting(key: "backup.last_auto_date", value: nil)
+        }
         model.backupIfDue()
         reload()
     }
@@ -81,6 +85,7 @@ struct ImportCheckView: View {
     let model: AppModel
     let report: ImportReport
     @State private var typed: [String: String] = [:]
+    @State private var confirmCancel = false
 
     private var accounts: [AccountReport] { report.accounts.filter { !$0.placeholder } }
     private func off(_ a: AccountReport) -> Int64? {
@@ -133,13 +138,22 @@ struct ImportCheckView: View {
             HStack {
                 Text("\(matched) of \(accounts.count) match").foregroundStyle(.secondary)
                 Spacer()
-                Button("Cancel", role: .cancel) { model.cancelImport() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) {
+                    if typed.values.contains(where: { !$0.isEmpty }) { confirmCancel = true } else { model.cancelImport() }
+                }
+                .keyboardShortcut(.cancelAction)
                 Button("Done") { model.finishImport() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(matched != accounts.count)
             }
             .padding(20)
+        }
+        .confirmationDialog("Cancel this import?", isPresented: $confirmCancel) {
+            Button("Cancel Import", role: .destructive) { model.cancelImport() }
+            Button("Keep Checking", role: .cancel) {}
+        } message: {
+            Text("The imported file and the balances you typed are removed. Your Quicken export isn’t changed.")
         }
     }
 }
@@ -151,34 +165,19 @@ struct ExportSheet: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var account: Int64?
-    @State private var from = Format.date("\(Calendar.current.component(.year, from: Date()))-01-01")
-    @State private var to = Format.date("\(Calendar.current.component(.year, from: Date()))-12-31")
+    @State private var from = Format.date("\(Format.calendar.component(.year, from: Date()))-01-01")
+    @State private var to = Format.date("\(Format.calendar.component(.year, from: Date()))-12-31")
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Export CSV").font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
-            Form {
-                Picker("Account", selection: $account) {
-                    Text("All accounts").tag(Int64?.none)
-                    ForEach(model.accounts, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
-                }
-                TextField("From", text: $from)
-                TextField("To", text: $to)
-                if let error { Text(error).foregroundStyle(.red) }
+        FormSheet(title: "Export CSV", error: error, main: "Export…", action: export) {
+            Picker("Account", selection: $account) {
+                Text("All accounts").tag(Int64?.none)
+                ForEach(model.accounts, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Export…", action: export).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-            }
-            .padding(20)
+            TextField("From", text: $from)
+            TextField("To", text: $to)
         }
-        .frame(width: 480)
     }
 
     private func export() {

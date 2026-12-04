@@ -11,8 +11,12 @@ enum DateStyle: Int, CaseIterable {
 
 /// Display formats: money as 1,234.56 (no currency sign, like the register), dates as chosen in View > Date Format.
 enum Format {
+    /// The same on every Mac, whatever its region: the core reads money and dates back as US text.
+    private static let locale = Locale(identifier: "en_US")
+    static var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.locale = locale; return c }
+
     static func money(_ cents: Int64) -> String {
-        (Decimal(cents) / 100).formatted(.number.precision(.fractionLength(2)))
+        (Decimal(cents) / 100).formatted(.number.precision(.fractionLength(2)).locale(locale))
     }
 
     /// The core's YYYY-MM-DD → the chosen format.
@@ -22,7 +26,7 @@ enum Format {
     }
 
     static func date(_ d: Date) -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        let c = calendar.dateComponents([.year, .month, .day], from: d)
         return text(c.year!, c.month!, c.day!)
     }
 
@@ -43,18 +47,18 @@ enum Format {
         guard p.count == 2 || p.count == 3,
               p.allSatisfy({ (1...4).contains($0.count) && $0.allSatisfy { $0.isASCII && $0.isNumber } }) else { return nil }
         if p.count == 3, p[0].count == 4 || (DateStyle.current == .yearFirst && p[2].count <= 2) { p = [p[1], p[2], p[0]] }
-        var year = p.count == 3 ? Int(p[2])! : Calendar.current.component(.year, from: Date())
+        var year = p.count == 3 ? Int(p[2])! : calendar.component(.year, from: Date())
         if p.count == 3, p[2].count <= 2 { year += 2000 }
         guard year >= 1900 else { return nil }
         let c = DateComponents(year: year, month: Int(p[0])!, day: Int(p[1])!)
-        guard c.isValidDate(in: Calendar.current) else { return nil }
-        return Calendar.current.date(from: c)
+        guard c.isValidDate(in: calendar) else { return nil }
+        return calendar.date(from: c)
     }
 
     /// A typed date → the core's YYYY-MM-DD.
     static func iso(_ s: String) -> String? {
         guard let d = parseDate(s) else { return nil }
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        let c = calendar.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 }
