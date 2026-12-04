@@ -76,6 +76,25 @@ extension View {
     }
 }
 
+/// Column labels over the register, on ReadRow's widths and padding (approved by Chris 2026-12-04).
+struct RegisterHeader: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Date").frame(width: Col.date, alignment: .leading)
+            Text("Chk #").frame(width: Col.chk, alignment: .leading)
+            Text("Payee").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Payment").frame(width: Col.amount, alignment: .trailing)
+            Text("Clr").frame(width: Col.clr)
+            Text("Deposit").frame(width: Col.amount, alignment: .trailing)
+            Text("Balance").frame(width: Col.balance, alignment: .trailing)
+        }
+        .font(TextSize.secondary())
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+    }
+}
+
 struct EditRow: View {
     @Bindable var reg: RegisterState
     @FocusState.Binding var focus: Field?
@@ -102,7 +121,7 @@ struct EditRow: View {
                 .labelsHidden().frame(width: Col.clr)
                 TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .deposit).disabled(split).fieldError(reg, .deposit)
-                Color.clear.frame(width: Col.balance, height: 1)
+                Button("Save", action: onSave).controlSize(.small).frame(width: Col.balance, alignment: .leading)
             }
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
@@ -110,7 +129,6 @@ struct EditRow: View {
                     .focused($focus, equals: .category).disabled(split).fieldError(reg, .category)
                 Button("Split…", action: onSplit).controlSize(.small)
                 TextField("Memo", text: $reg.draft.memo).focused($focus, equals: .memo)
-                Button("Save", action: onSave).controlSize(.small)
             }
         }
         .textFieldStyle(.roundedBorder)
@@ -156,6 +174,8 @@ struct RegisterView: View {
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: reg.payeeDone, onSplit: { splitting = true }) },
                               open: open, menu: menu)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
+                    // Runs up under the toolbar, so macOS 26 draws its scroll edge over the rows and the header, like Relabel.
+                    .ignoresSafeArea(.container, edges: .top)
             }
         }
             .searchable(text: $reg.filter, placement: .toolbar, prompt: reg.allAccounts ? "Search All Accounts" : "Filter Register")
