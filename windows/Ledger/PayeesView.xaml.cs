@@ -15,7 +15,7 @@ public sealed class PayeeItem
     public string Amount { get; init; } = "";
     public string Category { get; init; } = "";
     public string LastUsed { get; init; } = "";
-    public override string ToString() => Rows.Spoken(Name, Amount, Category, LastUsed.Length > 0 ? $"last used {LastUsed}" : "");
+    public override string ToString() => Rows.Spoken(Name, Category, LastUsed.Length > 0 ? $"last used {LastUsed}" : "", Amount);
 }
 
 /// Wireframe 10, like PayeesView in mac/Ledger/PayeesCategories.swift. Changes here never touch register entries, except

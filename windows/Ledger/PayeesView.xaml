@@ -9,14 +9,14 @@
             <Grid ColumnSpacing="8" Padding="16,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
+                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Amount}" TextAlignment="Right" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Category}" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" />
-                <TextBlock Grid.Column="3" Text="{x:Bind LastUsed}" TextAlignment="Right" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Category}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{x:Bind LastUsed}" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="{x:Bind Amount}" TextAlignment="Right" />
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
@@ -36,14 +36,14 @@
         <Grid x:Name="Header" Grid.Row="1" Style="{StaticResource ListHeading}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
+                <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="Name" />
-            <TextBlock Grid.Column="1" Text="Last amount" TextAlignment="Right" />
-            <TextBlock Grid.Column="2" Text="Category" Margin="16,0,0,0" />
-            <TextBlock Grid.Column="3" Text="Last used" TextAlignment="Right" />
+            <TextBlock Grid.Column="1" Text="Category" />
+            <TextBlock Grid.Column="2" Text="Last used" TextAlignment="Right" />
+            <TextBlock Grid.Column="3" Text="Last amount" TextAlignment="Right" />
         </Grid>
         <Grid Grid.Row="2">
             <ListView x:Name="List" Style="{StaticResource RowList}" ItemTemplate="{StaticResource PayeeTemplate}"

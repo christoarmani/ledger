@@ -80,6 +80,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Every new payee memorized automatically; last amount updated on each use.
 - The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
 - Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
+- Columns: Name, Category, Last Used, Last Amount (Chris, 2026-12-04).
 - Search, Edit, Delete, Merge/Rename. Last Used is right-aligned. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02).
 - Delete Unused Payees… (Settings > Lists): asks which period, 12 / 18 / 24 months, and deletes the payees with no entries in that time, once. Nothing deletes payees in the background. Register entries keep their payee; Undo brings them back (Chris, 2026-12-04).
 - No Renaming Rules.
