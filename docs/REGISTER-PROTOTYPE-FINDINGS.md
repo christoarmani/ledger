@@ -1,8 +1,8 @@
 # Register prototype findings (2026-12-01)
 
 Throwaway. A stock SwiftUI `List` with a hand-built two-line row (fixed column widths, approved by Chris
-2026-12-01), filled with invented history from 2012 to today. Run: `mac/RegisterPrototype/run.sh 30000`
-(the AppKit table is the default; `LIST=1` runs the List version, `SCROLLTO=1` adds its jump to the bottom). Measured in a release build on Chris's Apple-chip Mac.
+2026-12-01), filled with invented history from 2012 to today. The prototype was `mac/RegisterPrototype/` (deleted 2026-12-04; it is in git history before that date): `run.sh 30000`
+ran it (the AppKit table is the default; `LIST=1` runs the List version, `SCROLLTO=1` adds its jump to the bottom). Measured in a release build on Chris's Apple-chip Mac.
 
 | Check | Result |
 |---|---|
