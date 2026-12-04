@@ -1,6 +1,8 @@
 using LedgerKit;
 using uniffi.ledger_core;
 
+/// Format.DateStyle is one setting for the whole app, so the tests that change it or read dates don't run side by side.
+[Collection("Format.DateStyle")]
 public class FormatTests
 {
     [Theory]
@@ -61,6 +63,31 @@ public class FormatTests
     [InlineData("", null)]
     public void ParseDate(string text, string? iso) =>
         Assert.Equal(iso, Format.ParseDate(text, new DateOnly(2026, 12, 1)) is { } d ? Format.Iso(d) : null);
+
+    /// The edges of a typed date (review step 51): no year near New Year, a two-digit year far ahead, and 29 February.
+    [Theory]
+    [InlineData("12/30", "2027-01-02", "2026-12-30")]
+    [InlineData("1/3", "2026-12-30", "2027-01-03")]
+    [InlineData("2/29", "2027-01-10", "2028-02-29")]
+    [InlineData("1/4/99", "2026-12-04", "1999-01-04")]
+    [InlineData("1/4/36", "2026-12-04", "2036-01-04")]
+    [InlineData("2/29/2028", "2026-12-04", "2028-02-29")]
+    [InlineData("2/29/2027", "2026-12-04", null)]
+    [InlineData("2/29/2100", "2026-12-04", null)]
+    public void DateEdges(string text, string today, string? iso) =>
+        Assert.Equal(iso, Format.ParseDate(text, DateOnly.ParseExact(today, "yyyy-MM-dd")) is { } d ? Format.Iso(d) : null);
+
+    /// With the year first, three short parts are YY/M/D.
+    [Theory]
+    [InlineData("1/2/26", "2001-02-26")]
+    [InlineData("26/3/7", "2026-03-07")]
+    [InlineData("1/2/2026", "2026-01-02")]
+    public void DateEdgesYearFirst(string text, string iso)
+    {
+        Format.DateStyle = DateStyle.YearFirst;
+        try { Assert.Equal(iso, Format.ParseDate(text, new DateOnly(2026, 12, 4)) is { } d ? Format.Iso(d) : null); }
+        finally { Format.DateStyle = DateStyle.Short; }
+    }
 
     /// The register's amount fields use the core's parser.
     [Theory]
@@ -152,6 +179,18 @@ public class PrefsTests
             Assert.Null(Prefs.Load(path).Window); // the first time: 1200 × 800
             File.WriteAllText(path, "{ not json");
             Assert.Null(Prefs.Load(path).LastFile);
+            // Half written (the PC went off while saving), empty, or a value of the wrong kind: the defaults, never a crash
+            // (review step 51).
+            new Prefs { LastFile = "Dad.ldg", TextSize = TextSize.Large }.Save(path);
+            var whole = File.ReadAllText(path);
+            File.WriteAllText(path, whole[..(whole.Length / 2)]);
+            Assert.Equal((null, TextSize.Medium), (Prefs.Load(path).LastFile, Prefs.Load(path).TextSize));
+            File.WriteAllText(path, "");
+            Assert.Null(Prefs.Load(path).LastFile);
+            File.WriteAllText(path, "null");
+            Assert.Null(Prefs.Load(path).LastFile);
+            File.WriteAllText(path, """{ "LastFile": 7, "TextSize": "Huge" }""");
+            Assert.Equal(TextSize.Medium, Prefs.Load(path).TextSize);
             Assert.Null(Prefs.Load(path + ".missing").LastFile);
         }
         finally { File.Delete(path); }

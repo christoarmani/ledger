@@ -2,6 +2,7 @@ using LedgerKit;
 using uniffi.ledger_core;
 
 /// The rules the register's edit row, the split editor, the schedule editor and the name boxes follow (review step 50).
+[Collection("Format.DateStyle")]
 public class EntriesTests
 {
     static readonly DateOnly Today = new(2026, 12, 4);
