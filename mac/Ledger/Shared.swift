@@ -15,14 +15,22 @@ struct FormSheet<Content: View, Leading: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(title).font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
             Form {
                 content
                 ErrorLine(error)
             }
             .formStyle(.grouped)
+            // The title sits in the form's top inset, as in Lumenor's sheets, so the form's background runs
+            // behind it; stacked above the form, the form's edge cut in right under the title.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                // Lumenor's SheetStepHeader: the row is only as tall as the capitals, so they sit 20 pt from the
+                // sheet's top and the form's own top inset below them.
+                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .frame(height: 12)
+                    .padding(.top, 20)
+            }
             Divider()
             SheetFooter(main: main, role: role, disabled: disabled, action: action) { leading }
         }
