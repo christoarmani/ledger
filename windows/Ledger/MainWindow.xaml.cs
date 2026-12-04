@@ -453,6 +453,18 @@ public sealed partial class MainWindow : Window
         if (_file is null) return;
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
+        // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).
+        var shape = string.Join("\n", accounts.Select(a => $"{a.Id}|{a.Name}|{a.Kind}|{a.Closed}|{a.LastReconciledOn}").Prepend($"{Prefs.ShowReconciledDates}|{Format.DateStyle}"));
+        if (shape == _sidebarShape && _file == _sidebarFile)
+        {
+            foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var text)) ShowBalance(text, _file.EndingBalance(a.Id));
+            ShowBackupStatus(settings: false);
+            if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true);
+            return;
+        }
+        _sidebarShape = shape;
+        _sidebarFile = _file;
+        _balances.Clear();
         Nav.MenuItems.Clear();
         foreach (var (title, kinds) in new[] { ("Spending", new[] { AccountKind.Checking, AccountKind.Cash }), ("Savings", [AccountKind.Savings]), ("Credit", [AccountKind.Credit]) })
         {
@@ -473,6 +485,17 @@ public sealed partial class MainWindow : Window
         // The page on screen is gone (its account was closed or deleted) or nothing was shown yet.
         if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectFirstAccount(); }
         else if (reloadView) ShowPage(keep.Tag, force: true);
+    }
+
+    /// What the sidebar's account items were made from, and their balance text by account.
+    string? _sidebarShape;
+    LedgerFile? _sidebarFile;
+    readonly Dictionary<long, TextBlock> _balances = [];
+
+    static void ShowBalance(TextBlock text, long cents)
+    {
+        text.Text = Format.Money(cents);
+        text.Style = cents < 0 ? TextStyles.Negative : null;
     }
 
     /// The sidebar's backup line, only there when something needs doing. `settings` also reads the Settings page again.
@@ -497,9 +520,9 @@ public sealed partial class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition());
         grid.Children.Add(new TextBlock { Text = a.Closed ? $"{a.Name} (closed)" : a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-        var cents = _file!.EndingBalance(a.Id);
-        var balance = new TextBlock { Text = Format.Money(cents) };
-        if (cents < 0) balance.Style = TextStyles.Negative;
+        var balance = new TextBlock();
+        ShowBalance(balance, _file!.EndingBalance(a.Id));
+        _balances[a.Id] = balance;
         Grid.SetColumn(balance, 1);
         grid.Children.Add(balance);
         if (Prefs.ShowReconciledDates && a.LastReconciledOn is { } r)
@@ -515,7 +538,15 @@ public sealed partial class MainWindow : Window
         item.DragOver += (_, e) => e.AcceptedOperation = _dragId is { } d && d != a.Id ? DataPackageOperation.Move : DataPackageOperation.None;
         item.Drop += (_, _) => MoveAccount(a.Id);
 
+        // Made when it is opened, not with every sidebar item.
         var menu = new MenuFlyout();
+        menu.Opening += (_, _) => { if (menu.Items.Count == 0) FillAccountMenu(menu, a); };
+        item.ContextFlyout = menu;
+        return item;
+    }
+
+    void FillAccountMenu(MenuFlyout menu, Account a)
+    {
         menu.Items.Add(MenuItem("Rename…", () => RenameAccount(a)));
         // The type decides which group the account is listed in.
         var types = new MenuFlyoutSubItem { Text = "Account Type" };
@@ -536,8 +567,6 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
-        item.ContextFlyout = menu;
-        return item;
     }
 
     static MenuFlyoutItem MenuItem(string text, Action click)
