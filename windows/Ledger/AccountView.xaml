@@ -86,7 +86,7 @@
                     ItemContainerStyleSelector="{StaticResource Styles}"
                     PreviewKeyDown="List_PreviewKeyDown"
                     DoubleTapped="List_DoubleTapped"
-                    RightTapped="List_RightTapped" />
+                    ContextRequested="List_ContextRequested" />
             </Grid>
             <!-- Settings → Show ending balance -->
             <Border x:Name="BalanceBar" Grid.Row="2" Style="{StaticResource PageFooter}">

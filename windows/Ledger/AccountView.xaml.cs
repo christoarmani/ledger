@@ -546,9 +546,13 @@ public sealed partial class AccountView : UserControl
         if ((e.OriginalSource as FrameworkElement)?.DataContext is ReadItem r) BeginEdit(r.Id);
     }
 
-    void List_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    /// Right-click, or the menu key or Shift+F10 on the selected row (review step 40). Selects the row, as the other lists do.
+    void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        if (e.OriginalSource is not FrameworkElement { DataContext: ReadItem r } el || _rows.FirstOrDefault(x => x.Id == r.Id) is not { } t) return;
+        var r = e.OriginalSource is ListViewItem { Content: ReadItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as ReadItem;
+        if (r is null || _rows.FirstOrDefault(x => x.Id == r.Id) is not { } t) return;
+        e.Handled = true;
+        List.SelectedItem = r;
         var menu = new MenuFlyout();
         void Add(string text, Action click) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => click(); menu.Items.Add(i); }
         Add("Edit", () => BeginEdit(t.Id));
@@ -558,8 +562,8 @@ public sealed partial class AccountView : UserControl
             if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
                 Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
         });
-        menu.ShowAt(el, e.GetPosition(el));
-        e.Handled = true;
+        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
     }
 
     /// The entry shown after `id` is deleted: the one before it, or the one after.
