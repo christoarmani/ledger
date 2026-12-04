@@ -248,7 +248,9 @@ public sealed partial class MainWindow : Window
     /// Where to put a new file, after the synced-folder warning. Never an existing file.
     async Task<string?> PickNewFile(string title, string button)
     {
+        // The picker starts in the Ledger folder, which is made for it if need be, and taken away again if nothing went in it.
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Ledger");
+        var made = !Directory.Exists(folder);
         Directory.CreateDirectory(folder);
         var picker = new FileSavePicker(AppWindow.Id)
         {
@@ -257,9 +259,18 @@ public sealed partial class MainWindow : Window
             DefaultFileExtension = ".ldg",
             Title = title,
             CommitButtonText = button,
+            // An existing file is never replaced, so the picker mustn't offer to (review step 42); the message below says so.
+            ShowOverwritePrompt = false,
         };
         picker.FileTypeChoices.Add("Ledger file", [".ldg"]);
-        if (await picker.PickSaveFileAsync() is not { } result) return null;
+        var result = await picker.PickSaveFileAsync();
+        var usedFolder = result is not null && string.Equals(Path.GetDirectoryName(result.Path), folder, StringComparison.OrdinalIgnoreCase);
+        if (made && !usedFolder && !Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            try { Directory.Delete(folder); }
+            catch (IOException) { } // only tidying up
+        }
+        if (result is null) return null;
         if (!await SyncedFolderOk(result.Path, $"{button} Anyway")) return null;
         if (File.Exists(result.Path))
         {
