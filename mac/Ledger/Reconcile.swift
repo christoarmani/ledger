@@ -196,30 +196,38 @@ struct ReconcileWindow: View {
             }
             .padding(.horizontal, 20)
             Divider().padding(.top, 12)
-            HStack(spacing: 24) {
+            HStack(spacing: 0) {
+                HStack(spacing: 24) {
                 if let s = status {
                     LabeledContent("Cleared Balance", value: Format.money(s.clearedBalanceCents)).fixedSize()
                     LabeledContent("Statement Ending Balance", value: Format.money(s.endingBalanceCents)).fixedSize()
                     LabeledContent("Difference") {
                         Text(Format.money(s.differenceCents)).foregroundStyle(s.differenceCents == 0 ? Color.primary : Color.red)
                     }
+                    .fixedSize()  // like the two beside it, or a long difference wraps
                 }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    error = model.tried { try $0.cancelReconcile(accountId: accountId) }
-                    if error == nil { dismiss() }
                 }
-                Button("Finish Later") { dismiss() }
-                Button("Done") {
-                    if status?.differenceCents == 0 { finish(adjust: false) } else { offerAdjustment = true }
+                // 24 between the totals and the buttons, as between the totals, so 1,000,000.00 fits at the minimum width.
+                Spacer(minLength: 24)
+                // Their own stack, so the buttons keep SheetFooter's spacing instead of the totals' 24.
+                HStack {
+                    Button("Cancel", role: .cancel) {
+                        error = model.tried { try $0.cancelReconcile(accountId: accountId) }
+                        if error == nil { dismiss() }
+                    }
+                    Button("Finish Later") { dismiss() }
+                    Button("Done") {
+                        if status?.differenceCents == 0 { finish(adjust: false) } else { offerAdjustment = true }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
                 }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
+                .fixedSize()  // never cut to "Finish…" by long totals
             }
             .monospacedDigit()
             .padding(20)
         }
-        .frame(minWidth: 860, minHeight: 480)
+        .frame(minWidth: 920, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
         .onChange(of: model.file == nil) { _, closed in if closed { dismiss() } }
