@@ -32,7 +32,8 @@ public sealed partial class AccountView : UserControl
     string? _nextCheck;
     /// The search text the register on screen was filtered by.
     string _filter = "";
-    /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
+    /// The date of the last new entry saved in any register, so a batch of older (or future) entries keeps its date. An entry
+    /// dated today leaves null, so new rows follow the calendar past midnight.
     /// Kept in memory only: after a restart new entries start at today.
     static string? _lastNewDate;
 
@@ -381,7 +382,9 @@ public sealed partial class AccountView : UserControl
             else _file.EditTransaction(edit.Id, input, allow);
         }, refused => Problem(refused, null));
         if (!saved) return false;
-        if (edit.IsNew) _lastNewDate = input.Date;
+        // Only a back-dated or future date sticks: after an entry dated today new rows follow the calendar, so past
+        // midnight they start on the new day (Chris, 2026-12-04).
+        if (edit.IsNew) _lastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
         _sidebarChanged();
         Reload(showId); // and a new blank row, cursor in Date
         return true;
