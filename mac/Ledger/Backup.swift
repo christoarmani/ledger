@@ -99,13 +99,52 @@ extension View {
     }
 }
 
-/// Wireframe 14: the last step of Import. Done only when every account matches Quicken to the cent.
+extension View {
+    /// Opens the balance check in its own window when an import finishes.
+    func opensImportWindow(model: AppModel) -> some View {
+        modifier(OpensImportWindow(model: model))
+    }
+}
+
+private struct OpensImportWindow: ViewModifier {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    func body(content: Content) -> some View {
+        content.onChange(of: model.pendingImport != nil) { _, pending in
+            // Back to the main window after Done or Cancel, so it is active without a click.
+            openWindow(id: pending ? "import" : "main")
+        }
+    }
+}
+
+/// The Import from Quicken window: closes itself on Done or Cancel. Closing it first counts as Cancel.
+struct ImportWindow: View {
+    let model: AppModel
+    @Environment(\.dismissWindow) private var dismissWindow
+    var body: some View {
+        Group {
+            if let p = model.pendingImport {
+                ImportCheckView(model: model, report: p.report).textControlSize()
+                    .frame(minWidth: 520, idealWidth: 560, maxWidth: 560, minHeight: 420)
+            }
+        }
+        .onChange(of: model.pendingImport == nil, initial: true) { _, done in
+            if done { dismissWindow(id: "import") }
+        }
+        .onDisappear { model.cancelImport() }  // no-op after Done or Cancel
+    }
+}
+
+/// Wireframe 14: the last step of Import. Continue only when every account matches Quicken to the cent.
 struct ImportCheckView: View {
     let model: AppModel
     let report: ImportReport
     @State private var typed: [String: String] = [:]
     @State private var confirmCancel = false
-    @State private var askClosed = false
+    /// Step 2: which accounts are closed. Back keeps the balances and ticks.
+    @State private var closedStep = false
+    @State private var closed: Set<Int64> = []
+    @FocusState private var field: String?
 
     private var accounts: [AccountReport] { report.accounts.filter { !$0.placeholder } }
     private func off(_ a: AccountReport) -> Int64? {
@@ -116,66 +155,132 @@ struct ImportCheckView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Check Your Balances").font(.headline)
-                Spacer()
-                Text("\(report.memorizedPayees) payees · \(report.categories) categories").foregroundStyle(.secondary)
-            }
-            .padding(20)
-            // A Grid, not a Table: a table cell's field needs a click to select the row first, and Tab stays in the row.
-            ScrollView {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                    GridRow {
-                        Text("Account")
-                        Text("Imported").gridColumnAlignment(.trailing)
-                        Text("Quicken Says").gridColumnAlignment(.trailing)
-                        Text("")
-                    }
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    ForEach(accounts) { a in
-                        GridRow {
-                            Text(a.name)
-                            Text(Format.money(a.endingBalanceCents))
-                            TextField("Quicken says", text: Binding(get: { typed[a.name] ?? "" }, set: { typed[a.name] = $0 }), prompt: Text("Balance"))
-                                .labelsHidden().multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 120)
-                            if let d = off(a) {
-                                Text(d == 0 ? "Match" : "Off \(Format.money(abs(d)))").foregroundStyle(d == 0 ? Color.green : Color.red)
-                            } else {
-                                Text("")
-                            }
-                        }
-                    }
-                }
-                .monospacedDigit()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-            }
-            if !report.skippedAccounts.isEmpty {
-                Text("Not imported: " + report.skippedAccounts.map { "\($0.name) (\($0.qifType))" }.joined(separator: ", "))
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
-            }
-            Divider().padding(.top, 12)
-            HStack {
-                Text("\(matched) of \(accounts.count) match").foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    if typed.values.contains(where: { !$0.isEmpty }) { confirmCancel = true } else { model.cancelImport() }
-                }
-                .keyboardShortcut(.cancelAction)
-                Button("Done") { askClosed = true }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(matched != accounts.count)
-            }
-            .padding(20)
+            if closedStep { closedPage } else { balancesPage }
         }
-        .sheet(isPresented: $askClosed) { ClosedAccountsSheet(model: model, accounts: accounts).textControlSize() }
+        // The first balance is ready to type into, every time: the window is reused, so .defaultFocus works only once.
+        .onAppear { field = accounts.first?.name }
+        // Once balances are typed, the close button is off: Cancel asks before throwing them away.
+        .windowDismissBehavior(typed.values.contains { !$0.isEmpty } ? .disabled : .automatic)
         .confirmationDialog("Cancel this import?", isPresented: $confirmCancel) {
             Button("Cancel Import", role: .destructive) { model.cancelImport() }
             Button("Keep Checking", role: .cancel) {}
         } message: {
             Text("The imported file and the balances you typed are removed. Your Quicken export isn’t changed.")
         }
+    }
+
+    /// Title on the left, "Step 1 of 2" on the right, as in Lumenor's sheets.
+    private func header(_ title: String, step: Int, back: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 8) {
+            if let back {
+                Button(action: back) { Image(systemName: "chevron.left") }
+                    .buttonBorderShape(.circle)
+                    .help("Back")
+                    .accessibilityLabel("Back")
+                    // Taller than the title: centred on it without making the row taller, so the title
+                    // sits at the same height on both steps (as Lumenor's header does).
+                    .frame(height: 0)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.headline)
+                Spacer()
+                Text("Step \(step) of 2").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel", role: .cancel) {
+            if typed.values.contains(where: { !$0.isEmpty }) { confirmCancel = true } else { model.cancelImport() }
+        }
+        .keyboardShortcut(.cancelAction)
+    }
+
+    @ViewBuilder private var balancesPage: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            header("Check Your Balances", step: 1)
+            Text("\(report.memorizedPayees) payees · \(report.categories) categories").foregroundStyle(.secondary)
+        }
+        .padding(20)
+        // A Grid, not a Table: a table cell's field needs a click to select the row first, and Tab stays in the row.
+        ScrollView {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                GridRow {
+                    Text("Account")
+                    Text("Imported").gridColumnAlignment(.trailing)
+                    Text("Quicken Says").gridColumnAlignment(.trailing)
+                    Text("")
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
+                ForEach(accounts) { a in
+                    GridRow {
+                        Text(a.name)
+                        Text(Format.money(a.endingBalanceCents))
+                        TextField("Quicken says", text: Binding(get: { typed[a.name] ?? "" }, set: { typed[a.name] = $0 }), prompt: Text("Balance"))
+                            .labelsHidden().multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 120)
+                            .focused($field, equals: a.name)
+                        if let d = off(a) {
+                            Text(d == 0 ? "Match" : "Off \(Format.money(abs(d)))").foregroundStyle(d == 0 ? Color.green : Color.red)
+                        } else {
+                            Text("")
+                        }
+                    }
+                }
+            }
+            .monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+        }
+        if !report.skippedAccounts.isEmpty {
+            Text("Not imported: " + report.skippedAccounts.map { "\($0.name) (\($0.qifType))" }.joined(separator: ", "))
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
+        }
+        Divider().padding(.top, 12)
+        HStack {
+            Text("\(matched) of \(accounts.count) match").foregroundStyle(.secondary)
+            Spacer()
+            cancelButton
+            Button("Continue") { closedStep = true }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .disabled(matched != accounts.count)
+        }
+        .padding(20)
+    }
+
+    /// After the balance check: a QIF export doesn't say which accounts are closed (as on Windows).
+    @ViewBuilder private var closedPage: some View {
+        header("Which accounts are closed?", step: 2) { closedStep = false }
+            .padding([.horizontal, .top], 20)
+        Form {
+            Section {
+                ForEach(accounts) { a in
+                    // One line: checkbox and name on the left, the amount at the far right.
+                    HStack {
+                        Toggle(a.name, isOn: Binding(get: { closed.contains(a.id) }, set: { if $0 { closed.insert(a.id) } else { closed.remove(a.id) } }))
+                            .toggleStyle(.checkbox)
+                        Spacer()
+                        Text(Format.money(a.endingBalanceCents)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("Quicken’s export doesn’t say. Closed accounts keep their entries but leave the sidebar. You can also do this later by right-clicking an account.")
+            }
+        }
+        .formStyle(.grouped)
+        Divider()
+        HStack {
+            Spacer()
+            cancelButton
+            Button("Done") {
+                let ids = closed
+                model.finishImport()
+                if !ids.isEmpty { model.run { f in for id in ids { try f.setAccountClosed(id: id, closed: true) } } }
+            }
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(20)
     }
 }
 
@@ -214,39 +319,6 @@ struct ExportSheet: View {
             dismiss()
         } catch {
             self.error = AppModel.message(error)
-        }
-    }
-}
-
-/// After the balance check: a QIF export doesn't say which accounts are closed (as on Windows).
-struct ClosedAccountsSheet: View {
-    let model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    struct Item: Identifiable { let account: AccountReport; var ticked = false; var id: Int64 { account.id } }
-    @State private var items: [Item]
-
-    init(model: AppModel, accounts: [AccountReport]) {
-        self.model = model
-        _items = State(initialValue: accounts.map { Item(account: $0) })
-    }
-
-    var body: some View {
-        FormSheet(title: "Which accounts are closed?", main: "Done", action: {
-            let closed = items.filter(\.ticked).map(\.id)
-            dismiss()
-            model.finishImport()
-            if !closed.isEmpty { model.run { f in for id in closed { try f.setAccountClosed(id: id, closed: true) } } }
-        }) {
-            Section {
-                ForEach($items) { $i in
-                    Toggle(isOn: $i.ticked) {
-                        Text(i.account.name)
-                        Text(Format.money(i.account.endingBalanceCents)).monospacedDigit()
-                    }
-                }
-            } footer: {
-                Text("Quicken’s export doesn’t say. Closed accounts keep their entries but leave the sidebar. You can also do this later by right-clicking an account.")
-            }
         }
     }
 }

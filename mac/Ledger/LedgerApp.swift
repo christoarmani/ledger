@@ -38,17 +38,17 @@ struct LedgerApp: App {
         // One window only, so the same file can't be opened twice from this app.
         Window("Ledger", id: "main") {
             Group {
-                if let p = model.pendingImport {
-                    ImportCheckView(model: model, report: p.report).textControlSize()
-                } else if let file = model.file {
+                if let file = model.file {
                     MainView(model: model).id(ObjectIdentifier(file))  // nothing picked in one file carries over to the next
                 } else {
                     FirstRunView(model: model).textControlSize()
+                        .frame(minWidth: 1000, minHeight: 600)
                 }
             }
             .font(TextSize.body(textSize))
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
+            .opensImportWindow(model: model)
             .onAppear { delegate.model = model }
             .onChange(of: appearance, initial: true) { appearance.apply() }
             .restoreConfirmation(model: model, path: $restoreAsk)
@@ -64,7 +64,10 @@ struct LedgerApp: App {
             } message: { _ in
                 Text("Syncing can damage a Ledger file. A folder that isn't synced, like Ledger in your home folder, is safer.")
             }
-            .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {}
+            .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil; model.alertDetail = nil } })) {
+            } message: {
+                if let d = model.alertDetail { Text(d) }
+            }
         }
         .commands {
             CommandGroup(replacing: .appInfo) {
@@ -127,5 +130,13 @@ struct LedgerApp: App {
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
             if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle) }
         }
+
+        // The balance check after an import, beside the main window so it can sit next to Quicken.
+        Window("Import from Quicken", id: "import") {
+            ImportWindow(model: model).font(TextSize.body(textSize))
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()  // opens only from an import, not from the Window menu
     }
 }

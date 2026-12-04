@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 final class AppModel {
     private(set) var file: LedgerFile? { didSet { runDueSchedules(); backupIfDue(); reload() } }
     var alert: String?
+    /// Optional second line under `alert`, for what happened and what to do.
+    var alertDetail: String?
     /// File > Export CSV shows its sheet on the main window.
     var exporting = false
     /// File > New Account shows its sheet on the main window.
@@ -38,8 +40,16 @@ final class AppModel {
 
     init() {
         if let last = UserDefaults.standard.string(forKey: Self.lastFileKey) {
-            // shortcut: open runs on the main actor; it is one SQLite open (milliseconds). Move to a background actor if that changes.
-            open(path: last)
+            if FileManager.default.fileExists(atPath: last) {
+                // shortcut: open runs on the main actor; it is one SQLite open (milliseconds). Move to a background actor if that changes.
+                open(path: last)
+            } else {
+                // Said once: the welcome screen shows next launch.
+                UserDefaults.standard.removeObject(forKey: Self.lastFileKey)
+                let url = URL(fileURLWithPath: last)
+                alert = "Ledger couldn’t find “\(url.lastPathComponent)”"
+                alertDetail = "This is the file you had open last time, in \((url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath). It may have been moved, renamed or deleted. Use Open Existing File… to find it, or Import from Quicken to start again."
+            }
         }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.runDueSchedules(); self?.backupIfDue(); self?.changed() }
