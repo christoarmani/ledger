@@ -42,7 +42,7 @@ public sealed partial class ReconcileView : UserControl
         Loaded += (_, _) => Reload();
     }
 
-    void Reload()
+    internal void Reload()
     {
         try
         {

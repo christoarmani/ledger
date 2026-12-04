@@ -594,13 +594,22 @@ public sealed partial class MainWindow : Window
         var file = _file;
         Main.Content = tag switch
         {
-            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
+            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => Main.Content is AccountView v && v.AccountId == id && v.OpenFile == file
+                ? Kept(v, a.Name)
+                : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
             "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
             "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
             "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
             "settings" => Keep(file, () => new SettingsView(file, this)),
             _ => null,
         };
+    }
+
+    /// The register on screen is kept too, so Undo doesn't move it to the bottom, clear its search or leave Reconcile (review step 16).
+    static AccountView Kept(AccountView view, string name)
+    {
+        view.Refresh(name);
+        return view;
     }
 
     /// A page already on screen is kept, so Undo doesn't lose its tab, search or selection.
@@ -622,6 +631,7 @@ public sealed partial class MainWindow : Window
         _reselecting = true;
         Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, accountId));
         _reselecting = false;
+        Main.Content = null; // a new register, without the search that found the entry
         ShowPage(accountId, force: true);
         if (Main.Content is AccountView v) v.JumpTo = txnId;
     }

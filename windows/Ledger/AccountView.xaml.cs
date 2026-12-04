@@ -16,6 +16,7 @@ namespace Ledger;
 public sealed partial class AccountView : UserControl
 {
     readonly LedgerFile _file;
+    internal LedgerFile OpenFile => _file;
     readonly Action _sidebarChanged;
     readonly Action _undo;
     public long AccountId { get; }
@@ -94,8 +95,20 @@ public sealed partial class AccountView : UserControl
 
     // ---- Loading ----
 
-    /// Reads the register again. Scrolls to `showId` if given, otherwise to the blank new row at the bottom.
-    public void Reload(long? showId = null)
+    /// Reads the file again after a change made outside the register, such as Undo, and keeps the place: the search, the
+    /// scroll position and the selected entry stay, and so does the reconcile page while its reconcile is still open.
+    internal void Refresh(string name)
+    {
+        NameText.Text = name;
+        if (Content is ReconcileView reconcile) { reconcile.Reload(); return; }
+        // At the bottom it stays at the bottom, on the new row, as after a save.
+        if (Scroller(List) is not { } view || view.VerticalOffset >= view.ScrollableHeight - 1) { Reload(); return; }
+        Reload(keep: (view.VerticalOffset, (List.SelectedItem as ReadItem)?.Id));
+    }
+
+    /// Reads the register again. Scrolls to `showId` if given, otherwise to the blank new row at the bottom; `keep` instead
+    /// goes back to a scroll position, with an entry selected.
+    public void Reload(long? showId = null, (double Offset, long? Selected)? keep = null)
     {
         var sw = Stopwatch.StartNew();
         try
@@ -111,21 +124,31 @@ public sealed partial class AccountView : UserControl
             BalanceText.Style = balance < 0 ? TextStyles.Negative : null;
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this account", e); return; }
-        Show(showId);
+        Show(showId, keep: keep);
         ShowFound();
         Log($"register: {_rows.Length} rows shown in {sw.ElapsedMilliseconds} ms");
     }
 
     /// Fills the list from the loaded rows and the filter, with a blank new row at the end. The new row takes the
     /// cursor unless an entry is being shown or the user is typing in the filter.
-    void Show(long? showId = null, bool focusNewRow = true)
+    void Show(long? showId = null, bool focusNewRow = true, (double Offset, long? Selected)? keep = null)
     {
         var f = _filter = FilterBox.Text.Trim();
         var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r, f));
         _items = new ObservableCollection<object>(shown.Select(Read));
         _edit = null;
         List.ItemsSource = _items;
-        AddNewRow(focus: showId is null && focusNewRow);
+        AddNewRow(focus: showId is null && focusNewRow && keep is null);
+        if (keep is { } k)
+        {
+            var selected = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == k.Selected);
+            List.SelectedItem = selected;
+            List.UpdateLayout();
+            Scroller(List)?.ChangeView(null, k.Offset, null, disableAnimation: true);
+            // On the list, so Ctrl+Z undoes the next change and not typing in the search box.
+            if (selected is not null && List.ContainerFromItem(selected) is ListViewItem row) row.Focus(FocusState.Programmatic);
+            return;
+        }
         object target = showId is { } id && _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id) is { } item ? item : _items[^1];
         List.ScrollIntoView(target, showId is null ? ScrollIntoViewAlignment.Default : ScrollIntoViewAlignment.Leading);
     }
