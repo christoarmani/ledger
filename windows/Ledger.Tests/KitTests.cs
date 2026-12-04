@@ -93,6 +93,25 @@ public class SyncedFolderTests
     [InlineData(@"C:\Users\dad\OneDriveOther\Dad.ldg", null)]
     [InlineData(@"C:\Users\dad\Ledger\Dad.ldg", null)]
     public void ServiceFor(string path, string? service) => Assert.Equal(service, SyncedFolders.ServiceFor(path, Roots));
+
+    [Theory]
+    [InlineData("""{"personal": {"path": "D:/Dropbox"}, "business": {"path": "E:/Work Dropbox"}}""", "D:/Dropbox|E:/Work Dropbox")]
+    [InlineData("""[1, 2]""", "")]
+    [InlineData("""{"personal": {"path": 5}, "business": {"path": "E:/B"}}""", "E:/B")]
+    [InlineData("""{"personal": "D:/Dropbox"}""", "")]
+    [InlineData("""{"personal": {"path": null}}""", "")]
+    [InlineData("""not json""", "")]
+    [InlineData("", "")]
+    public void DropboxInfoNeverThrows(string json, string paths)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ledger-dropbox-{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(file, json);
+            Assert.Equal(paths, string.Join("|", SyncedFolders.DropboxPaths(file)));
+        }
+        finally { File.Delete(file); }
+    }
 }
 
 public class PrefsTests
