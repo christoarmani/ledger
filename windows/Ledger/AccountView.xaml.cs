@@ -582,15 +582,7 @@ public sealed partial class AccountView : UserControl
         if (sender is not FrameworkElement { DataContext: ReadItem item } cell) return;
         var i = Array.FindIndex(_rows, r => r.Id == item.Id);
         if (i < 0) return;
-        var current = _rows[i].Cleared;
-        var menu = new MenuFlyout();
-        foreach (var (text, state) in new[] { ("Uncleared", Cleared.None), ("Cleared", Cleared.Cleared), ("Reconciled", Cleared.Reconciled) })
-        {
-            var choice = new ToggleMenuFlyoutItem { Text = text, IsChecked = state == current };
-            choice.Click += (_, _) => SetClr(item.Id, state);
-            menu.Items.Add(choice);
-        }
-        menu.ShowAt(cell);
+        Rows.ClrMenu(_rows[i].Cleared, state => SetClr(item.Id, state)).ShowAt(cell);
         e.Handled = true;
     }
 

@@ -104,11 +104,13 @@ public sealed partial class EditRow : UserControl
     }
 
     /// Blank → c → R → blank. Taking the R off a reconciled entry asks first, as the register's Clr column does.
-    async void ClrButton_Click(object sender, RoutedEventArgs e)
+    /// The same menu as a saved row's Clr. Leaving Reconciled on an entry saved as reconciled asks first.
+    void ClrButton_Click(object sender, RoutedEventArgs e) => Rows.ClrMenu(Cleared, async state =>
     {
+        if (state == Cleared) return;
         if (Cleared == Cleared.Reconciled && _saved is { Cleared: Cleared.Reconciled } && !await Dialogs.Reconciled(XamlRoot)) return;
-        Cleared = Cleared switch { Cleared.None => Cleared.Cleared, Cleared.Cleared => Cleared.Reconciled, _ => Cleared.None };
-    }
+        Cleared = state;
+    }).ShowAt(ClrButton);
 
     // Enter saves, Esc cancels; in the date field + / − move a day and T is today.
     void Row_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
