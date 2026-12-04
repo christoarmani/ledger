@@ -150,6 +150,23 @@ struct FilterButton: View {
     }
 }
 
+/// A fixed-width filter field for the Manage window's toolbar (Chris, 2026-12-04: the system search field was too wide
+/// and always sat last). ⌘F puts the cursor in it.
+struct FilterField: View {
+    @Binding var text: String
+    let prompt: String
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("Filter", text: $text, prompt: Text(prompt))
+            .textFieldStyle(.roundedBorder)
+            .labelsHidden()
+            .frame(width: 220)  // as wide as the Filter popover's field
+            .focused($isFocused)
+            .background { Button("Filter") { isFocused = true }.keyboardShortcut("f").hidden() }
+    }
+}
+
 /// Where the Filter popover hangs from, as in Relabel: a point at the top right of the page, not the magnifier, which can
 /// fold into the toolbar's » menu in a narrow window (a popover with nothing on screen to point at quits AppKit).
 /// Goes in `.overlay(alignment: .topTrailing)`; `trailing` puts it under the magnifier (measured per page).

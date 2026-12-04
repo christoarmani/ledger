@@ -144,7 +144,7 @@ struct LedgerApp: App {
             .frame(minWidth: 640, minHeight: 420)
         }
         .windowToolbarStyle(.unifiedCompact)  // short title bar with a small title, like Settings (Chris, 2026-12-04)
-        .defaultSize(width: 1100, height: 600)  // wide enough for Scheduled's columns without a scroll bar
+        .defaultSize(width: 1170, height: 600)  // Chris's pick (2026-12-04); also wide enough for Scheduled's columns
         .commandsRemoved()  // opens from the Manage menu, not the Window menu
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
