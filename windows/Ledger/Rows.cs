@@ -8,6 +8,20 @@ namespace Ledger;
 
 static class Rows
 {
+    /// The Clr menu, for a saved row and the row being edited alike: Uncleared / Cleared / Reconciled with a check on
+    /// `current`. Whoever calls `pick` asks first when leaving Reconciled.
+    internal static MenuFlyout ClrMenu(uniffi.ledger_core.Cleared current, Action<uniffi.ledger_core.Cleared> pick)
+    {
+        var menu = new MenuFlyout();
+        foreach (var (text, state) in new[] { ("Uncleared", uniffi.ledger_core.Cleared.None), ("Cleared", uniffi.ledger_core.Cleared.Cleared), ("Reconciled", uniffi.ledger_core.Cleared.Reconciled) })
+        {
+            var choice = new ToggleMenuFlyoutItem { Text = text, IsChecked = state == current };
+            choice.Click += (_, _) => pick(state);
+            menu.Items.Add(choice);
+        }
+        return menu;
+    }
+
     /// After a change: on the list, with the row that took a deleted one's place. Otherwise focus ends up in the search box,
     /// where Ctrl+Z undoes typing and not the change.
     internal static void Return(ListView list, int index)
