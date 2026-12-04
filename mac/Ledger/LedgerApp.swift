@@ -40,8 +40,8 @@ struct LedgerApp: App {
             Group {
                 if let p = model.pendingImport {
                     ImportCheckView(model: model, report: p.report).textControlSize()
-                } else if model.file != nil {
-                    MainView(model: model)
+                } else if let file = model.file {
+                    MainView(model: model).id(ObjectIdentifier(file))  // nothing picked in one file carries over to the next
                 } else {
                     FirstRunView(model: model).textControlSize()
                 }
@@ -52,6 +52,18 @@ struct LedgerApp: App {
             .onAppear { delegate.model = model }
             .onChange(of: appearance, initial: true) { appearance.apply() }
             .restoreConfirmation(model: model, path: $restoreAsk)
+            .sheet(isPresented: Binding(get: { model.importing }, set: { _ in })) {
+                ProgressView("Importing from Quicken…").padding().interactiveDismissDisabled()
+            }
+            .confirmationDialog(
+                "This folder is synced by \(model.syncedAsk?.service ?? "")",
+                isPresented: Binding(get: { model.syncedAsk != nil }, set: { if !$0 { model.syncedAsk = nil } }), presenting: model.syncedAsk
+            ) { s in
+                Button(s.goAhead, action: s.then)
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Syncing can damage a Ledger file. A folder that isn't synced, like Ledger in your home folder, is safer.")
+            }
             .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {}
         }
         .commands {
@@ -63,6 +75,14 @@ struct LedgerApp: App {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
             }
             CommandGroup(replacing: .newItem) {
+                // Not while an import is running or waiting for its balance check.
+                Group {
+                    Button("New File…", action: model.newFile)
+                    Button("Open File…", action: model.openFile).keyboardShortcut("o")
+                    Button("Import from Quicken…", action: model.importFile)
+                }
+                .disabled(model.importing || model.pendingImport != nil)
+                Divider()
                 Button("New Account…") { model.creatingAccount = true }.disabled(model.file == nil)
                 Button("Close File") { model.leaving { model.close() } }
                     .keyboardShortcut("w", modifiers: [.command, .shift])

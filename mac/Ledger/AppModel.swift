@@ -52,11 +52,52 @@ final class AppModel {
     var fileName: String { file.map { URL(fileURLWithPath: $0.path()).deletingPathExtension().lastPathComponent } ?? "Ledger" }
 
     func open(path: String) {
-        do {
-            file = try LedgerFile.open(path: path)
-            UserDefaults.standard.set(path, forKey: Self.lastFileKey)
-        } catch {
-            alert = Self.message(error)
+        do { use(try LedgerFile.open(path: path), path) } catch { alert = Self.message(error) }
+    }
+
+    /// Makes `new` the open file; the one open before is closed.
+    private func use(_ new: LedgerFile, _ path: String) {
+        closeEntry = nil  // these hold the last register, and it holds the old file
+        beforeUndo = nil
+        file = new
+        UserDefaults.standard.set(path, forKey: Self.lastFileKey)
+    }
+
+    // MARK: New, Open and Import (the welcome screen and the File menu)
+
+    /// A file in a synced folder, waiting for the OK.
+    struct SyncedAsk { let service: String; let goAhead: String; let then: () -> Void }
+    var syncedAsk: SyncedAsk?
+
+    /// Runs `then`, asking first when a sync service manages the folder.
+    private func checkSynced(_ path: String, _ goAhead: String, then: @escaping () -> Void) {
+        if let s = Self.syncService(for: path) { syncedAsk = SyncedAsk(service: s, goAhead: goAhead, then: then) } else { then() }
+    }
+
+    /// Picking the file that's already open does nothing, as on Windows.
+    private func isOpen(_ path: String) -> Bool {
+        file.map { URL(fileURLWithPath: $0.path()).standardizedFileURL == URL(fileURLWithPath: path).standardizedFileURL } ?? false
+    }
+
+    func newFile() {
+        leaving { [self] in
+            guard let path = choosePathForNewFile() else { return }
+            checkSynced(path, "Create Here Anyway") { [self] in create(path: path) }
+        }
+    }
+
+    func openFile() {
+        leaving { [self] in
+            guard let path = chooseExistingFile(), !isOpen(path) else { return }
+            checkSynced(path, "Open Anyway") { [self] in open(path: path) }
+        }
+    }
+
+    /// The open file stays open until the new one passes the balance check.
+    func importFile() {
+        leaving { [self] in
+            guard let qif = chooseQuickenExport(), let out = choosePathForNewFile(), !isOpen(out) else { return }
+            checkSynced(out, "Import Here Anyway") { [self] in importFromQuicken(qif, to: out) }
         }
     }
 
@@ -106,8 +147,7 @@ final class AppModel {
     func finishImport() {
         guard let p = pendingImport else { return }
         pendingImport = nil
-        file = p.file
-        UserDefaults.standard.set(p.path, forKey: Self.lastFileKey)
+        use(p.file, p.path)
     }
 
     /// Closes and deletes the file the import just created (never any other file).
@@ -150,12 +190,7 @@ final class AppModel {
     }
 
     func create(path: String) {
-        do {
-            file = try LedgerFile.create(path: path)
-            UserDefaults.standard.set(path, forKey: Self.lastFileKey)
-        } catch {
-            alert = Self.message(error)
-        }
+        do { use(try LedgerFile.create(path: path), path) } catch { alert = Self.message(error) }
     }
 
     func close() {
