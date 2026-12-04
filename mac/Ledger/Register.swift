@@ -219,7 +219,7 @@ struct RegisterView: View {
             } else {
                 RegisterTable(reg: reg, version: reg.version,
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: reg.payeeDone, onSplit: { splitting = true }) },
-                              open: open, menu: menu, setCleared: setCleared)
+                              open: open, cancel: cancel, menu: menu, setCleared: setCleared)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
                     // Runs up under the toolbar, so macOS 26 draws its scroll edge over the rows and the header, like Relabel.
                     .ignoresSafeArea(.container, edges: .top)

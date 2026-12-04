@@ -6,8 +6,10 @@ import SwiftUI
 
 final class RegisterNSTable: NSTableView {
     var onReturn: (() -> Void)?
+    /// Esc while the table has the keyboard (no field of the open row is focused), so it still closes that row.
+    var onEscape: (() -> Void)?
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 36 || event.keyCode == 76 { onReturn?() } else { super.keyDown(with: event) }
+        if event.keyCode == 36 || event.keyCode == 76 { onReturn?() } else if event.keyCode == 53, let onEscape { onEscape() } else { super.keyDown(with: event) }
     }
 }
 
@@ -31,6 +33,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
     let version: Int          // changes whenever rows or editing change, so SwiftUI calls updateNSView
     let edit: () -> Edit
     let open: (Int64) -> Void
+    let cancel: () -> Void
     let menu: (RegisterLine) -> [(String, () -> Void)]
     let setCleared: (RegisterLine, Cleared) -> Void
     static var rowHeight: CGFloat { (40 * TextSize.scale).rounded() }
@@ -57,6 +60,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         table.doubleAction = #selector(Coordinator.doubleClicked)
         table.menu = NSMenu()
         table.menu?.delegate = context.coordinator
+        table.onEscape = { [weak c = context.coordinator] in if c?.reg.editing != nil { c?.parent.cancel() } }
         table.onReturn = { [weak table, weak c = context.coordinator] in
             guard let table, let c, table.selectedRow >= 0, table.selectedRow < c.reg.shown.count else { return }
             c.parent.open(c.reg.shown[table.selectedRow].id)
