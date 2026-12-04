@@ -14,7 +14,10 @@ final class AppModel {
     /// Sidebar data, reloaded after every change.
     private(set) var accounts: [Account] = []
     private(set) var balances: [Int64: Int64] = [:]
-    private(set) var canUndo = false
+    /// What Edit > Undo would reverse in the file ("Delete Payee"); nil when nothing, "" for a change with no name.
+    private(set) var undoLabel: String?
+    /// A text field has been typed in and not left yet, so Edit > Undo may mean the typing.
+    private(set) var typing = false
     /// Bumped after every change so open views reload from the core.
     private(set) var revision = 0
     /// Set by Search across accounts; the sidebar opens the account and its register scrolls to the entry.
@@ -40,6 +43,11 @@ final class AppModel {
         }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.runDueSchedules(); self?.backupIfDue(); self?.changed() }
+        }
+        for (name, on) in [(NSControl.textDidBeginEditingNotification, true), (NSControl.textDidEndEditingNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.typing = on }
+            }
         }
     }
 
@@ -220,11 +228,11 @@ final class AppModel {
     }
 
     func reload() {
-        guard let file else { accounts = []; balances = [:]; canUndo = false; return }
+        guard let file else { accounts = []; balances = [:]; undoLabel = nil; return }
         do {
             accounts = try file.accounts()
             balances = try Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, try file.endingBalance(accountId: $0.id)) })
-            canUndo = try file.canUndo()
+            undoLabel = try file.undoLabel()
         } catch {
             alert = Self.message(error)
         }

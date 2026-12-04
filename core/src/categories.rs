@@ -75,7 +75,7 @@ impl Ledger {
                 return invalid("Categories can be at most 3 levels deep.");
             }
         }
-        let r = self.mutate(|t| {
+        let r = self.mutate("New Category", |t| {
             t.insert(
                 "categories",
                 "INSERT INTO categories (parent_id, name, kind, description) VALUES (?1, ?2, ?3, ?4)",
@@ -90,7 +90,7 @@ impl Ledger {
         if name.is_empty() || name.contains(':') {
             return invalid("Enter a category name without a colon (:).");
         }
-        let r = self.mutate(|t| {
+        let r = self.mutate("Edit Category", |t| {
             t.change(
                 "categories",
                 id,
@@ -107,7 +107,7 @@ impl Ledger {
         if replacement == Some(id) {
             return invalid("replacement is the same category");
         }
-        self.mutate(|t| {
+        self.mutate("Delete Category", |t| {
             let kids: i64 = t.conn().query_row("SELECT count(*) FROM categories WHERE parent_id = ?1", [id], |r| r.get(0))?;
             if kids > 0 {
                 return invalid("This category has subcategories");

@@ -101,7 +101,8 @@ struct LedgerApp: App {
                 Toggle("Show Closed Accounts", isOn: $showClosed)
             }
             CommandGroup(replacing: .undoRedo) {
-                Button("Undo") {
+                // Named after the change in the file, greyed when there is none. While typing it may undo the typing, so it is plain "Undo".
+                Button(model.typing || model.undoLabel?.isEmpty != false ? "Undo" : "Undo \(model.undoLabel ?? "")") {
                     // Typing in a field undoes there first; otherwise undo the last saved change in the file.
                     if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
                         um.undo()
@@ -115,6 +116,7 @@ struct LedgerApp: App {
                     }
                 }
                 .keyboardShortcut("z")
+                .disabled(!model.typing && model.undoLabel == nil)
             }
         }
 
