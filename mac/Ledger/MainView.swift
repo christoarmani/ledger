@@ -107,9 +107,9 @@ struct MainView: View {
                 if selection == Self.scheduled {
                     ScheduledView(model: model).navigationTitle("Scheduled")
                 } else if selection == Self.payees {
-                    PayeesView(model: model, canTransfer: canTransfer) { transfer = true }.navigationTitle("Payees")
+                    PayeesView(model: model).navigationTitle("Payees")
                 } else if selection == Self.categories {
-                    CategoriesView(model: model, canTransfer: canTransfer) { transfer = true }.navigationTitle("Categories")
+                    CategoriesView(model: model).navigationTitle("Categories")
                 } else if let a = model.accounts.first(where: { $0.id == selection }) {
                     RegisterView(model: model, reg: RegisterState(accountId: a.id), canTransfer: canTransfer) { transfer = true }
                         .id(a.id)
@@ -132,22 +132,10 @@ struct MainView: View {
         .sheet(isPresented: $transfer) {
             if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
         }
-        .toolbar {
-            // An account's register, Payees and Categories show their own, after Filter (Chris, 2026-12-04): this toolbar's
-            // items always come first.
-            if !model.accounts.contains(where: { $0.id == selection }), selection != Self.payees, selection != Self.categories {
-                ToolbarItem {
-                    Button("Transfer Money…", systemImage: "arrow.left.arrow.right") { transfer = true }
-                        .help("Transfer Money")
-                        .disabled(!canTransfer)
-                }
-            }
-        }
     }
 }
 
 /// Keeps toolbar icons in a circle of their own; without it macOS 26+ joins neighbors into one pill (Chris, 2026-12-03).
-/// Goes before each page's own items, to part them from Transfer Money: at the end of MainView's toolbar it is dropped.
 struct ToolbarGap: ToolbarContent {
     var body: some ToolbarContent {
         if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }

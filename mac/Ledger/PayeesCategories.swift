@@ -5,8 +5,6 @@ import SwiftUI
 struct PayeesView: View {
     let model: AppModel
     /// Transfer Money sits after Filter, so the page shows it, as the register does.
-    let canTransfer: Bool
-    let transfer: () -> Void
     @State private var isShowingFilter = false
     @State private var payees: [Payee] = []
     @State private var categoryNames: [Int64: String] = [:]
@@ -69,12 +67,6 @@ struct PayeesView: View {
         .toolbar {
             ToolbarGap()
             ToolbarItem { FilterButton(isShowing: $isShowingFilter, text: search, help: "Filter Payees (⌘F)") }
-            ToolbarGap()
-            ToolbarItem {
-                Button("Transfer Money…", systemImage: "arrow.left.arrow.right", action: transfer)
-                    .help("Transfer Money")
-                    .disabled(!canTransfer)
-            }
             ToolbarGap()
             ToolbarItem {
                 Menu("Possible Merges", systemImage: "arrow.triangle.merge") {
@@ -205,8 +197,6 @@ struct PayeeMergeSheet: View {
 struct CategoriesView: View {
     let model: AppModel
     /// Transfer Money sits after Filter, so the page shows it, as the register does.
-    let canTransfer: Bool
-    let transfer: () -> Void
     @State private var isShowingFilter = false
     @State private var rows: [CategoryRow] = []
     /// Every category, whatever the search and filter: what New Category and Delete offer.
@@ -282,12 +272,6 @@ struct CategoriesView: View {
             }
             ToolbarGap()
             ToolbarItem { FilterButton(isShowing: $isShowingFilter, text: search, help: "Filter Categories (⌘F)") }
-            ToolbarGap()
-            ToolbarItem {
-                Button("Transfer Money…", systemImage: "arrow.left.arrow.right", action: transfer)
-                    .help("Transfer Money")
-                    .disabled(!canTransfer)
-            }
             ToolbarGap()
             ToolbarItem(placement: .primaryAction) {
                 Button("New Category…", systemImage: "plus") { creating = true }.help("New Category")
