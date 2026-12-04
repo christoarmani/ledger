@@ -487,6 +487,7 @@ public sealed partial class MainWindow : Window
         if (shape == _sidebarShape && _file == _sidebarFile)
         {
             foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var shown)) ShowBalance(shown, a, _file.EndingBalance(a.Id));
+            ShowNetWorth(accounts);
             ShowBackupStatus(settings: false);
             if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true);
             return;
@@ -504,6 +505,7 @@ public sealed partial class MainWindow : Window
             foreach (var a in group) Nav.MenuItems.Add(AccountItem(a));
         }
 
+        ShowNetWorth(accounts);
         ShowBackupStatus(settings: false);
 
         // The backup line has no tag, so nothing selected mustn't match it.
@@ -529,6 +531,16 @@ public sealed partial class MainWindow : Window
         shown.Text.Style = cents < 0 ? TextStyles.Negative : null;
         var reconciled = Prefs.ShowReconciledDates && a.LastReconciledOn is { } r ? $", reconciled {Format.Date(r)}" : "";
         AutomationProperties.SetName(shown.Item, $"{Format.AccountName(a.Name, a.Closed)}, balance {shown.Text.Text}{reconciled}");
+    }
+
+    /// The bottom of the sidebar: every account listed added up (ending balances, so credit cards count against it). Closed
+    /// accounts count only while View > Show Closed Accounts lists them, so the total is the sum of what is shown.
+    void ShowNetWorth(List<Account> accounts)
+    {
+        var cents = accounts.Sum(a => _file!.EndingBalance(a.Id));
+        NetWorthText.Text = Format.Money(cents);
+        NetWorthText.Style = cents < 0 ? TextStyles.Negative : null;
+        AutomationProperties.SetName(NetWorthText, $"Net worth {NetWorthText.Text}");
     }
 
     /// The sidebar's backup line, only there when something needs doing. `settings` also reads the Settings page again.

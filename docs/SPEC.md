@@ -37,7 +37,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Accounts
 - Types: Checking, Savings, Credit Card, Cash.
-- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Edit Account… changes its name and type, and Move Accounts… (also in the File menu) changes several at once as one undo step (Chris, 2026-12-02, 2026-12-04); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Scheduled, Payees and Categories are in a separate Manage window with a fixed list on the left, opened from the Manage menu (and on Windows from Settings > Lists); it closes with the file (Chris, 2026-12-04).
+- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Edit Account… changes its name and type, and Move Accounts… (also in the File menu) changes several at once as one undo step (Chris, 2026-12-02, 2026-12-04); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Under the accounts, the sidebar shows Net Worth: the ending balances of the accounts listed, added up (credit cards count against it; closed accounts only while shown) (Chris, 2026-12-04). Scheduled, Payees and Categories are in a separate Manage window with a fixed list on the left, opened from the Manage menu (and on Windows from Settings > Lists); it closes with the file (Chris, 2026-12-04).
 
 ### Register (two-line)
 - Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance

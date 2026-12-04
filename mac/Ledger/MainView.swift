@@ -82,6 +82,8 @@ struct MainView: View {
                         }
                     }
                 }
+                // Under the accounts, above the backup warning, as on Windows.
+                NetWorthRow(total: model.accounts.filter { showClosed || !$0.closed }.reduce(Int64(0)) { $0 + (model.balances[$1.id] ?? 0) })
                 if let p = backupProblem {
                     SettingsLink {
                         Label(p, systemImage: "exclamationmark.triangle")
@@ -176,6 +178,30 @@ struct ManageView: View {
 struct ToolbarGap: ToolbarContent {
     var body: some ToolbarContent {
         if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
+    }
+}
+
+/// The bottom of the sidebar: every account listed added up (ending balances, so credit cards count against it). Closed
+/// accounts count only while they are shown, so the total is the sum of what is listed (Chris, 2026-12-04).
+struct NetWorthRow: View {
+    let total: Int64
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(alignment: .firstTextBaseline) {
+                Text("Net Worth")
+                Spacer()
+                Text(Format.money(total))
+                    .monospacedDigit()
+                    .foregroundStyle(total < 0 ? .red : .primary)
+            }
+            .fontWeight(.semibold)
+            .textControlSize()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

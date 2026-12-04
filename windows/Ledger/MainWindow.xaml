@@ -84,6 +84,14 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
+            <NavigationView.PaneFooter>
+                <!-- Net worth: the total of the accounts listed above (Chris, 2026-12-04). -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="16,10,16,12" BorderThickness="0,1,0,0"
+                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <TextBlock Text="Net worth" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="NetWorthText" Grid.Column="1" FontWeight="SemiBold" />
+                </Grid>
+            </NavigationView.PaneFooter>
             <Grid RowDefinitions="Auto,*">
                 <!-- Notice in Dialogs.cs: what just worked, with Undo or Show in Folder. -->
                 <InfoBar x:Name="NoticeBar" Severity="Success">
