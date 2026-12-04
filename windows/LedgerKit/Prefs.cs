@@ -7,6 +7,10 @@ public enum TextSize { Small, Medium, Large }
 /// 1/4/2027, 01/04/2027 or 2027/01/04.
 public enum DateStyle { Short, Padded, YearFirst }
 
+/// Where the window was, in physical pixels, when it was last closed. The size and place are the window's normal ones,
+/// also when it was closed maximized.
+public sealed record WindowPlace(int X, int Y, int Width, int Height, bool Maximized);
+
 /// Per-computer preferences, kept outside the .ldg file in %LOCALAPPDATA%\Ledger\settings.json.
 public sealed class Prefs
 {
@@ -16,6 +20,7 @@ public sealed class Prefs
     public bool ShowClosedAccounts { get; set; }
     public bool ShowEndingBalance { get; set; } = true;
     public bool ShowReconciledDates { get; set; } = true;
+    public WindowPlace? Window { get; set; }
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ledger", "settings.json");

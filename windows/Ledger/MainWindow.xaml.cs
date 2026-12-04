@@ -45,7 +45,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(icon);
         // Our own title bar draws no icon unless it is given one.
         Bar.IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) };
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
+        PlaceWindow();
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
         ShowPrefs();
@@ -94,7 +94,37 @@ public sealed partial class MainWindow : Window
         _dateTimer.Start();
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
-        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); };
+        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); SavePlace(); };
+    }
+
+    /// The window's normal size and place, kept while it is maximized or minimized.
+    Windows.Graphics.RectInt32 _normal;
+
+    /// Where the window was last closed (review step 38); 1200 × 800 the first time. A place on a screen that is no longer
+    /// there keeps only the size, and Windows chooses where.
+    void PlaceWindow()
+    {
+        if (Prefs.Window is { Width: > 0, Height: > 0 } w)
+        {
+            var rect = new Windows.Graphics.RectInt32(w.X, w.Y, w.Width, w.Height);
+            if (DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not null) AppWindow.MoveAndResize(rect);
+            else AppWindow.Resize(new Windows.Graphics.SizeInt32(w.Width, w.Height));
+            if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
+        }
+        else AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
+        _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        AppWindow.Changed += (_, e) =>
+        {
+            if ((e.DidPositionChange || e.DidSizeChange) && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+                _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        };
+    }
+
+    void SavePlace()
+    {
+        Prefs.Window = new WindowPlace(_normal.X, _normal.Y, _normal.Width, _normal.Height,
+            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized });
+        Prefs.Save();
     }
 
     /// The part of a control's template with this name.
