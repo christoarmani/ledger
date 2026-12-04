@@ -415,7 +415,7 @@ public sealed partial class AccountView : UserControl
             try { change(allow); return true; }
             catch (LedgerException.Reconciled) when (!allow)
             {
-                if (!await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return false;
+                if (!await Dialogs.Reconciled(XamlRoot)) return false;
             }
             catch (LedgerException.Invalid e) when (refused is not null) { refused(e.Message); return false; }
             catch (LedgerException e) { await Dialogs.Error(XamlRoot, failed, e); return false; }
@@ -595,8 +595,7 @@ public sealed partial class AccountView : UserControl
         var i = Array.FindIndex(_rows, r => r.Id == id);
         if (i < 0 || _rows[i].Cleared == next) return;
         var t = _rows[i];
-        if (t.Cleared == Cleared.Reconciled &&
-            !await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return;
+        if (t.Cleared == Cleared.Reconciled && !await Dialogs.Reconciled(XamlRoot)) return;
         try { _file.SetCleared(t.Id, next); }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't change Clr", ex); return; }
         i = Array.FindIndex(_rows, r => r.Id == id); // the register may have been loaded again while asking
