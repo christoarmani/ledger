@@ -158,7 +158,7 @@ struct EditRow: View {
                 ClrMenu(selection: $reg.draft.cleared, bordered: true)
                 TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .deposit).disabled(split).fieldError(reg, .deposit)
-                Button("Save", action: onSave).frame(width: Col.balance, alignment: .leading)
+                Button("Save", action: onSave).frame(width: Col.balance, alignment: .trailing)
             }
             HStack(spacing: 8) {
                 Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
