@@ -18,6 +18,7 @@
 		6C192D43A4AE1253257A9B7F /* Reconcile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E59185B47D73E349B29B2A /* Reconcile.swift */; };
 		7A6032673194CB282E08841C /* Register.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2ED4A0343973724A14F3D5B /* Register.swift */; };
 		88CD38C4162C4CA68F2875C4 /* SuggestField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86665B9089FF6316D3AD2560 /* SuggestField.swift */; };
+		8EBBEFCB39168D91132F0A81 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14BC485EC3471B1EF0F3365 /* Settings.swift */; };
 		9D1E1791F5759253E37D98AD /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D6BDC08DE8D5C26855B3D51 /* MainView.swift */; };
 		A5443540052C95187725D7DB /* SearchResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813AA453119E973A3A35C61B /* SearchResults.swift */; };
 		A64BBF5A0EDF4018AC474BE2 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20EBB6A589E025D080A0A6EB /* AppModel.swift */; };
@@ -43,6 +44,7 @@
 		86665B9089FF6316D3AD2560 /* SuggestField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestField.swift; sourceTree = "<group>"; };
 		90DEBE651BFF1C93B3006288 /* RegisterTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterTable.swift; sourceTree = "<group>"; };
 		95E59185B47D73E349B29B2A /* Reconcile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reconcile.swift; sourceTree = "<group>"; };
+		A14BC485EC3471B1EF0F3365 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		B58A729CF0C51D66DEEDC26A /* Ledger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ledger.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D2ED4A0343973724A14F3D5B /* Register.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Register.swift; sourceTree = "<group>"; };
 		E52CCD766E564773A2A9602B /* LedgerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerApp.swift; sourceTree = "<group>"; };
@@ -79,6 +81,7 @@
 				90DEBE651BFF1C93B3006288 /* RegisterTable.swift */,
 				35B3D1FC2B42E75D8606D529 /* Scheduled.swift */,
 				813AA453119E973A3A35C61B /* SearchResults.swift */,
+				A14BC485EC3471B1EF0F3365 /* Settings.swift */,
 				82DC196823BED65AAFA5DF3C /* Shared.swift */,
 				20092E8219E6CF43C6B72837 /* SplitEditor.swift */,
 				86665B9089FF6316D3AD2560 /* SuggestField.swift */,
@@ -223,6 +226,7 @@
 				0BB112900526D998CA053F7D /* RegisterTable.swift in Sources */,
 				F1135C6D32B720E4F1238690 /* Scheduled.swift in Sources */,
 				A5443540052C95187725D7DB /* SearchResults.swift in Sources */,
+				8EBBEFCB39168D91132F0A81 /* Settings.swift in Sources */,
 				5703E03BD0BDB990BDF91F59 /* Shared.swift in Sources */,
 				C6556EADF34ADDAB0DF02C62 /* SplitEditor.swift in Sources */,
 				88CD38C4162C4CA68F2875C4 /* SuggestField.swift in Sources */,

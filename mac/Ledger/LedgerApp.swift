@@ -21,8 +21,6 @@ struct LedgerApp: App {
     @State private var restoreAsk: String?
     @AppStorage(TextSize.key) private var textSize = 1
     @AppStorage(DateStyle.key) private var dateStyle = 0
-    @AppStorage(showReconciledKey) private var showReconciled = true
-    @AppStorage(showClosedKey) private var showClosed = false
 
     init() {
         // SPEC: check on every launch, not only when Sparkle's daily interval has passed. Silent unless there's an update.
@@ -65,21 +63,7 @@ struct LedgerApp: App {
                 Button("Restore from Backup…") { restoreAsk = model.chooseBackupToRestore() }.disabled(model.file == nil)
             }
             CommandGroup(after: .toolbar) {
-                Picker("Text Size", selection: $textSize) {
-                    Text("Small").tag(0)
-                    Text("Medium").tag(1)
-                    Text("Large").tag(2)
-                }
-                // The pages are rebuilt, so a half-typed entry is asked about and an open sheet comes first.
-                Picker("Date Format", selection: Binding(get: { dateStyle }, set: { new in
-                    guard new != dateStyle else { return }
-                    guard !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { NSSound.beep(); return }
-                    model.leaving { dateStyle = new }
-                })) {
-                    ForEach(DateStyle.allCases, id: \.rawValue) { Text($0.hint).tag($0.rawValue) }
-                }
-                Toggle("Show Reconciled Dates", isOn: $showReconciled)
-                Toggle("Show Closed Accounts", isOn: $showClosed)
+                DisplayControls(model: model)
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") {
@@ -100,7 +84,7 @@ struct LedgerApp: App {
         }
 
         Settings {
-            BackupSettings(model: model)
+            SettingsView(model: model)
         }
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
