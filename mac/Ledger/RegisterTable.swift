@@ -32,6 +32,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
     let edit: () -> Edit
     let open: (Int64) -> Void
     let menu: (RegisterLine) -> [(String, () -> Void)]
+    let setCleared: (RegisterLine, Cleared) -> Void
     static var rowHeight: CGFloat { (40 * TextSize.scale).rounded() }
     static var editHeight: CGFloat { (64 * TextSize.scale).rounded() }
 
@@ -123,7 +124,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
             let id = NSUserInterfaceItemIdentifier("read")
             let view = tableView.makeView(withIdentifier: id, owner: nil) as? NSHostingView<AnyView>
                 ?? { let v = NSHostingView(rootView: AnyView(EmptyView())); v.identifier = id; return v }()
-            view.rootView = AnyView(ReadRow(row: r).padding(.horizontal, 8))
+            view.rootView = AnyView(ReadRow(row: r, setCleared: { [weak self] in self?.parent.setCleared(r, $0) }).padding(.horizontal, 8))
             return view
         }
 
