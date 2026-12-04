@@ -1,6 +1,6 @@
 import Foundation
 
-/// View > Date Format.
+/// Settings > Date format.
 enum DateStyle: Int, CaseIterable {
     case short, padded, yearFirst
     static let key = "dateFormat"
@@ -9,7 +9,7 @@ enum DateStyle: Int, CaseIterable {
     var hint: String { switch self { case .short: "M/D/YYYY"; case .padded: "MM/DD/YYYY"; case .yearFirst: "YYYY/MM/DD" } }
 }
 
-/// Display formats: money as 1,234.56 (no currency sign, like the register), dates as chosen in View > Date Format.
+/// Display formats: money as 1,234.56 (no currency sign, like the register), dates as chosen in Settings > Date format.
 enum Format {
     /// The same on every Mac, whatever its region: the core reads money and dates back as US text.
     private static let locale = Locale(identifier: "en_US")

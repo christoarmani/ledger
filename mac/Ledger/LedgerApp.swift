@@ -100,7 +100,6 @@ struct LedgerApp: App {
             }
             CommandGroup(after: .toolbar) {
                 TextSizePicker(title: "Text Size")
-                DateFormatPicker(title: "Date Format", model: model)
                 Toggle("Show Reconciled Dates", isOn: $showReconciled)
                 Toggle("Show Closed Accounts", isOn: $showClosed)
             }

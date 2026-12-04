@@ -75,7 +75,7 @@ struct TextSizePicker: View {
     }
 }
 
-/// View > Date Format; Settings > Display shows the same choice.
+/// Settings > Display > Date format.
 struct DateFormatPicker: View {
     let title: String
     let model: AppModel

@@ -119,7 +119,7 @@ struct MainView: View {
                                            description: Text("Choose an account in the sidebar."))
                 }
             }
-            .id(dateStyle)  // rebuilt so every date follows View > Date Format
+            .id(dateStyle)  // rebuilt so every date follows Settings > Date format
         }
         .onChange(of: selection) { highlighted = selection }
         .onChange(of: model.jump) { _, j in if let j { selection = j.accountId } }

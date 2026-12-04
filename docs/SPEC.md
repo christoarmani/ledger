@@ -113,7 +113,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Settings (Windows; Chris, 2026-12-03)
 One scrolling page of rows like Windows 11 Settings, in five groups:
-- **Display:** Text size, Date format, Show ending balance under the register, Show reconciled dates in the sidebar, Show closed accounts. Only Text size is also in the View menu, and each shows what the other changed (Chris, 2026-12-03).
+- **Display:** Text size, Date format, Show ending balance under the register, Show reconciled dates in the sidebar, Show closed accounts. Text size, Show reconciled dates and Show closed accounts are also in the View menu (Date format only in Settings, Chris 2026-12-04), and each shows what the other changed (Chris, 2026-12-03).
 - **Lists:** Payees and Categories, each with a count, open those pages. Delete Unused Payees stays on the Payees page.
 - **Backup:** Daily automatic backup (with its folder), Back up now, Restore from a backup. The sidebar's backup warning opens the page here.
 - **This file:** name and folder with Show in Folder, Export to CSV, Import from Quicken.

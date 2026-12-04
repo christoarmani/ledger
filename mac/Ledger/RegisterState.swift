@@ -80,7 +80,7 @@ final class RegisterState {
     }
 
     /// The date of the last new entry saved in any register, so a batch of older (or future) entries keeps its date. An entry
-    /// dated today leaves nil, so new rows follow the calendar past midnight. A core date (YYYY-MM-DD), so View > Date Format
+    /// dated today leaves nil, so new rows follow the calendar past midnight. A core date (YYYY-MM-DD), so Settings > Date format
     /// can change. Kept in memory only: after a restart new entries start at today.
     static var lastNewDate: String?
 
