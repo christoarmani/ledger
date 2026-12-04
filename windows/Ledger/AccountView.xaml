@@ -7,16 +7,7 @@
         <DataTemplate x:Key="ReadTemplate" x:DataType="local:ReadItem">
             <!-- The outer grid carries the stripe, so fading a reconciled entry leaves the stripe alone. -->
             <Grid>
-                <Grid ColumnSpacing="8" Padding="16,7" Opacity="{x:Bind Opacity}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                        <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-                        <ColumnDefinition Width="{x:Bind local:Cols.Clr}" />
-                        <ColumnDefinition Width="{x:Bind local:Cols.Deposit}" />
-                        <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
-                    </Grid.ColumnDefinitions>
+                <Grid local:RegisterColumns.On="True" ColumnSpacing="8" Padding="16,7" Opacity="{x:Bind Opacity}">
                     <Grid.RowDefinitions>
                         <RowDefinition />
                         <RowDefinition />
@@ -25,7 +16,7 @@
                     <TextBlock Grid.Column="1" Text="{x:Bind Chk}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="3" Text="{x:Bind Payment}" TextAlignment="Right" />
-                    <!-- Clicking Clr cycles blank → c → R. -->
+                    <!-- Clicking Clr opens Uncleared / Cleared / Reconciled. -->
                     <TextBlock Grid.Column="4" Text="{x:Bind Clr}" TextAlignment="Center" Tapped="Clr_Tapped" />
                     <TextBlock Grid.Column="5" Text="{x:Bind Deposit}" TextAlignment="Right" />
                     <TextBlock Grid.Column="6" Text="{x:Bind Balance}" TextAlignment="Right" Style="{x:Bind BalanceStyle}" />
@@ -62,31 +53,21 @@
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,*">
-        <Grid ColumnDefinitions="*,Auto" Padding="16,8" ColumnSpacing="8">
-            <TextBlock x:Name="NameText" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Grid ColumnDefinitions="*,Auto" Style="{StaticResource PageTitle}" ColumnSpacing="8">
+            <TextBlock x:Name="NameText" Style="{StaticResource PageTitleText}" TextTrimming="CharacterEllipsis" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <!-- Only while there is something in the search box. The margin keeps it from making the toolbar taller. -->
                 <SelectorBar x:Name="Scope" Margin="0,-8" Visibility="Collapsed" SelectionChanged="Scope_SelectionChanged">
                     <SelectorBarItem Text="This Account" IsSelected="True" />
                     <SelectorBarItem x:Name="AllTab" Text="All Accounts" />
                 </SelectorBar>
-                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Search" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged" />
+                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Search" AutomationProperties.Name="Search" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged" />
                 <Button x:Name="TransferButton" Content="Transfer Money…" Click="Transfer_Click" />
                 <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" Click="Reconcile_Click" />
             </StackPanel>
         </Grid>
         <Grid x:Name="RegisterPage" Grid.Row="1" RowDefinitions="Auto,*,Auto">
-            <Grid x:Name="Header" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1"
-                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{x:Bind local:Cols.Date}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Clr}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Deposit}" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Balance}" />
-                </Grid.ColumnDefinitions>
+            <Grid x:Name="Header" local:RegisterColumns.On="True" Style="{StaticResource ListHeading}">
                 <TextBlock Text="Date" />
                 <TextBlock Grid.Column="1" Text="Chk #" />
                 <TextBlock Grid.Column="2" Text="Payee" />
@@ -98,16 +79,17 @@
             <Grid Grid.Row="1">
                 <ListView
                     x:Name="List"
-                    BorderBrush="{ThemeResource RowStripeBrush}"
+                    Style="{StaticResource RowList}"
+                    ItemContainerStyle="{x:Null}"
                     SelectionMode="Single"
                     ItemTemplateSelector="{StaticResource Templates}"
                     ItemContainerStyleSelector="{StaticResource Styles}"
                     PreviewKeyDown="List_PreviewKeyDown"
                     DoubleTapped="List_DoubleTapped"
-                    RightTapped="List_RightTapped" />
+                    ContextRequested="List_ContextRequested" />
             </Grid>
             <!-- Settings → Show ending balance -->
-            <Border x:Name="BalanceBar" Grid.Row="2" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Border x:Name="BalanceBar" Grid.Row="2" Style="{StaticResource PageFooter}">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                     <TextBlock Text="Ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="BalanceText" FontWeight="SemiBold" />

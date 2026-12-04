@@ -1,0 +1,51 @@
+using LedgerKit;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Ledger;
+
+/// Register column widths (the same fixed columns as the Mac) and font size, scaled by View → Text Size.
+/// Read once when a register is built; changing the text size rebuilds the register.
+public static class Cols
+{
+    public static double Scale { get; private set; } = 1;
+    public static double FontSize { get; private set; } = 14;
+    public static void Use(TextSize size) => (FontSize, Scale) = size switch
+    {
+        TextSize.Small => (12d, 0.88),
+        TextSize.Large => (17d, 1.2),
+        _ => (14d, 1d),
+    };
+    static GridLength W(double px) => new(px * Scale);
+    public static GridLength Date => W(116); // room for 12/31/2026 in a text box
+    public static GridLength Chk => W(72); // room for a 5-digit number in a text box
+    public static GridLength Amount => W(96);
+    public static GridLength Deposit => W(120);
+    public static GridLength Clr => W(36);
+    public static GridLength Balance => W(108);
+    public static GridLength Category => W(240);
+    public static GridLength Short => W(56); // one short word: Paused, Income
+    // Reconcile's two lists are side by side and have no text boxes, so these only fit the text: 12/31/2026, 12345, 1,234,567.89.
+    public static GridLength TickDate => W(76);
+    public static GridLength TickChk => W(44);
+    public static GridLength TickAmount => W(80);
+    /// The narrowest the main area can be. The register needs its fixed columns, 160 for Payee (Category and Split… share it),
+    /// the gaps and the side padding; 850 leaves room for every page's toolbar.
+    public static double MinWidth => Math.Max(850,
+        new[] { Date, Chk, W(160), Amount, Clr, Deposit, Balance }.Sum(c => c.Value) + 6 * 8 + 2 * 16);
+}
+
+/// The register's seven columns, Date · Chk # · Payee · Payment · Clr · Deposit · Balance, for its rows, its headings and the
+/// edit row: `local:RegisterColumns.On="True"` on a Grid.
+public sealed partial class RegisterColumns : DependencyObject
+{
+    public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached("On", typeof(bool), typeof(RegisterColumns),
+        new PropertyMetadata(false, (d, e) =>
+        {
+            if (d is not Grid g || e.NewValue is not true) return;
+            foreach (var w in new[] { Cols.Date, Cols.Chk, new GridLength(1, GridUnitType.Star), Cols.Amount, Cols.Clr, Cols.Deposit, Cols.Balance })
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        }));
+    public static bool GetOn(Grid g) => (bool)g.GetValue(OnProperty);
+    public static void SetOn(Grid g, bool on) => g.SetValue(OnProperty, on);
+}

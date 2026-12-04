@@ -57,9 +57,10 @@
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,*">
-        <Grid ColumnDefinitions="Auto,*,Auto" Padding="16,8" ColumnSpacing="16">
-            <TextBlock Text="Scheduled" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-            <SelectorBar x:Name="Tabs" Grid.Column="1" SelectionChanged="Tabs_SelectionChanged">
+        <Grid ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PageTitle}">
+            <TextBlock Text="Scheduled" Style="{StaticResource PageTitleText}" />
+            <!-- The margin keeps the tabs from making the toolbar taller than the other pages' (AccountView). -->
+            <SelectorBar x:Name="Tabs" Grid.Column="1" Margin="0,-8" SelectionChanged="Tabs_SelectionChanged">
                 <SelectorBarItem x:Name="MonthTab" Text="This Month" />
                 <SelectorBarItem x:Name="AllTab" Text="All" IsSelected="True" />
             </SelectorBar>
@@ -93,7 +94,7 @@
                     <FontIcon Glyph="&#xE76C;" FontSize="12" />
                 </Button>
             </StackPanel>
-            <Grid Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid x:Name="MonthHeader" Grid.Row="1" Style="{StaticResource ListHeading}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
                     <ColumnDefinition Width="3*" />
@@ -114,10 +115,10 @@
                 <TextBlock Grid.Column="7" Text="Deposit" TextAlignment="Right" />
             </Grid>
             <Grid Grid.Row="2">
-                <ListView x:Name="MonthList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource MonthTemplate}" ItemContainerStyle="{StaticResource ListRow}"
+                <ListView x:Name="MonthList" Style="{StaticResource RowList}" ItemTemplate="{StaticResource MonthTemplate}"
                           DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" ContextRequested="List_ContextRequested" />
             </Grid>
-            <Border Grid.Row="3" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Border Grid.Row="3" Style="{StaticResource PageFooter}">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                     <TextBlock Text="Payments" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="PaymentsText" FontWeight="SemiBold" Margin="0,0,16,0" />
@@ -128,7 +129,7 @@
         </Grid>
 
         <Grid x:Name="AllPage" Grid.Row="1" RowDefinitions="Auto,*">
-            <Grid ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid x:Name="AllHeader" Style="{StaticResource ListHeading}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
                     <ColumnDefinition Width="3*" />
@@ -151,7 +152,7 @@
                 <TextBlock Grid.Column="8" Text="Deposit" TextAlignment="Right" />
             </Grid>
             <Grid Grid.Row="1">
-                <ListView x:Name="AllList" BorderBrush="{ThemeResource RowStripeBrush}" ItemTemplate="{StaticResource AllTemplate}" ItemContainerStyle="{StaticResource ListRow}"
+                <ListView x:Name="AllList" Style="{StaticResource RowList}" ItemTemplate="{StaticResource AllTemplate}"
                           DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown" ContextRequested="List_ContextRequested" />
             </Grid>
         </Grid>

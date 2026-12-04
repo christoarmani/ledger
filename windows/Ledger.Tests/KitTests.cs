@@ -1,6 +1,8 @@
 using LedgerKit;
 using uniffi.ledger_core;
 
+/// Format.DateStyle is one setting for the whole app, so the tests that change it or read dates don't run side by side.
+[Collection("Format.DateStyle")]
 public class FormatTests
 {
     [Theory]
@@ -30,11 +32,28 @@ public class FormatTests
         finally { System.Globalization.CultureInfo.CurrentCulture = was; }
     }
 
+    /// The small rules every register and list shares (review step 29).
+    [Fact]
+    public void ColumnTexts()
+    {
+        Assert.Equal("c", Format.Clr(uniffi.ledger_core.Cleared.Cleared));
+        Assert.Equal("R", Format.Clr(uniffi.ledger_core.Cleared.Reconciled));
+        Assert.Equal("", Format.Clr(uniffi.ledger_core.Cleared.None));
+        Assert.Equal(("842.17", ""), Format.Columns(-84217));
+        Assert.Equal(("", "1,234.56"), Format.Columns(123456));
+        Assert.Equal(("", ""), Format.Columns(0));
+        Assert.Equal(("0.00", ""), Format.Columns(0, zeroIsPayment: true));
+        Assert.Equal(("", "5.00"), Format.Columns(500, zeroIsPayment: true));
+        Assert.Equal("Old Savings (closed)", Format.AccountName("Old Savings", closed: true));
+        Assert.Equal("Checking", Format.AccountName("Checking", closed: false));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today), Format.Today);
+    }
+
     [Theory]
     [InlineData("11/30/2026", "2026-11-30")]
     [InlineData("1/4/27", "2027-01-04")]
     [InlineData(" 2/29/2028 ", "2028-02-29")]
-    [InlineData("3/5", "2026-03-05")]
+    [InlineData("3/5", "2027-03-05")] // the nearest 5 March to 1 December 2026
     [InlineData("2027/1/4", "2027-01-04")]
     [InlineData("99999999999/1/4", null)]
     [InlineData("2/29/2027", null)]
@@ -44,6 +63,31 @@ public class FormatTests
     [InlineData("", null)]
     public void ParseDate(string text, string? iso) =>
         Assert.Equal(iso, Format.ParseDate(text, new DateOnly(2026, 12, 1)) is { } d ? Format.Iso(d) : null);
+
+    /// The edges of a typed date (review step 51): no year near New Year, a two-digit year far ahead, and 29 February.
+    [Theory]
+    [InlineData("12/30", "2027-01-02", "2026-12-30")]
+    [InlineData("1/3", "2026-12-30", "2027-01-03")]
+    [InlineData("2/29", "2027-01-10", "2028-02-29")]
+    [InlineData("1/4/99", "2026-12-04", "1999-01-04")]
+    [InlineData("1/4/36", "2026-12-04", "2036-01-04")]
+    [InlineData("2/29/2028", "2026-12-04", "2028-02-29")]
+    [InlineData("2/29/2027", "2026-12-04", null)]
+    [InlineData("2/29/2100", "2026-12-04", null)]
+    public void DateEdges(string text, string today, string? iso) =>
+        Assert.Equal(iso, Format.ParseDate(text, DateOnly.ParseExact(today, "yyyy-MM-dd")) is { } d ? Format.Iso(d) : null);
+
+    /// With the year first, three short parts are YY/M/D.
+    [Theory]
+    [InlineData("1/2/26", "2001-02-26")]
+    [InlineData("26/3/7", "2026-03-07")]
+    [InlineData("1/2/2026", "2026-01-02")]
+    public void DateEdgesYearFirst(string text, string iso)
+    {
+        Format.DateStyle = DateStyle.YearFirst;
+        try { Assert.Equal(iso, Format.ParseDate(text, new DateOnly(2026, 12, 4)) is { } d ? Format.Iso(d) : null); }
+        finally { Format.DateStyle = DateStyle.Short; }
+    }
 
     /// The register's amount fields use the core's parser.
     [Theory]
@@ -67,7 +111,7 @@ public class FormatTests
     [InlineData(DateStyle.Padded, "01/04/2027", "03/05/27", "2027-03-05")]
     [InlineData(DateStyle.YearFirst, "2027/01/04", "27/3/5", "2027-03-05")]
     [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5/2027", "2027-03-05")]
-    [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5", "2026-03-05")]
+    [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5", "2027-03-05")]
     public void DateStyles(DateStyle style, string shown, string typed, string iso)
     {
         var today = new DateOnly(2026, 12, 1);
@@ -93,6 +137,25 @@ public class SyncedFolderTests
     [InlineData(@"C:\Users\dad\OneDriveOther\Dad.ldg", null)]
     [InlineData(@"C:\Users\dad\Ledger\Dad.ldg", null)]
     public void ServiceFor(string path, string? service) => Assert.Equal(service, SyncedFolders.ServiceFor(path, Roots));
+
+    [Theory]
+    [InlineData("""{"personal": {"path": "D:/Dropbox"}, "business": {"path": "E:/Work Dropbox"}}""", "D:/Dropbox|E:/Work Dropbox")]
+    [InlineData("""[1, 2]""", "")]
+    [InlineData("""{"personal": {"path": 5}, "business": {"path": "E:/B"}}""", "E:/B")]
+    [InlineData("""{"personal": "D:/Dropbox"}""", "")]
+    [InlineData("""{"personal": {"path": null}}""", "")]
+    [InlineData("""not json""", "")]
+    [InlineData("", "")]
+    public void DropboxInfoNeverThrows(string json, string paths)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ledger-dropbox-{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(file, json);
+            Assert.Equal(paths, string.Join("|", SyncedFolders.DropboxPaths(file)));
+        }
+        finally { File.Delete(file); }
+    }
 }
 
 public class PrefsTests
@@ -103,16 +166,31 @@ public class PrefsTests
         var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
         try
         {
-            new Prefs { LastFile = @"C:\x\Dad.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false }.Save(path);
+            new Prefs { LastFile = @"C:\x\Dad.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
+                Window = new WindowPlace(-1910, 20, 1500, 900, true) }.Save(path);
             var p = Prefs.Load(path);
+            Assert.Equal(new WindowPlace(-1910, 20, 1500, 900, true), p.Window);
             Assert.Equal((@"C:\x\Dad.ldg", TextSize.Large, true, false, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance, p.ShowReconciledDates));
             Assert.Equal(DateStyle.YearFirst, p.DateStyle);
             File.WriteAllText(path, "{}"); // saved before the setting existed
             Assert.Equal(DateStyle.Short, Prefs.Load(path).DateStyle);
             Assert.True(Prefs.Load(path).ShowEndingBalance);
             Assert.True(Prefs.Load(path).ShowReconciledDates);
+            Assert.Null(Prefs.Load(path).Window); // the first time: 1200 × 800
             File.WriteAllText(path, "{ not json");
             Assert.Null(Prefs.Load(path).LastFile);
+            // Half written (the PC went off while saving), empty, or a value of the wrong kind: the defaults, never a crash
+            // (review step 51).
+            new Prefs { LastFile = "Dad.ldg", TextSize = TextSize.Large }.Save(path);
+            var whole = File.ReadAllText(path);
+            File.WriteAllText(path, whole[..(whole.Length / 2)]);
+            Assert.Equal((null, TextSize.Medium), (Prefs.Load(path).LastFile, Prefs.Load(path).TextSize));
+            File.WriteAllText(path, "");
+            Assert.Null(Prefs.Load(path).LastFile);
+            File.WriteAllText(path, "null");
+            Assert.Null(Prefs.Load(path).LastFile);
+            File.WriteAllText(path, """{ "LastFile": 7, "TextSize": "Huge" }""");
+            Assert.Equal(TextSize.Medium, Prefs.Load(path).TextSize);
             Assert.Null(Prefs.Load(path + ".missing").LastFile);
         }
         finally { File.Delete(path); }
@@ -373,8 +451,7 @@ public class CoreTests
             Assert.Equal((null, sav), (One("To savings").CategoryId, One("To savings").TransferAccountId));
             f.DeletePayee(One("To savings").Id);
 
-            f.SetSetting("payees.auto_delete_months", "12");
-            Assert.Equal(1u, f.ApplyPayeeAutoDelete("2026-12-02"));
+            Assert.Equal(1u, f.DeleteUnusedPayees(12, "2026-12-02"));
             Assert.Equal("Gas & Go", f.Payees("").Single().Name);
             Assert.Contains(f.RegisterLines(chk), r => r.Payee == "Old Shop"); // entries keep their payee
             f.Undo();

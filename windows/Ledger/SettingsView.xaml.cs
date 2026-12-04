@@ -1,5 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.Storage.Pickers;
@@ -20,16 +21,17 @@ public sealed partial class SettingsView : UserControl, IFilePage
 
     LedgerFile IFilePage.File => _file;
 
-    static string Today => Format.Iso(DateOnly.FromDateTime(DateTime.Today));
+    static string Today => Format.Iso(Format.Today);
 
     internal SettingsView(LedgerFile file, MainWindow window)
     {
         InitializeComponent();
         _file = file;
         _window = window;
-        NameText.Text = Path.GetFileName(file.Path());
-        PathText.Text = Path.GetDirectoryName(file.Path());
-        VersionText.Text = MainWindow.Versions;
+        FileRow.Title = Path.GetFileName(file.Path());
+        FileRow.Description = Path.GetDirectoryName(file.Path()) ?? "";
+        VersionRow.Description = MainWindow.Versions;
+        AutomationProperties.SetLiveSetting(UpdateRow.DescriptionText, AutomationLiveSetting.Polite);
         ShowPrefs();
         ShowUpdate();
         Loaded += (_, _) => Reload();
@@ -74,9 +76,9 @@ public sealed partial class SettingsView : UserControl, IFilePage
         var (text, checking, ready) = _window.UpdateState;
         UpdateButton.IsEnabled = !checking;
         UpdateButton.Content = ready ? "Restart Now" : "Check for Updates";
-        if (UpdateText.Text == text) return;
-        UpdateText.Text = text;
-        FrameworkElementAutomationPeer.CreatePeerForElement(UpdateText).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        if (UpdateRow.Description == text) return;
+        UpdateRow.Description = text;
+        FrameworkElementAutomationPeer.CreatePeerForElement(UpdateRow.DescriptionText).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     async void Update_Click(object sender, RoutedEventArgs e)
@@ -102,8 +104,8 @@ public sealed partial class SettingsView : UserControl, IFilePage
         {
             var status = _file.BackupStatus(Today);
             var folder = _file.Setting("backup.folder");
-            LastText.Text = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.";
-            FolderText.Text = folder is null ? "No folder chosen" : $"Folder: {folder}";
+            BackupRow.Description = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.\n"
+                + (folder is null ? "No folder chosen" : $"Folder: {folder}");
             var payees = _file.Payees("").Length;
             PayeesText.Text = $"{Format.Count(payees, "payee", "payees")} remembered for autofill";
             var categories = _file.Categories("", CategoryFilter.All).Count(c => c.Kind != "transfer");

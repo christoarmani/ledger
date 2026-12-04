@@ -17,12 +17,7 @@ sealed partial class ScheduleEditor : Dialog
     static readonly string[] LineFields = ["Account", "Pay to/receive from", "Category", "Amount"];
 
     /// `Was` is the saved line, whose check number and memos (not shown here) are kept.
-    sealed record Line(Grid Row, ComboBox Account, AutoSuggestBox Payee, AutoSuggestBox Category, TextBox Amount, ScheduleLine? Was)
-    {
-        /// A saved line with more than one split; its splits stay as they are and the editor shows the total.
-        internal SplitInput[]? KeptSplits => Was is { Splits.Length: not 1 } ? Was.Splits : null;
-        internal bool IsBlank => Payee.Text.Trim().Length == 0 && Category.Text.Trim().Length == 0 && Amount.Text.Trim().Length == 0;
-    }
+    sealed record Line(Grid Row, ComboBox Account, AutoSuggestBox Payee, AutoSuggestBox Category, TextBox Amount, ScheduleLine? Was);
 
     readonly LedgerFile _file;
     readonly Names _names;
@@ -38,16 +33,14 @@ sealed partial class ScheduleEditor : Dialog
     readonly TextBox _due = new() { Header = "Next due" };
     readonly CheckBox _active = new() { Content = "Active", IsChecked = true };
     readonly StackPanel _rows = new() { Spacing = 6 };
-    readonly TextBlock _error = new() { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
     internal bool Saved { get; private set; }
     internal bool Deleted { get; private set; }
 
     internal static string FrequencyName(Frequency f) => f == Frequency.Biweekly ? "Every 2 weeks" : f.ToString();
 
-    internal ScheduleEditor(XamlRoot root, LedgerFile file, Schedule? schedule)
+    internal ScheduleEditor(XamlRoot root, LedgerFile file, Schedule? schedule) : base(root, schedule is null ? "New Schedule" : "Edit Schedule", "Save")
     {
-        XamlRoot = root;
         _file = file;
         _schedule = schedule;
         _names = new Names(file);
@@ -55,17 +48,21 @@ sealed partial class ScheduleEditor : Dialog
         _accounts = file.Accounts().Where(a => !a.Closed || schedule?.Input.Lines.Any(l => l.AccountId == a.Id) == true).ToArray();
         _kind = schedule?.Input.Kind ?? "bill";
 
-        Title = schedule is null ? "New Schedule" : "Edit Schedule";
-        PrimaryButtonText = "Save";
-        CloseButtonText = "Cancel";
-        DefaultButton = ContentDialogButton.Primary;
         Resources["ContentDialogMaxWidth"] = 820d;
         PrimaryButtonClick += Save;
+        SecondaryButtonClick += (_, args) => { if (_asked is { } a) Commit(a.Input, args); };
+        // Cancel or Esc on the question goes back to the schedule, like Reconcile's question.
+        Closing += (_, args) =>
+        {
+            if (_asked is null || args.Result != ContentDialogResult.None) return;
+            args.Cancel = true;
+            Back();
+        };
 
         _name.Text = schedule?.Input.Name ?? "";
         _type.SelectedIndex = Array.IndexOf(Kinds, _kind);
         _frequency.SelectedIndex = Array.IndexOf(Frequencies, schedule?.Input.Frequency ?? Frequency.Monthly);
-        _due.Text = schedule is null ? Format.Date(DateOnly.FromDateTime(DateTime.Today)) : Format.Date(schedule.Input.NextDue);
+        _due.Text = schedule is null ? Format.Date(Format.Today) : Format.Date(schedule.Input.NextDue);
         _active.IsChecked = schedule?.Input.Active ?? true;
         foreach (var l in schedule?.Input.Lines ?? []) AddLine(l.AccountId, l);
         if (_lines.Count == 0) AddLine(null, null);
@@ -95,15 +92,9 @@ sealed partial class ScheduleEditor : Dialog
         if (schedule is not null) foot.Children.Add(DeleteButton(schedule));
 
         var panel = new StackPanel { Spacing = 16, Width = 700 };
-        foreach (var e in new UIElement[] { _name, _type, when, lines, foot, _error }) panel.Children.Add(e);
+        foreach (var e in new UIElement[] { _name, _type, when, lines, foot, Error }) panel.Children.Add(e);
         Content = panel;
         Opened += (_, _) => _name.Focus(FocusState.Keyboard);
-    }
-
-    void ShowProblem(string text)
-    {
-        _error.Text = text;
-        _error.Visibility = Visibility.Visible;
     }
 
     /// Deletes at once, like Delete on the Scheduled page, which then shows the bar with Undo.
@@ -114,7 +105,7 @@ sealed partial class ScheduleEditor : Dialog
         {
             if (Deleted) return; // a double-click
             try { _file.DeleteSchedule(schedule.Id); }
-            catch (LedgerException e) { ShowProblem(e.Message); return; }
+            catch (LedgerException e) { Error.Text = e.Message; return; }
             Deleted = true;
             Hide();
         };
@@ -135,7 +126,7 @@ sealed partial class ScheduleEditor : Dialog
         var account = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = _accounts.Select(a => a.Name).ToList() };
         account.SelectedIndex = _accounts.Length == 0 ? -1 : Math.Max(0, Array.FindIndex(_accounts, a => a.Id == accountId));
         var payee = new AutoSuggestBox { Text = was?.Payee ?? "", UpdateTextOnSelect = true };
-        Typeahead.Add(payee, q => Suggestions.For(_payees, q));
+        Typeahead.Add(payee, q => Typeahead.Suggest(_payees, q));
         var category = new AutoSuggestBox { UpdateTextOnSelect = true };
         CategoryArrow.Add(category, () => _names.All(account.SelectedIndex < 0 ? null : _accounts[account.SelectedIndex].Id));
         var amount = new TextBox { PlaceholderText = "0.00", TextAlignment = TextAlignment.Right };
@@ -144,8 +135,8 @@ sealed partial class ScheduleEditor : Dialog
         if (was is not null)
         {
             var total = was.Splits.Sum(s => s.AmountCents);
-            amount.Text = Format.Money(_kind == "group" ? total : Math.Abs(total));
-            if (line.KeptSplits is not null)
+            amount.Text = Format.Money(Entries.Shown(_kind, total));
+            if (was.Splits.Length != 1)
             {
                 category.PlaceholderText = "--Split--";
                 category.IsEnabled = amount.IsEnabled = false;
@@ -166,19 +157,16 @@ sealed partial class ScheduleEditor : Dialog
         _lines.Add(line);
     }
 
-    /// Bill and Income keep exactly one line; Group always ends with a blank line to type into.
+    /// The lines that count: Bill and Income have one; a Group has all of them.
+    IEnumerable<Line> Shown => _kind == "group" ? _lines : _lines.Take(1);
+
+    /// Bill and Income show exactly one line; Group always ends with a blank line to type into. A Group's other lines are only
+    /// hidden while it is a Bill or Income, so clicking Group again brings them back.
     void FitLines()
     {
         if (_lines.Count == 0) return;
-        if (_kind != "group")
-        {
-            while (_lines.Count > 1)
-            {
-                _rows.Children.Remove(_lines[^1].Row);
-                _lines.RemoveAt(_lines.Count - 1);
-            }
-        }
-        else if (_lines[^1].Payee.Text.Length > 0 || _lines[^1].Amount.Text.Length > 0)
+        for (var i = 1; i < _lines.Count; i++) _lines[i].Row.Visibility = _kind == "group" ? Visibility.Visible : Visibility.Collapsed;
+        if (_kind == "group" && (_lines[^1].Payee.Text.Length > 0 || _lines[^1].Amount.Text.Length > 0))
         {
             var i = _lines[^1].Account.SelectedIndex;
             AddLine(i < 0 ? null : _accounts[i].Id, null);
@@ -191,17 +179,60 @@ sealed partial class ScheduleEditor : Dialog
         if (_type.SelectedIndex < 0 || Kinds[_type.SelectedIndex] is var kind && kind == _kind) return;
         var old = _kind;
         _kind = Kinds[_type.SelectedIndex];
-        if (old == "group" || _kind == "group")
-            foreach (var l in _lines.ToList())
-                if (l.KeptSplits is null && LedgerCoreMethods.ParseMoney(l.Amount.Text) is { } c)
-                    l.Amount.Text = Format.Money(old == "bill" ? -Math.Abs(c) : Math.Abs(c));
+        // Only the first line is shown in a Bill or Income; the hidden ones keep their Group signs.
+        if (_lines[0] is { Was.Splits.Length: 1 } or { Was: null } && LedgerCoreMethods.ParseMoney(_lines[0].Amount.Text) is { } c
+            && Entries.KindChanged(old, _kind, c) is { } shown)
+            _lines[0].Amount.Text = Format.Money(shown);
         FitLines();
     }
 
+    /// The question in place of the schedule, and what it would save; the schedule's own title and content come back on Cancel.
+    (ScheduleInput Input, ScheduleInput Resumed, object Title, object Content)? _asked;
+
     void Save(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
-        args.Cancel = true; // closed below only when it worked
-        if (Input(out var problem) is not { } input) { ShowProblem(problem!); return; }
+        // On the question, the main button is Resume From Today.
+        if (_asked is { } a) { Commit(a.Resumed, args); return; }
+        args.Cancel = true;
+        if (Input(out var problem) is not { } input) { Error.Text = problem!; return; }
+        // Resuming a paused schedule, or a next due date long ago, would enter several entries in one go: ask first
+        // (Chris, 2026-12-04). Entering at launch doesn't ask.
+        var today = Format.Iso(Format.Today);
+        if (LedgerCoreMethods.ScheduleCatchUpCount(input, today) is var count and > 1)
+        {
+            Ask(input, input with { NextDue = LedgerCoreMethods.ScheduleDueFrom(input, today) }, count);
+            return;
+        }
+        Commit(input, args);
+    }
+
+    /// "Enter N missed entries?" with Resume From Today (the default), Enter All N and Cancel, as on the Mac.
+    void Ask(ScheduleInput input, ScheduleInput resumed, ulong count)
+    {
+        _asked = (input, resumed, Title, Content);
+        Title = $"Enter {Format.Count((long)count, "missed entry", "missed entries")}?";
+        Content = new TextBlock
+        {
+            Width = 700,
+            TextWrapping = TextWrapping.Wrap,
+            Text = $"This schedule was due on {Format.Date(input.NextDue)} and hasn't been entered since. Resume From Today skips the missed entries; the next one is {Format.Date(resumed.NextDue)}.",
+        };
+        PrimaryButtonText = "Resume From Today";
+        SecondaryButtonText = $"Enter All {Format.Count((long)count, "", "").Trim()}";
+        if (GetTemplateChild("PrimaryButton") is Button b) b.Focus(FocusState.Keyboard);
+    }
+
+    void Back()
+    {
+        if (_asked is not { } a) return;
+        _asked = null;
+        (Title, Content, PrimaryButtonText, SecondaryButtonText) = (a.Title, a.Content, "Save", "");
+        _due.Focus(FocusState.Keyboard);
+    }
+
+    /// Saves and closes, or shows what went wrong back on the schedule.
+    void Commit(ScheduleInput input, ContentDialogButtonClickEventArgs args)
+    {
         try
         {
             if (_schedule is { } s) _file.EditSchedule(s.Id, input);
@@ -209,42 +240,18 @@ sealed partial class ScheduleEditor : Dialog
             Saved = true;
             args.Cancel = false;
         }
-        catch (LedgerException e) { ShowProblem(e.Message); }
+        catch (LedgerException e)
+        {
+            args.Cancel = true;
+            Back();
+            Error.Text = e.Message;
+        }
     }
 
     /// The core input, or null with `problem` saying what's wrong.
-    ScheduleInput? Input(out string? problem)
-    {
-        var name = _name.Text.Trim();
-        if (name.Length == 0) { problem = "Enter a name."; return null; }
-        if (Format.ParseDate(_due.Text, DateOnly.FromDateTime(DateTime.Today)) is not { } due) { problem = $"Enter the next due date as {Format.DateHint}."; return null; }
-        var lines = new List<ScheduleLine>();
-        foreach (var l in _lines.Where(l => !l.IsBlank))
-        {
-            var payee = l.Payee.Text.Trim();
-            if (l.Account.SelectedIndex < 0) { problem = "Choose an account for each line."; return null; }
-            SplitInput[] splits;
-            if (l.KeptSplits is { } kept) splits = kept;
-            else
-            {
-                if (LedgerCoreMethods.ParseMoney(l.Amount.Text) is not { } cents || cents == 0)
-                {
-                    problem = $"Enter an amount for {(payee.Length == 0 ? "each line" : payee)}.";
-                    return null;
-                }
-                // Bill amounts are payments and Income amounts deposits, whatever sign was typed; Group lines keep their sign.
-                cents = _kind switch { "bill" => -Math.Abs(cents), "income" => Math.Abs(cents), _ => cents };
-                if (_names.Parse(l.Category.Text, out problem) is not { } ids) return null;
-                splits = [new SplitInput(ids.Category, ids.Transfer, cents, l.Was?.Splits[0].Memo ?? "")];
-            }
-            lines.Add(new ScheduleLine(_accounts[l.Account.SelectedIndex].Id, payee, l.Was?.ChkNo ?? "", l.Was?.Memo ?? "", splits));
-        }
-        if (lines.Count == 0) { problem = "Add at least one line."; return null; }
-        problem = null;
-        // anchor_day is the due date's day, so "the 31st" stays the last day in short months. An unchanged due date keeps
-        // the saved one: a schedule on the 31st may be sitting on 2/28.
-        var iso = Format.Iso(due);
-        var anchor = _schedule is { } s && s.Input.NextDue == iso ? s.Input.AnchorDay : (uint)due.Day;
-        return new ScheduleInput(name, _kind, Frequencies[_frequency.SelectedIndex], anchor, iso, _active.IsChecked == true, [.. lines]);
-    }
+    ScheduleInput? Input(out string? problem) =>
+        Entries.Schedule(_name.Text, _kind, Frequencies[_frequency.SelectedIndex], _due.Text, _active.IsChecked == true,
+            Shown.Select(l => new Entries.ScheduleTyped(l.Account.SelectedIndex < 0 ? null : _accounts[l.Account.SelectedIndex].Id,
+                l.Payee.Text, l.Category.Text, l.Amount.Text, l.Was)),
+            _schedule?.Input, _names, Format.Today, out problem);
 }

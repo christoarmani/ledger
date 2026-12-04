@@ -6,7 +6,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
@@ -27,7 +26,7 @@ interface IFilePage
 public sealed partial class MainWindow : Window
 {
     LedgerFile? _file;
-    DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
+    DateOnly _today = Format.Today;
     readonly DispatcherQueueTimer _dateTimer;
     long? _dragId;
     /// The date changed, and the page on screen hasn't been read again since.
@@ -45,7 +44,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(icon);
         // Our own title bar draws no icon unless it is given one.
         Bar.IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) };
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
+        PlaceWindow();
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
         ShowPrefs();
@@ -79,7 +78,7 @@ public sealed partial class MainWindow : Window
         _dateTimer.Interval = TimeSpan.FromMinutes(1);
         _dateTimer.Tick += async (_, _) =>
         {
-            var now = DateOnly.FromDateTime(DateTime.Today);
+            var now = Format.Today;
             if (_file is null) return;
             if (now != _today)
             {
@@ -94,7 +93,37 @@ public sealed partial class MainWindow : Window
         _dateTimer.Start();
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
-        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); };
+        Closed += (_, _) => { _dateTimer.Stop(); _file?.Dispose(); SavePlace(); };
+    }
+
+    /// The window's normal size and place, kept while it is maximized or minimized.
+    Windows.Graphics.RectInt32 _normal;
+
+    /// Where the window was last closed (review step 38); 1200 × 800 the first time. A place on a screen that is no longer
+    /// there keeps only the size, and Windows chooses where.
+    void PlaceWindow()
+    {
+        if (Prefs.Window is { Width: > 0, Height: > 0 } w)
+        {
+            var rect = new Windows.Graphics.RectInt32(w.X, w.Y, w.Width, w.Height);
+            if (DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not null) AppWindow.MoveAndResize(rect);
+            else AppWindow.Resize(new Windows.Graphics.SizeInt32(w.Width, w.Height));
+            if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
+        }
+        else AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
+        _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        AppWindow.Changed += (_, e) =>
+        {
+            if ((e.DidPositionChange || e.DidSizeChange) && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+                _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        };
+    }
+
+    void SavePlace()
+    {
+        Prefs.Window = new WindowPlace(_normal.X, _normal.Y, _normal.Width, _normal.Height,
+            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized });
+        Prefs.Save();
     }
 
     /// The part of a control's template with this name.
@@ -179,7 +208,7 @@ public sealed partial class MainWindow : Window
         Prefs.Save();
         SetTitle($"Ledger — {Path.GetFileName(file.Path())}");
         Nav.IsPaneVisible = true;
-        _today = DateOnly.FromDateTime(DateTime.Today);
+        _today = Format.Today;
         await RunDailyTasks();
         Refresh(); // nothing is selected yet, so it shows the first account
     }
@@ -218,7 +247,9 @@ public sealed partial class MainWindow : Window
     /// Where to put a new file, after the synced-folder warning. Never an existing file.
     async Task<string?> PickNewFile(string title, string button)
     {
+        // The picker starts in the Ledger folder, which is made for it if need be, and taken away again if nothing went in it.
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Ledger");
+        var made = !Directory.Exists(folder);
         Directory.CreateDirectory(folder);
         var picker = new FileSavePicker(AppWindow.Id)
         {
@@ -227,9 +258,18 @@ public sealed partial class MainWindow : Window
             DefaultFileExtension = ".ldg",
             Title = title,
             CommitButtonText = button,
+            // An existing file is never replaced, so the picker mustn't offer to (review step 42); the message below says so.
+            ShowOverwritePrompt = false,
         };
         picker.FileTypeChoices.Add("Ledger file", [".ldg"]);
-        if (await picker.PickSaveFileAsync() is not { } result) return null;
+        var result = await picker.PickSaveFileAsync();
+        var usedFolder = result is not null && string.Equals(Path.GetDirectoryName(result.Path), folder, StringComparison.OrdinalIgnoreCase);
+        if (made && !usedFolder && !Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            try { Directory.Delete(folder); }
+            catch (IOException) { } // only tidying up
+        }
+        if (result is null) return null;
         if (!await SyncedFolderOk(result.Path, $"{button} Anyway")) return null;
         if (File.Exists(result.Path))
         {
@@ -258,7 +298,7 @@ public sealed partial class MainWindow : Window
         if (await picker.PickSingleFileAsync() is not { } qif) return;
         if (await PickNewFile("Save Your New Ledger File", "Save") is not { } path) return;
         ImportResult imported;
-        try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(DateOnly.FromDateTime(DateTime.Today)))); }
+        try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(Format.Today))); }
         catch (Exception ex) { await Dialogs.Error(Root, "Couldn't import this export", ex); return; } // any kind: the export can hold anything
 
         var check = new ImportCheckDialog(Root, imported.Report);
@@ -307,7 +347,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileSavePicker(AppWindow.Id)
         {
             // Not the automatic backup's name: those are cleaned up after 30.
-            SuggestedFileName = $"Backup {Format.Iso(DateOnly.FromDateTime(DateTime.Today))}",
+            SuggestedFileName = $"Backup {Format.Iso(Format.Today)}",
             DefaultFileExtension = ".ldg",
             CommitButtonText = "Back Up",
         };
@@ -328,24 +368,21 @@ public sealed partial class MainWindow : Window
     internal async void Export_Click(object sender, RoutedEventArgs e)
     {
         if (_file is not { } file) return;
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = Format.Today;
         var accounts = file.Accounts();
         var account = new ComboBox { Header = "Account", HorizontalAlignment = HorizontalAlignment.Stretch };
         account.Items.Add("All accounts");
-        foreach (var a in accounts) account.Items.Add(a.Closed ? $"{a.Name} (closed)" : a.Name);
+        foreach (var a in accounts) account.Items.Add(Format.AccountName(a.Name, a.Closed));
         account.SelectedIndex = 0;
         var from = new TextBox { Header = "From", Text = Format.Date(new DateOnly(today.Year, 1, 1)) };
         var to = new TextBox { Header = "To", Text = Format.Date(new DateOnly(today.Year, 12, 31)) };
         DateOnly first = default, last = default;
-        var failed = new TextBlock { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-        void Failed(string text) => (failed.Text, failed.Visibility) = (text, Visibility.Visible);
         var form = Dialogs.FormDialog(Root, "Export CSV", "Export…", () =>
         {
-            failed.Visibility = Visibility.Collapsed;
             if (Format.ParseDate(from.Text, today) is not { } f || Format.ParseDate(to.Text, today) is not { } t) return $"Enter the dates as {Format.DateHint}.";
             (first, last) = (f, t);
             return f > t ? "The From date is after the To date." : null;
-        }, account, from, to, failed);
+        }, account, from, to);
         while (await form.ShowAsync() == ContentDialogResult.Primary)
         {
             var one = account.SelectedIndex > 0 ? accounts[account.SelectedIndex - 1] : null;
@@ -358,14 +395,14 @@ public sealed partial class MainWindow : Window
             };
             picker.FileTypeChoices.Add("CSV file", [".csv"]);
             if (await picker.PickSaveFileAsync() is not { } result) continue;
-            if (IsOpenFile(result.Path)) { Failed("That's the file you have open. Pick another name."); continue; }
+            if (IsOpenFile(result.Path)) { form.Error.Text = "That's the file you have open. Pick another name."; continue; }
             try
             {
                 var rows = file.ExportCsv(result.Path, one?.Id, Format.Iso(first), Format.Iso(last));
                 Notice.Saved("Exported", $"{Format.Count(rows, "row", "rows")} saved as {result.Path}.", result.Path);
                 return;
             }
-            catch (LedgerException ex) { Failed($"Couldn't export. {ex.Message}"); }
+            catch (LedgerException ex) { form.Error.Text = $"Couldn't export. {ex.Message}"; }
         }
     }
 
@@ -407,7 +444,7 @@ public sealed partial class MainWindow : Window
             $"Syncing can damage a Ledger file while it is open. Keep your file in a folder that isn't synced, such as the Ledger folder in your user folder. Backups can still go to any folder.",
             goAhead, "Choose Another Folder");
 
-    /// Launch and date-change jobs: scheduled entries and the daily backup. Payee auto-delete runs on the Payees page.
+    /// Launch and date-change jobs: scheduled entries and the daily backup. Delete Unused Payees runs only from the Payees page.
     async Task RunDailyTasks()
     {
         if (_file is null) return;
@@ -453,6 +490,18 @@ public sealed partial class MainWindow : Window
         if (_file is null) return;
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
+        // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).
+        var shape = string.Join("\n", accounts.Select(a => $"{a.Id}|{a.Name}|{a.Kind}|{a.Closed}|{a.LastReconciledOn}").Prepend($"{Prefs.ShowReconciledDates}|{Format.DateStyle}"));
+        if (shape == _sidebarShape && _file == _sidebarFile)
+        {
+            foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var text)) ShowBalance(text, _file.EndingBalance(a.Id));
+            ShowBackupStatus(settings: false);
+            if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true);
+            return;
+        }
+        _sidebarShape = shape;
+        _sidebarFile = _file;
+        _balances.Clear();
         Nav.MenuItems.Clear();
         foreach (var (title, kinds) in new[] { ("Spending", new[] { AccountKind.Checking, AccountKind.Cash }), ("Savings", [AccountKind.Savings]), ("Credit", [AccountKind.Credit]) })
         {
@@ -473,6 +522,17 @@ public sealed partial class MainWindow : Window
         // The page on screen is gone (its account was closed or deleted) or nothing was shown yet.
         if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectFirstAccount(); }
         else if (reloadView) ShowPage(keep.Tag, force: true);
+    }
+
+    /// What the sidebar's account items were made from, and their balance text by account.
+    string? _sidebarShape;
+    LedgerFile? _sidebarFile;
+    readonly Dictionary<long, TextBlock> _balances = [];
+
+    static void ShowBalance(TextBlock text, long cents)
+    {
+        text.Text = Format.Money(cents);
+        text.Style = cents < 0 ? TextStyles.Negative : null;
     }
 
     /// The sidebar's backup line, only there when something needs doing. `settings` also reads the Settings page again.
@@ -496,10 +556,10 @@ public sealed partial class MainWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
         grid.RowDefinitions.Add(new RowDefinition());
-        grid.Children.Add(new TextBlock { Text = a.Closed ? $"{a.Name} (closed)" : a.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-        var cents = _file!.EndingBalance(a.Id);
-        var balance = new TextBlock { Text = Format.Money(cents) };
-        if (cents < 0) balance.Style = TextStyles.Negative;
+        grid.Children.Add(new TextBlock { Text = Format.AccountName(a.Name, a.Closed), TextTrimming = TextTrimming.CharacterEllipsis });
+        var balance = new TextBlock();
+        ShowBalance(balance, _file!.EndingBalance(a.Id));
+        _balances[a.Id] = balance;
         Grid.SetColumn(balance, 1);
         grid.Children.Add(balance);
         if (Prefs.ShowReconciledDates && a.LastReconciledOn is { } r)
@@ -515,7 +575,15 @@ public sealed partial class MainWindow : Window
         item.DragOver += (_, e) => e.AcceptedOperation = _dragId is { } d && d != a.Id ? DataPackageOperation.Move : DataPackageOperation.None;
         item.Drop += (_, _) => MoveAccount(a.Id);
 
+        // Made when it is opened, not with every sidebar item.
         var menu = new MenuFlyout();
+        menu.Opening += (_, _) => { if (menu.Items.Count == 0) FillAccountMenu(menu, a); };
+        item.ContextFlyout = menu;
+        return item;
+    }
+
+    void FillAccountMenu(MenuFlyout menu, Account a)
+    {
         menu.Items.Add(MenuItem("Rename…", () => RenameAccount(a)));
         // The type decides which group the account is listed in.
         var types = new MenuFlyoutSubItem { Text = "Account Type" };
@@ -536,8 +604,6 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
-        item.ContextFlyout = menu;
-        return item;
     }
 
     static MenuFlyoutItem MenuItem(string text, Action click)
@@ -594,13 +660,22 @@ public sealed partial class MainWindow : Window
         var file = _file;
         Main.Content = tag switch
         {
-            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
+            long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => Main.Content is AccountView v && v.AccountId == id && v.OpenFile == file
+                ? Kept(v, a.Name)
+                : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
             "scheduled" => Keep(file, () => new ScheduledView(file, () => Refresh(reloadView: false), GoTo)),
             "payees" => Keep(file, () => new PayeesView(file, () => Refresh(reloadView: false))),
             "categories" => Keep(file, () => new CategoriesView(file, () => Refresh(reloadView: false))),
             "settings" => Keep(file, () => new SettingsView(file, this)),
             _ => null,
         };
+    }
+
+    /// The register on screen is kept too, so Undo doesn't move it to the bottom, clear its search or leave Reconcile (review step 16).
+    static AccountView Kept(AccountView view, string name)
+    {
+        view.Refresh(name);
+        return view;
     }
 
     /// A page already on screen is kept, so Undo doesn't lose its tab, search or selection.
@@ -622,6 +697,7 @@ public sealed partial class MainWindow : Window
         _reselecting = true;
         Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, accountId));
         _reselecting = false;
+        Main.Content = null; // a new register, without the search that found the entry
         ShowPage(accountId, force: true);
         if (Main.Content is AccountView v) v.JumpTo = txnId;
     }
@@ -655,7 +731,7 @@ public sealed partial class MainWindow : Window
             });
             foreach (var a in group)
             {
-                var b = new CheckBox { Content = a.Closed ? $"{a.Name} (closed)" : a.Name, Tag = a.Id };
+                var b = new CheckBox { Content = Format.AccountName(a.Name, a.Closed), Tag = a.Id };
                 b.Click += (_, _) => all.IsChecked = boxes.All(x => x.IsChecked == true) ? true : boxes.Any(x => x.IsChecked == true) ? null : false;
                 boxes.Add(b);
                 list.Children.Add(b);

@@ -31,8 +31,10 @@ public sealed class ScheduleItem
     public string Account { get; init; } = "";
     /// One of these is filled in, by the sign; on All a Group goes by its total.
     internal long Cents { get; init; }
-    public string Payment => Cents < 0 ? Format.Money(-Cents) : "";
-    public string Deposit => Cents > 0 ? Format.Money(Cents) : "";
+    public string Payment => Format.Columns(Cents).Payment;
+    public string Deposit => Format.Columns(Cents).Deposit;
+    public override string ToString() => Rows.Spoken(Status, Name, Payee, Account, Type, Method, Frequency, Date,
+        Payment.Length > 0 ? $"payment {Payment}" : Deposit.Length > 0 ? $"deposit {Deposit}" : "");
 }
 
 /// Wireframes 7 and 8, like ScheduledView in mac/Ledger/Scheduled.swift, but opening on All (Chris, 2026-12-02).
@@ -54,6 +56,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         File = file;
         _changed = changed;
         _goTo = goTo;
+        Rows.Headings(MonthHeader, AllHeader);
         Loaded += (_, _) => Reload();
     }
 
@@ -109,7 +112,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
     static string PayeeOf(ScheduleInput s)
     {
         var payees = s.Lines.Select(l => l.Payee).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return payees.Count > 1 ? $"{payees.Count} payees" : payees.FirstOrDefault() ?? "";
+        return payees.Count > 1 ? Format.Count(payees.Count, "payee", "payees") : payees.FirstOrDefault() ?? "";
     }
 
     void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -237,7 +240,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         if (!editor.Saved && !editor.Deleted) return;
         // A schedule due today or earlier is entered right away, as it would be at the next launch. Not after a delete, which
         // must stay the latest change for Undo.
-        try { if (editor.Saved) File.RunDueSchedules(Format.Iso(DateOnly.FromDateTime(DateTime.Today))); }
+        try { if (editor.Saved) File.RunDueSchedules(Format.Iso(Format.Today)); }
         catch (LedgerException e) { await Dialogs.Error(XamlRoot, "Couldn't enter the due schedules", e); }
         _changed();
         Reload();

@@ -25,6 +25,7 @@ public sealed partial class CategoryItem : INotifyPropertyChanged
     /// Hidden categories are faded, except for the tick box.
     public double Opacity => Hidden ? 0.6 : 1;
     public event PropertyChangedEventHandler? PropertyChanged;
+    public override string ToString() => Rows.Spoken(Name, Type, Description, Hidden ? "hidden" : "");
 }
 
 /// Wireframe 11, like CategoriesView in mac/Ledger/PayeesCategories.swift.
@@ -44,7 +45,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         Rows.Setup(List);
         _file = file;
         _changed = changed;
-        Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Rows.Headings(Header);
         Loaded += (_, _) => Reload();
     }
 

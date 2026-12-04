@@ -16,6 +16,7 @@ namespace Ledger;
 public sealed partial class AccountView : UserControl
 {
     readonly LedgerFile _file;
+    internal LedgerFile OpenFile => _file;
     readonly Action _sidebarChanged;
     readonly Action _undo;
     public long AccountId { get; }
@@ -31,7 +32,8 @@ public sealed partial class AccountView : UserControl
     string? _nextCheck;
     /// The search text the register on screen was filtered by.
     string _filter = "";
-    /// The date of the last new entry saved in any register, so a batch of older entries keeps its date.
+    /// The date of the last new entry saved in any register, so a batch of older (or future) entries keeps its date. An entry
+    /// dated today leaves null, so new rows follow the calendar past midnight.
     /// Kept in memory only: after a restart new entries start at today.
     static string? _lastNewDate;
 
@@ -56,7 +58,7 @@ public sealed partial class AccountView : UserControl
             e.Handled = true;
             CancelEdit();
         };
-        Header.Loaded += (_, _) => { foreach (var t in Header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
+        Rows.Headings(Header);
         Loaded += (_, _) =>
         {
             var id = JumpTo;
@@ -94,8 +96,20 @@ public sealed partial class AccountView : UserControl
 
     // ---- Loading ----
 
-    /// Reads the register again. Scrolls to `showId` if given, otherwise to the blank new row at the bottom.
-    public void Reload(long? showId = null)
+    /// Reads the file again after a change made outside the register, such as Undo, and keeps the place: the search, the
+    /// scroll position and the selected entry stay, and so does the reconcile page while its reconcile is still open.
+    internal void Refresh(string name)
+    {
+        NameText.Text = name;
+        if (Content is ReconcileView reconcile) { reconcile.Reload(); return; }
+        // At the bottom it stays at the bottom, on the new row, as after a save.
+        if (Scroller(List) is not { } view || view.VerticalOffset >= view.ScrollableHeight - 1) { Reload(); return; }
+        Reload(keep: (view.VerticalOffset, (List.SelectedItem as ReadItem)?.Id));
+    }
+
+    /// Reads the register again. Scrolls to `showId` if given, otherwise to the blank new row at the bottom; `keep` instead
+    /// goes back to a scroll position, with an entry selected.
+    public void Reload(long? showId = null, (double Offset, long? Selected)? keep = null)
     {
         var sw = Stopwatch.StartNew();
         try
@@ -105,27 +119,39 @@ public sealed partial class AccountView : UserControl
             // Transfers go from this account, so it must be open, with another open one to send to.
             var open = _file.Accounts().Where(a => !a.Closed).ToArray();
             TransferButton.IsEnabled = open.Length >= 2 && open.Any(a => a.Id == AccountId);
-            _nextCheck = _file.NextCheckNumber(AccountId);
-            var balance = _file.EndingBalance(AccountId);
+            // Both from the rows, as the core works them out: the highest all-digit check number plus one, and the last running balance.
+            _nextCheck = _rows.Select(r => r.ChkNo).Where(c => c.Length is > 0 and < 18 && c.All(char.IsAsciiDigit)).Select(long.Parse)
+                .DefaultIfEmpty(-1).Max() is var max and >= 0 ? (max + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            var balance = _rows.Length == 0 ? 0 : _rows[^1].BalanceCents;
             BalanceText.Text = Format.Money(balance);
             BalanceText.Style = balance < 0 ? TextStyles.Negative : null;
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this account", e); return; }
-        Show(showId);
+        Show(showId, keep: keep);
         ShowFound();
         Log($"register: {_rows.Length} rows shown in {sw.ElapsedMilliseconds} ms");
     }
 
     /// Fills the list from the loaded rows and the filter, with a blank new row at the end. The new row takes the
     /// cursor unless an entry is being shown or the user is typing in the filter.
-    void Show(long? showId = null, bool focusNewRow = true)
+    void Show(long? showId = null, bool focusNewRow = true, (double Offset, long? Selected)? keep = null)
     {
         var f = _filter = FilterBox.Text.Trim();
         var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r, f));
         _items = new ObservableCollection<object>(shown.Select(Read));
         _edit = null;
         List.ItemsSource = _items;
-        AddNewRow(focus: showId is null && focusNewRow);
+        AddNewRow(focus: showId is null && focusNewRow && keep is null);
+        if (keep is { } k)
+        {
+            var selected = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == k.Selected);
+            List.SelectedItem = selected;
+            List.UpdateLayout();
+            Scroller(List)?.ChangeView(null, k.Offset, null, disableAnimation: true);
+            // On the list, so Ctrl+Z undoes the next change and not typing in the search box.
+            if (selected is not null && List.ContainerFromItem(selected) is ListViewItem row) row.Focus(FocusState.Programmatic);
+            return;
+        }
         object target = showId is { } id && _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id) is { } item ? item : _items[^1];
         List.ScrollIntoView(target, showId is null ? ScrollIntoViewAlignment.Default : ScrollIntoViewAlignment.Leading);
     }
@@ -134,26 +160,16 @@ public sealed partial class AccountView : UserControl
         new[] { t.Payee, t.Memo, t.ChkNo, t.Category, Format.Money(Math.Abs(t.AmountCents)) }
             .Any(s => s.Contains(f, StringComparison.OrdinalIgnoreCase));
 
-    static ReadItem Read(RegisterLine t) =>
-        new()
-        {
-            Id = t.Id,
-            Date = Format.Date(t.Date),
-            Chk = t.ChkNo,
-            Payee = t.IsVoid ? $"VOID  {t.Payee}" : t.Payee,
-            Payment = t.AmountCents < 0 ? Format.Money(-t.AmountCents) : "",
-            Clr = ClrLetter(t.Cleared),
-            Deposit = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "",
-            Balance = Format.Money(t.BalanceCents),
-            BalanceStyle = t.BalanceCents < 0 ? TextStyles.Negative : null,
-            Category = t.Category, // the category, "[Account]" for a transfer, or "--Split--"
-            Memo = t.Memo,
-            Opacity = t.Cleared == Cleared.Reconciled ? 0.6 : 1,
-        };
+    static ReadItem Read(RegisterLine t) => new(t);
 
-    static string ClrLetter(Cleared c) => c switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
+    /// Typing searches once it pauses; clearing the box or putting text back shows the register at once.
+    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && sender.Text.Trim().Length > 0) (_searchSoon ??= Typeahead.AfterPause(DispatcherQueue, Search))();
+        else Search();
+    }
 
-    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Search();
+    Action? _searchSoon;
 
     void Scope_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -203,7 +219,7 @@ public sealed partial class AccountView : UserControl
     void AddNewRow(bool focus)
     {
         var row = MakeEditRow();
-        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(DateOnly.FromDateTime(DateTime.Today)));
+        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(Format.Today));
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -215,15 +231,7 @@ public sealed partial class AccountView : UserControl
     internal async Task<bool> MayClose(long? showId = null)
     {
         if (_edit is not { } edit || !IsChanged) return true;
-        var ask = new Dialog
-        {
-            XamlRoot = XamlRoot,
-            Title = edit.IsNew ? "Save this new entry?" : "Save changes to this entry?",
-            PrimaryButtonText = "Save",
-            SecondaryButtonText = "Don't Save",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        };
+        var ask = new Dialog(XamlRoot, edit.IsNew ? "Save this new entry?" : "Save changes to this entry?", "Save") { SecondaryButtonText = "Don't Save" };
         return await ask.ShowAsync() switch
         {
             ContentDialogResult.Primary => await Save(showId),
@@ -268,8 +276,7 @@ public sealed partial class AccountView : UserControl
         row.ChkBox.Text = t.ChkNo;
         row.PayeeBox.Text = t.Payee;
         // A zero entry shows 0.00, since saving needs an amount.
-        row.PaymentBox.Text = t.AmountCents <= 0 ? Format.Money(-t.AmountCents) : "";
-        row.DepositBox.Text = t.AmountCents > 0 ? Format.Money(t.AmountCents) : "";
+        (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(t.AmountCents, zeroIsPayment: true);
         row.Cleared = t.Cleared;
         row.CategoryBox.Text = line.Category;
         row.MemoBox.Text = t.Memo;
@@ -298,7 +305,7 @@ public sealed partial class AccountView : UserControl
         var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
-        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Suggestions.For(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
+        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Typeahead.Suggest(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
         // Raised for every arrow key press in the list, so it isn't a pick yet. Enter or a click is, through QuerySubmitted.
         row.PayeeBox.SuggestionChosen += (_, _) => row.PayeeHighlighted = true;
         row.PayeeBox.QuerySubmitted += (box, e) =>
@@ -336,20 +343,16 @@ public sealed partial class AccountView : UserControl
         if (row.PayeePick is null && row.PayeeUntouched) return;
         var typed = row.PayeePick ?? row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
+        // The box has already put a whole name in its own capitals ("shell oil" → "SHELL OIL"), so the core's exact match is enough.
         Payee? match;
-        try
-        {
-            var found = _file.Payees(typed);
-            match = found.FirstOrDefault(p => p.Name == typed) ?? found.FirstOrDefault(p => p.Name.Equals(typed, StringComparison.OrdinalIgnoreCase));
-        }
+        try { match = _file.PayeeDefaults(typed); }
         catch (LedgerException) { return; }
         if (match is null) return;
         row.PayeeBox.Text = match.Name;
         if (row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled) return;
         if (match.AmountCents is { } a and not 0)
         {
-            if (a < 0) row.PaymentBox.Text = Format.Money(-a);
-            else row.DepositBox.Text = Format.Money(a);
+            (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
         }
         // A transfer payee fills its account ([Savings]); never this register's own account.
         if (!match.IsSplit && match.TransferAccountId != AccountId && row.CategoryBox.Text.Length == 0)
@@ -379,7 +382,9 @@ public sealed partial class AccountView : UserControl
             else _file.EditTransaction(edit.Id, input, allow);
         }, refused => Problem(refused, null));
         if (!saved) return false;
-        if (edit.IsNew) _lastNewDate = input.Date;
+        // Only a back-dated or future date sticks: after an entry dated today new rows follow the calendar, so past
+        // midnight they start on the new day (Chris, 2026-12-04).
+        if (edit.IsNew) _lastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
         _sidebarChanged();
         Reload(showId); // and a new blank row, cursor in Date
         return true;
@@ -388,22 +393,18 @@ public sealed partial class AccountView : UserControl
     /// The core input for the edit row, or null after showing what's wrong and in which field.
     TxnInput? Input(EditRow row, Action<string, Control?> show)
     {
-        TxnInput? Wrong(string text, Control box) { show(text, box); return null; }
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        if (Format.ParseDate(row.DateBox.Text, today) is not { } date) return Wrong($"Enter the date as {Format.DateHint}.", row.DateBox);
-        long? Amount(string s) => s.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(s);
-        const string number = "Enter the amount as a number, like 12.50.";
-        if (Amount(row.PaymentBox.Text) is not { } pay) return Wrong(number, row.PaymentBox);
-        if (Amount(row.DepositBox.Text) is not { } dep) return Wrong(number, row.DepositBox);
-        // 0.00 is fine when typed. A split entry's amount comes from its lines.
-        if (row.KeptSplits is null && row.PaymentBox.Text.Trim().Length == 0 && row.DepositBox.Text.Trim().Length == 0)
-            return Wrong("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", row.PaymentBox);
-        SplitInput[] splits;
-        // A split entry's lines are changed in the split editor; here only the other fields change.
-        if (row.KeptSplits is { } kept) splits = kept;
-        else if (_names!.Parse(row.CategoryBox.Text, out var problem) is { } ids) splits = [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")];
-        else return Wrong(problem!, row.CategoryBox);
-        return new TxnInput(AccountId, Format.Iso(date), row.ChkBox.Text.Trim(), row.PayeeBox.Text.Trim(), row.MemoBox.Text, row.Cleared, splits);
+        var typed = new Entries.Typed(row.DateBox.Text, row.ChkBox.Text, row.PayeeBox.Text, row.PaymentBox.Text, row.DepositBox.Text,
+            row.CategoryBox.Text, row.MemoBox.Text, row.Cleared);
+        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Format.Today, out var problem) is { } input) return input;
+        var (text, where) = problem!.Value;
+        show(text, where switch
+        {
+            Entries.Field.Date => row.DateBox,
+            Entries.Field.Payment => row.PaymentBox,
+            Entries.Field.Deposit => row.DepositBox,
+            _ => row.CategoryBox,
+        });
+        return null;
     }
 
     /// Runs a change. If the core refuses because the entry is reconciled, asks, then retries with permission. `refused` shows
@@ -415,7 +416,7 @@ public sealed partial class AccountView : UserControl
             try { change(allow); return true; }
             catch (LedgerException.Reconciled) when (!allow)
             {
-                if (!await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return false;
+                if (!await Dialogs.Reconciled(XamlRoot)) return false;
             }
             catch (LedgerException.Invalid e) when (refused is not null) { refused(e.Message); return false; }
             catch (LedgerException e) { await Dialogs.Error(XamlRoot, failed, e); return false; }
@@ -434,8 +435,7 @@ public sealed partial class AccountView : UserControl
         finally { _splitting = false; }
         if (editor.Lines is not { } lines) return;
         var total = lines.Sum(l => l.AmountCents);
-        row.PaymentBox.Text = total <= 0 ? Format.Money(-total) : "";
-        row.DepositBox.Text = total > 0 ? Format.Money(total) : "";
+        (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(total, zeroIsPayment: true);
         if (lines.Length == 1)
         {
             row.KeptSplits = null;
@@ -538,9 +538,13 @@ public sealed partial class AccountView : UserControl
         if ((e.OriginalSource as FrameworkElement)?.DataContext is ReadItem r) BeginEdit(r.Id);
     }
 
-    void List_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    /// Right-click, or the menu key or Shift+F10 on the selected row (review step 40). Selects the row, as the other lists do.
+    void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        if (e.OriginalSource is not FrameworkElement { DataContext: ReadItem r } el || _rows.FirstOrDefault(x => x.Id == r.Id) is not { } t) return;
+        var r = e.OriginalSource is ListViewItem { Content: ReadItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as ReadItem;
+        if (r is null || _rows.FirstOrDefault(x => x.Id == r.Id) is not { } t) return;
+        e.Handled = true;
+        List.SelectedItem = r;
         var menu = new MenuFlyout();
         void Add(string text, Action click) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => click(); menu.Items.Add(i); }
         Add("Edit", () => BeginEdit(t.Id));
@@ -550,8 +554,8 @@ public sealed partial class AccountView : UserControl
             if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
                 Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
         });
-        menu.ShowAt(el, e.GetPosition(el));
-        e.Handled = true;
+        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
     }
 
     /// The entry shown after `id` is deleted: the one before it, or the one after.
@@ -570,23 +574,40 @@ public sealed partial class AccountView : UserControl
         return true;
     }
 
-    /// The Clr column: blank → c → R → blank. Taking an R off asks first. Doesn't move the balance, so the row is updated in place.
-    async void Clr_Tapped(object sender, TappedRoutedEventArgs e)
+    /// The Clr column opens Uncleared / Cleared / Reconciled with a check on the current one, like Quicken's Clr menu without
+    /// its Reconcile item (Chris, decision B). Picking Reconciled asks nothing; taking an R off asks first. Doesn't move the
+    /// balance, so the row is updated in place.
+    void Clr_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not ReadItem item) return;
+        if (sender is not FrameworkElement { DataContext: ReadItem item } cell) return;
         var i = Array.FindIndex(_rows, r => r.Id == item.Id);
         if (i < 0) return;
+        var current = _rows[i].Cleared;
+        var menu = new MenuFlyout();
+        foreach (var (text, state) in new[] { ("Uncleared", Cleared.None), ("Cleared", Cleared.Cleared), ("Reconciled", Cleared.Reconciled) })
+        {
+            var choice = new ToggleMenuFlyoutItem { Text = text, IsChecked = state == current };
+            choice.Click += (_, _) => SetClr(item.Id, state);
+            menu.Items.Add(choice);
+        }
+        menu.ShowAt(cell);
+        e.Handled = true;
+    }
+
+    async void SetClr(long id, Cleared next)
+    {
+        var i = Array.FindIndex(_rows, r => r.Id == id);
+        if (i < 0 || _rows[i].Cleared == next) return;
         var t = _rows[i];
-        var next = t.Cleared switch { Cleared.None => Cleared.Cleared, Cleared.Cleared => Cleared.Reconciled, _ => Cleared.None };
-        if (t.Cleared == Cleared.Reconciled &&
-            !await Dialogs.Confirm(XamlRoot, "This entry is reconciled.", "Changing it will change your reconciled balance.", "Change It Anyway")) return;
+        if (t.Cleared == Cleared.Reconciled && !await Dialogs.Reconciled(XamlRoot)) return;
         try { _file.SetCleared(t.Id, next); }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't change Clr", ex); return; }
-        _rows[i] = t with { Cleared = next };
-        var at = _items.IndexOf(item);
+        i = Array.FindIndex(_rows, r => r.Id == id); // the register may have been loaded again while asking
+        if (i < 0) return;
+        _rows[i] = _rows[i] with { Cleared = next };
+        var at = _items.IndexOf(_items.OfType<ReadItem>().FirstOrDefault(r => r.Id == id)!);
         if (at >= 0) _items[at] = Read(_rows[i]);
         _sidebarChanged(); // Undo becomes available
-        e.Handled = true;
     }
 
     [Conditional("DEBUG")]

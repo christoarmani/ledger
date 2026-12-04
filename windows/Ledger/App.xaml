@@ -29,6 +29,25 @@
             <Style x:Key="SecondaryCaption" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
+            <!-- Every page: a title row, column headings over a list, and a footer. -->
+            <Style x:Key="PageTitle" TargetType="Grid">
+                <Setter Property="Padding" Value="16,8" />
+                <Setter Property="ColumnSpacing" Value="16" />
+            </Style>
+            <Style x:Key="PageTitleText" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="ListHeading" TargetType="Grid">
+                <Setter Property="ColumnSpacing" Value="8" />
+                <Setter Property="Padding" Value="16,4" />
+                <Setter Property="BorderThickness" Value="0,0,0,1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="PageFooter" TargetType="Border">
+                <Setter Property="Padding" Value="16,8" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+                <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            </Style>
             <!-- The stock template, cut down to what the register, Categories, Payees and Scheduled use. The stock hover and selection fill is 4 px in from the sides
                  and 2 px from the top and bottom, and that can't be set; here it is 5 px all round, like the edit row. -->
             <Style x:Key="ListRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
@@ -90,6 +109,11 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+            </Style>
+            <!-- A list of rows: the stripe brush (see Rows.Setup) and the row template above. -->
+            <Style x:Key="RowList" TargetType="ListView">
+                <Setter Property="BorderBrush" Value="{ThemeResource RowStripeBrush}" />
+                <Setter Property="ItemContainerStyle" Value="{StaticResource ListRow}" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

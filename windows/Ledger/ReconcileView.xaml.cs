@@ -9,11 +9,13 @@ namespace Ledger;
 public sealed class TickItem
 {
     public long Id { get; init; }
-    public bool Ticked { get; init; }
+    /// Kept up to date on each click: a row scrolled away and back is made again from this.
+    public bool Ticked { get; set; }
     public string Date { get; init; } = "";
     public string Chk { get; init; } = "";
     public string Payee { get; init; } = "";
     public string Amount { get; init; } = "";
+    public override string ToString() => Rows.Spoken(Date, Chk.Length > 0 ? $"check {Chk}" : "", Payee, Amount);
 }
 
 /// Wireframe 6, like ReconcileWindow in mac/Ledger/Reconcile.swift: two columns with tick boxes, Mark All, live
@@ -41,7 +43,7 @@ public sealed partial class ReconcileView : UserControl
         Loaded += (_, _) => Reload();
     }
 
-    void Reload()
+    internal void Reload()
     {
         try
         {
@@ -77,10 +79,11 @@ public sealed partial class ReconcileView : UserControl
     // A tick only changes the totals, so the lists stay where they are.
     async void Tick_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not TickItem item) return;
+        if (sender is not CheckBox { DataContext: TickItem item } box) return;
         try
         {
             _file.ToggleCleared(item.Id);
+            item.Ticked = box.IsChecked == true;
             ShowStatus();
             _changed();
         }

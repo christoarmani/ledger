@@ -1,18 +1,14 @@
 using System.Globalization;
+using uniffi.ledger_core;
 
 namespace LedgerKit;
 
-/// Money and date text for the UI. Money stays integer cents; no floating point anywhere.
+/// Money and date text for the UI. Money stays integer cents; no floating point anywhere. Reading and writing money and
+/// reading typed dates are the core's rules, the same as the Mac's (core/src/text.rs).
 public static class Format
 {
     /// 123456 → "1,234.56", -84217 → "-842.17".
-    public static string Money(long cents)
-    {
-        var neg = cents < 0;
-        // Unsigned so long.MinValue doesn't overflow.
-        var abs = neg ? (ulong)(-(cents + 1)) + 1 : (ulong)cents;
-        return (neg ? "-" : "") + (abs / 100).ToString("#,0", CultureInfo.InvariantCulture) + "." + (abs % 100).ToString("00", CultureInfo.InvariantCulture);
-    }
+    public static string Money(long cents) => LedgerCoreMethods.FormatMoney(cents);
 
     /// How dates are shown: Settings → Date format.
     public static DateStyle DateStyle { get; set; }
@@ -26,19 +22,26 @@ public static class Format
     /// A date for the core: "2026-11-30".
     public static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    /// What the user typed in a date field: M/D/YYYY, M/D/YY (20YY), M/D (this year) or YYYY/M/D, whichever format is chosen.
-    /// Three short parts are YY/M/D when the year is shown first. Null if it isn't a date.
-    public static DateOnly? ParseDate(string text, DateOnly today)
-    {
-        var parts = text.Trim().Split('/');
-        if (parts.Length is < 2 or > 3 || !parts.All(p => p.Length > 0 && p.All(char.IsAsciiDigit))) return null;
-        if (parts.Any(p => p.Length > 4)) return null;
-        if (parts.Length == 3 && (parts[0].Length == 4 || DateStyle == DateStyle.YearFirst && parts[2].Length <= 2)) parts = [parts[1], parts[2], parts[0]];
-        int m = int.Parse(parts[0]), d = int.Parse(parts[1]);
-        var y = parts.Length == 2 ? today.Year : int.Parse(parts[2]);
-        if (parts.Length == 3 && parts[2].Length <= 2) y += 2000;
-        return y is >= 1900 and <= 9999 && m is >= 1 and <= 12 && d >= 1 && d <= DateTime.DaysInMonth(y, m) ? new DateOnly(y, m, d) : null;
-    }
+    /// What the user typed in a date field: M/D/YYYY, M/D/YY, M/D or YYYY/M/D, whichever format is chosen. Three short parts
+    /// are YY/M/D when the year is shown first. M/D takes the year nearest today; a two-digit year is 20YY unless that is
+    /// more than 10 years ahead, then 19YY (Chris, decisions I and C). Null if it isn't a date.
+    public static DateOnly? ParseDate(string text, DateOnly today) =>
+        LedgerCoreMethods.ParseDate(text, Iso(today), DateStyle == DateStyle.YearFirst) is { } iso
+            ? DateOnly.ParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+
+    /// Today on this PC.
+    public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    /// The Clr column: "c" for cleared, "R" for reconciled, blank otherwise.
+    internal static string Clr(Cleared state) => state switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
+
+    /// An amount in the Payment and Deposit columns: a payment shows in Payment without its minus sign. Zero shows in neither,
+    /// or as a 0.00 payment with `zeroIsPayment` (a register entry being edited, which says what was saved).
+    public static (string Payment, string Deposit) Columns(long cents, bool zeroIsPayment = false) =>
+        cents > 0 ? ("", Money(cents)) : cents < 0 || zeroIsPayment ? (Money(-cents), "") : ("", "");
+
+    /// An account's name in a list that also shows closed accounts: "Old Savings (closed)".
+    public static string AccountName(string name, bool closed) => closed ? $"{name} (closed)" : name;
 
     /// "1 payee", "1,234 payees". Like money, never in the PC's region's style ("1.234").
     public static string Count(long n, string one, string many) => $"{n.ToString("#,0", CultureInfo.InvariantCulture)} {(n == 1 ? one : many)}";

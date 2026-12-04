@@ -13,6 +13,30 @@ partial class Dialog : ContentDialog
 {
     internal static bool IsOpen { get; private set; }
 
+    public Dialog() { }
+
+    /// What every dialog with a choice sets: the main button `ok` is the default and the other one is Cancel.
+    internal Dialog(XamlRoot root, string title, string ok)
+    {
+        XamlRoot = root;
+        Title = title;
+        PrimaryButtonText = ok;
+        CloseButtonText = "Cancel";
+        DefaultButton = ContentDialogButton.Primary;
+    }
+
+    /// The red line under a dialog's fields that says what is wrong. It takes no room until there is something to say;
+    /// setting the text to "" hides it again. The dialog places it.
+    internal TextBlock Error => _error ??= ErrorLine();
+    TextBlock? _error;
+
+    static TextBlock ErrorLine()
+    {
+        var line = new TextBlock { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        line.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => line.Visibility = line.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
+        return line;
+    }
+
     /// WinUI throws, and the app closes, when a second dialog is asked for while one is open (a double-click on a button that
     /// opens one is enough). The second request counts as Cancel.
     public new async Task<ContentDialogResult> ShowAsync()
@@ -105,14 +129,23 @@ static class Notice
 static class Dialogs
 {
     public static async Task Message(XamlRoot root, string title, string text) =>
-        await Make(root, title, text, "OK").ShowAsync();
+        await new Dialog { XamlRoot = root, Title = title, Content = Text(text), CloseButtonText = "OK" }.ShowAsync();
 
     /// True when the user picks `yes`.
     public static async Task<bool> Confirm(XamlRoot root, string title, string text, string yes, string no = "Cancel")
     {
-        var d = Make(root, title, text, no);
-        d.PrimaryButtonText = yes;
-        d.DefaultButton = ContentDialogButton.Primary;
+        var d = new Dialog(root, title, yes) { Content = Text(text), CloseButtonText = no };
+        return await d.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    /// The question before changing a reconciled entry. Cancel is the default, so Enter doesn't change it.
+    public static async Task<bool> Reconciled(XamlRoot root)
+    {
+        var d = new Dialog(root, "This entry is reconciled.", "Change It Anyway")
+        {
+            Content = Text("Changing it will change your reconciled balance."),
+            DefaultButton = ContentDialogButton.Close,
+        };
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 
@@ -123,10 +156,7 @@ static class Dialogs
     /// Shows `content` with `ok` and `no`; returns true on `ok`.
     public static async Task<bool> Ask(XamlRoot root, string title, UIElement content, string ok, string no = "Cancel")
     {
-        var d = Make(root, title, null, no);
-        d.Content = content;
-        d.PrimaryButtonText = ok;
-        d.DefaultButton = ContentDialogButton.Primary;
+        var d = new Dialog(root, title, ok) { Content = content, CloseButtonText = no };
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 
@@ -161,27 +191,18 @@ static class Dialogs
     /// The same form, not yet shown, for a caller that changes its button while it is open.
     public static Dialog FormDialog(XamlRoot root, string title, string ok, Func<string?> save, params UIElement[] fields)
     {
-        var d = Make(root, title, null, "Cancel");
-        d.PrimaryButtonText = ok;
-        d.DefaultButton = ContentDialogButton.Primary;
-        var problem = new TextBlock { Style = TextStyles.Negative, TextWrapping = TextWrapping.Wrap };
+        var d = new Dialog(root, title, ok);
         var panel = new StackPanel { Spacing = 12, Width = 400 };
-        foreach (var f in fields.Append(problem)) panel.Children.Add(f);
+        foreach (var f in fields.Append(d.Error)) panel.Children.Add(f);
         d.Content = panel;
         d.PrimaryButtonClick += (_, e) =>
         {
-            try { problem.Text = save() ?? ""; }
-            catch (LedgerException ex) { problem.Text = ex.Message; }
-            e.Cancel = problem.Text.Length > 0;
+            try { d.Error.Text = save() ?? ""; }
+            catch (LedgerException ex) { d.Error.Text = ex.Message; }
+            e.Cancel = d.Error.Text.Length > 0;
         };
         return d;
     }
 
-    static Dialog Make(XamlRoot root, string title, string? text, string close) => new()
-    {
-        XamlRoot = root,
-        Title = title,
-        Content = text is null ? null : new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
-        CloseButtonText = close,
-    };
+    static TextBlock Text(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
 }

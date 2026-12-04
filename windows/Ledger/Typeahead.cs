@@ -4,6 +4,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using uniffi.ledger_core;
 using Windows.UI.Core;
 using VirtualKey = Windows.System.VirtualKey;
 
@@ -18,8 +19,17 @@ static class Typeahead
     /// `parts` is for categories: leaving also takes a subcategory or account that starts with the text.
     /// `leaving` is called with the final text on Tab, before focus leaves, for a box that does more with the name.
     /// Returns what leaving the box does to its text, for a row that takes Enter before the box gets it.
-    internal static Action Add(AutoSuggestBox box, Func<string, List<string>?> suggest, bool complete = true, bool parts = false, Action<string>? leaving = null)
+    internal static Action Add(AutoSuggestBox box, Func<string, List<string>?> ask, bool complete = true, bool parts = false, Action<string>? leaving = null)
     {
+        // Filling in and the list want the same answer for each key, so the core is asked once (review step 34). Asked
+        // afresh each time the box is entered: the names may have changed since.
+        string? lastQ = null;
+        List<string>? last = null;
+        List<string>? suggest(string q)
+        {
+            if (q != lastQ) (lastQ, last) = (q, ask(q));
+            return last;
+        }
         TextBox? inner = null;
         // `typed` is what the user typed; `filled` is what the box was given instead, or null.
         string entered = "", typed = "";
@@ -28,7 +38,7 @@ static class Typeahead
         var key = VirtualKey.None;
 
         static bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(CoreVirtualKeyStates.Down);
-        string Final(string text) => !complete || escaped || text == entered ? text : Suggestions.Complete(suggest(text), text, parts) ?? text;
+        string Final(string text) => !complete || escaped || text == entered ? text : LedgerCoreMethods.CompleteName([.. suggest(text) ?? []], text, parts) ?? text;
 
         void Changing(TextBox t, TextBoxTextChangingEventArgs e)
         {
@@ -43,12 +53,9 @@ static class Typeahead
                 typed = text;
                 return;
             }
-            // The capitals the user typed come back when the name they were changed for no longer fits.
-            if (was is not null && text.Length >= typed.Length && text.StartsWith(was[..typed.Length], StringComparison.Ordinal)) text = typed + text[typed.Length..];
-            typed = text;
             var caret = t.SelectionStart;
-            var full = key is VirtualKey.Back or VirtualKey.Delete || caret < text.Length ? null
-                : suggest(text)?.Find(n => n.StartsWith(text, StringComparison.OrdinalIgnoreCase));
+            (typed, var full) = Entries.Step(text, typed, was, caret >= text.Length, key is VirtualKey.Back or VirtualKey.Delete, suggest);
+            text = typed;
             if ((full ?? text) == t.Text) return;
             filled = full ?? text;
             t.Text = filled;
@@ -65,7 +72,7 @@ static class Typeahead
         {
             if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = suggest(box.Text == filled ? typed : box.Text);
         };
-        box.GotFocus += (_, _) => (entered, escaped, key) = (box.Text, false, VirtualKey.None);
+        box.GotFocus += (_, _) => (entered, escaped, key, lastQ) = (box.Text, false, VirtualKey.None, null);
         void Finish()
         {
             if (Final(box.Text) is var name && name != box.Text) box.Text = name;
@@ -94,6 +101,20 @@ static class Typeahead
         };
         return Finish;
     }
+
+    /// Returns a call that runs `act` once typing stops for a moment, so a long list isn't searched again on every key
+    /// (review step 34). Each call starts the wait again.
+    internal static Action AfterPause(DispatcherQueue queue, Action act)
+    {
+        var timer = queue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(250);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => act();
+        return () => { timer.Stop(); timer.Start(); };
+    }
+
+    /// The core's list for a box (the same as the Mac's), or null with nothing typed.
+    internal static List<string>? Suggest(IEnumerable<string> names, string q) => Names.Matching(names, q);
 
     internal static TextBox? InnerBox(DependencyObject o)
     {
