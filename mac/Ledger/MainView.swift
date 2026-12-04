@@ -22,7 +22,6 @@ struct MainView: View {
     /// The sidebar's highlight; goes back to `selection` when leaving is canceled.
     @State private var highlighted: Int64?
     @State private var transfer = false
-    @State private var moving = false
     @State private var renaming: Account?
     /// Shown at the bottom of the sidebar only when backups have a problem (Chris, 2026-12-02: stock Label).
     @State private var backupProblem: String?
@@ -84,7 +83,7 @@ struct MainView: View {
                 .contextMenu(forSelectionType: Int64.self) { ids in
                     if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
                         Button("Edit Account…") { renaming = a }
-                        Button("Move Accounts…") { moving = true }
+                        Button("Move Accounts…") { model.movingAccounts = true }
                         Button(a.closed ? "Reopen Account" : "Close Account") {
                             model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
                         }
@@ -129,7 +128,7 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             if let a = renaming { EditAccountSheet(model: model, account: a).textControlSize() }
         }
-        .sheet(isPresented: $moving) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }
+        .sheet(isPresented: $model.movingAccounts) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }
         .sheet(isPresented: $transfer) {
             if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
         }
