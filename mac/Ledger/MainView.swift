@@ -98,8 +98,8 @@ struct MainView: View {
         } detail: {
             Group {
                 if let a = model.accounts.first(where: { $0.id == selection }) {
-                    RegisterView(model: model, reg: RegisterState(accountId: a.id), canTransfer: canTransfer) { transfer = true }
-                        .id(a.id)
+                    RegisterView(model: model, reg: RegisterState(accountId: a.id, showsChk: a.kind.hasChecks), canTransfer: canTransfer) { transfer = true }
+                        .id("\(a.id) \(a.kind.hasChecks)")  // a new type in Edit Account can add or take away Chk #
                         .navigationTitle(a.name)
                 } else {
                     ContentUnavailableView("No Account Selected", systemImage: "building.columns",
