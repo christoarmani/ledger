@@ -250,9 +250,6 @@ struct MoveAccountsSheet: View {
             if error == nil { dismiss() }
         }) {
             Section {
-                Picker("Move to", selection: $kind) {
-                    ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
-                }
                 Toggle("Select All", sources: $items, isOn: \.ticked)
                 ErrorLine(error)
             }
@@ -268,6 +265,12 @@ struct MoveAccountsSheet: View {
                     }
                 }
             }
+        } leading: {
+            // Beside Move, so the accounts are ticked first and where they go is picked last, always in view.
+            Picker("Move to", selection: $kind) {
+                ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
+            }
+            .fixedSize()
         }
         .toggleStyle(.checkbox)
     }
