@@ -19,7 +19,7 @@ Conventions:
 | `import_qif(qif_path, out_path, details_path?, today)` | Makes a **new** file. Returns the open file and an `ImportReport` (per-account balances, counts). |
 | `path()`, `undo()`, `can_undo()`, `undo_label()`, `setting(key)`, `set_setting(key, value?)`, `check_consistency()` | |
 
-Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (0/12/18/24; no app sets it now, older files may have it), `transfer.to.<from id>` (the account id Transfer Money last sent to). The apps keep their own
+Settings keys the apps use: `backup.folder`, `payees.auto_delete_months` (older files may have it; nothing reads it now), `transfer.to.<from id>` (the account id Transfer Money last sent to). The apps keep their own
 per-computer preferences (text size, last file) outside the `.ldg` file.
 
 ## Accounts
@@ -67,7 +67,7 @@ difference, offer the adjustment first, then pass `true`. `update_balance(accoun
 
 ## Payees, categories, search, export
 `payees(search)`, `edit_payee(id, amount, category_id, transfer_account_id)` (one of the two, not both), `delete_payee`, `merge_payee(id, new_name)` (also Rename),
-`delete_unused_payees(months, today)` (Delete Unused Payees…: runs once when picked, one undo step; never at launch). `apply_payee_auto_delete(today)` is the older form that reads `payees.auto_delete_months`; neither app calls it now.
+`delete_unused_payees(months, today)` (Delete Unused Payees…: runs once when picked, one undo step; never at launch).
 `categories(search, filter)` (filter All/Income/Expense/Transfer), `create_category(parent?, name, income, description)`,
 `edit_category`, `delete_category(id, replacement?)` (in use → replacement required).
 `search(query, account?)` → hits with `account_name` and `register_position`.

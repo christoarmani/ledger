@@ -55,7 +55,7 @@ Each step ends with: it builds, `dotnet test windows` passes, Chris has seen it 
 - Single instance: `AppInstance.FindOrRegisterForKey`; a second launch activates the first window. `AlreadyOpen` from
   the core (another user or app) shows the message.
 - At launch and when the date changes (a 1-minute `DispatcherTimer` comparing `DateOnly.Today`):
-  `run_due_schedules`, `daily_backup_if_due`, `apply_payee_auto_delete`, then refresh.
+  `run_due_schedules`, `daily_backup_if_due`, then refresh. (Payee auto-delete at launch was replaced by Delete Unused Payees…, decision F.)
 - Edit → Undo (`Ctrl+Z` outside text fields) calls `undo()` and refreshes; disabled when `can_undo()` is false.
 **Verify:** create, close, reopen a file; second launch activates the first; OneDrive path warns; undo after a rename.
 

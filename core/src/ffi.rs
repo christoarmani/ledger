@@ -245,9 +245,6 @@ impl LedgerFile {
     pub fn merge_payee(&self, id: i64, new_name: String) -> Result<(), Error> {
         self.l().merge_payee(id, &new_name)
     }
-    pub fn apply_payee_auto_delete(&self, today: NaiveDate) -> Result<u32, Error> {
-        Ok(self.l().apply_payee_auto_delete(today)? as u32)
-    }
     pub fn delete_unused_payees(&self, months: u32, today: NaiveDate) -> Result<u32, Error> {
         Ok(self.l().delete_unused_payees(months, today)? as u32)
     }

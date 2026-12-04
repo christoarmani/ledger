@@ -159,13 +159,11 @@ fn auto_delete_respects_window_and_keeps_transaction_text() {
     l.add_transaction(&entry(chk, ymd(2024, 1, 5), "Old Shop", vec![amt(-100)])).unwrap();
     l.add_transaction(&entry(chk, ymd(2026, 6, 5), "Recent Shop", vec![amt(-100)])).unwrap();
     let today = ymd(2026, 12, 1);
-    assert_eq!(l.apply_payee_auto_delete(today).unwrap(), 0, "off by default");
     assert_eq!(l.delete_unused_payees(36, today).unwrap(), 0, "both used within 36 months");
     assert_eq!(l.delete_unused_payees(12, today).unwrap(), 1);
     l.undo().unwrap();
     assert!(l.payee_defaults("Old Shop").unwrap().is_some(), "Undo brings it back");
-    l.set_setting("payees.auto_delete_months", Some("12")).unwrap();
-    assert_eq!(l.apply_payee_auto_delete(today).unwrap(), 1);
+    assert_eq!(l.delete_unused_payees(12, today).unwrap(), 1);
     assert!(l.payee_defaults("Old Shop").unwrap().is_none());
     assert!(l.payee_defaults("Recent Shop").unwrap().is_some());
     let reg = l.register(chk).unwrap();
