@@ -54,6 +54,8 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         File = file;
         _changed = changed;
         _goTo = goTo;
+        foreach (var header in new[] { MonthHeader, AllHeader })
+            header.Loaded += (_, _) => { foreach (var t in header.Children.OfType<TextBlock>()) t.FontSize = Cols.FontSize; };
         Loaded += (_, _) => Reload();
     }
 

@@ -59,7 +59,8 @@
     <Grid RowDefinitions="Auto,*">
         <Grid ColumnDefinitions="Auto,*,Auto" Padding="16,8" ColumnSpacing="16">
             <TextBlock Text="Scheduled" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-            <SelectorBar x:Name="Tabs" Grid.Column="1" SelectionChanged="Tabs_SelectionChanged">
+            <!-- The margin keeps the tabs from making the toolbar taller than the other pages' (AccountView). -->
+            <SelectorBar x:Name="Tabs" Grid.Column="1" Margin="0,-8" SelectionChanged="Tabs_SelectionChanged">
                 <SelectorBarItem x:Name="MonthTab" Text="This Month" />
                 <SelectorBarItem x:Name="AllTab" Text="All" IsSelected="True" />
             </SelectorBar>
@@ -93,7 +94,7 @@
                     <FontIcon Glyph="&#xE76C;" FontSize="12" />
                 </Button>
             </StackPanel>
-            <Grid Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid x:Name="MonthHeader" Grid.Row="1" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
                     <ColumnDefinition Width="3*" />
@@ -128,7 +129,7 @@
         </Grid>
 
         <Grid x:Name="AllPage" Grid.Row="1" RowDefinitions="Auto,*">
-            <Grid ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid x:Name="AllHeader" ColumnSpacing="8" Padding="16,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{x:Bind local:Cols.Short}" />
                     <ColumnDefinition Width="3*" />
