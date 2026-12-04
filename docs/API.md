@@ -89,3 +89,7 @@ category box, at most 12), `complete_name(names, typed, parts)` (what leaving th
 Register query on 50,000 rows crosses the Swift bindings in about 50 ms on the Mac (see BINDINGS.md). In the Mac
 app, an account of 30,000 invented entries opens in 79 ms (Release, `register_lines`). Real-file
 timing is measured in step 6; if over 100 ms, paging is added before Milestone 2.
+
+File version 3 (`0003_balance_indexes.sql`) adds two indexes so balances read less: on an invented 50,000-entry
+account the ending balance sum went from 16 to 11 ms and the cleared and reconciled sums from 14–18 to 2–5 ms.
+Opening a version 2 file upgrades it; a Ledger from before version 3 refuses the file, so both apps ship it together.
