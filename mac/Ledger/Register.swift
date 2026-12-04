@@ -35,6 +35,11 @@ enum Col {
     static let inset: CGFloat = 6
 }
 
+extension AccountKind {
+    /// Chk # shows only in Spending accounts: checking and cash (Chris, 2026-12-04).
+    var hasChecks: Bool { self == .checking || self == .cash }
+}
+
 extension Cleared: CaseIterable {
     public static var allCases: [Cleared] { [.none, .cleared, .reconciled] }
     var name: String { switch self { case .none: "Uncleared"; case .cleared: "Cleared"; case .reconciled: "Reconciled" } }
@@ -79,6 +84,7 @@ struct ClrMenu: View {
 
 struct ReadRow: View {
     let row: RegisterLine
+    var showsChk = true
     @AppStorage(greenDepositsKey) private var greenDeposits = true
     var setCleared: @MainActor @Sendable (Cleared) -> Void = { _ in }
 
@@ -88,7 +94,7 @@ struct ReadRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
-                Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading)
+                if showsChk { Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
                 Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
                 // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
@@ -102,7 +108,7 @@ struct ReadRow: View {
             }
             .foregroundStyle(reconciled ? .secondary : .primary)  // greyed, like paused schedules and hidden categories
             HStack(spacing: 8) {
-                Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
+                Color.clear.frame(width: Col.date + (showsChk ? Col.chk + 8 : 0), height: 1)
                 Text(t.category).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, Col.inset).frame(width: Col.category, alignment: .leading)
                 Text(t.memo).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -125,10 +131,11 @@ extension View {
 
 /// Column labels over the register, on ReadRow's widths and padding (approved by Chris 2026-12-04).
 struct RegisterHeader: View {
+    var showsChk = true
     var body: some View {
         HStack(spacing: 8) {
             Text("Date").padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
-            Text("Chk #").padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading)
+            if showsChk { Text("Chk #").padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
             Text("Payee").padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
             Text("Payment").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
             Text("Clr").frame(width: Col.clr)
@@ -156,7 +163,9 @@ struct EditRow: View {
             HStack(spacing: 8) {
                 TextField("Date", text: $reg.draft.date).frame(width: Col.date).focused($focus, equals: .date).fieldError(reg, .date)
                     .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in shiftDate(k.characters); return .handled }
-                TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
+                if reg.showsChk {
+                    TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
+                }
                 SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames).focused($focus, equals: .payee)
                 TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .payment).disabled(split).fieldError(reg, .payment)
@@ -166,7 +175,7 @@ struct EditRow: View {
                 Button("Save", action: onSave).frame(width: Col.balance, alignment: .trailing)
             }
             HStack(spacing: 8) {
-                Color.clear.frame(width: Col.date + Col.chk + 8, height: 1)
+                Color.clear.frame(width: Col.date + (reg.showsChk ? Col.chk + 8 : 0), height: 1)
                 SuggestField(title: "Category", text: $reg.draft.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: Col.category)
                     .focused($focus, equals: .category).disabled(split).fieldError(reg, .category)
                 Button("Split…", action: onSplit)

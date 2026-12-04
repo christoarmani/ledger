@@ -19,6 +19,10 @@ public static class Cols
     static GridLength W(double px) => new(px * Scale);
     public static GridLength Date => W(116); // room for 12/31/2026 in a text box
     public static GridLength Chk => W(72); // room for a 5-digit number in a text box
+    /// Chk # shows only in Spending accounts (checking and cash). The register sets this for its account before it builds its
+    /// heading, rows, edit row and reconcile lists; one register is on screen at a time.
+    public static bool ShowChk { get; set; } = true;
+    public static Visibility ChkVisibility => ShowChk ? Visibility.Visible : Visibility.Collapsed;
     public static GridLength Amount => W(96);
     public static GridLength Deposit => W(120);
     public static GridLength Clr => W(36);
@@ -27,7 +31,9 @@ public static class Cols
     public static GridLength Short => W(56); // one short word: Paused, Income
     // Reconcile's two lists are side by side and have no text boxes, so these only fit the text: 12/31/2026, 12345, 1,234,567.89.
     public static GridLength TickDate => W(76);
-    public static GridLength TickChk => W(44);
+    public static GridLength TickChk => ShowChk ? W(44) : new(0);
+    /// Without Chk #, Payee moves back over the empty column's gap.
+    public static Thickness TickPayee => new(ShowChk ? 0 : -8, 0, 0, 0);
     public static GridLength TickAmount => W(80);
     /// The narrowest the main area can be. The register needs its fixed columns, 160 for Payee (Category and Split… share it),
     /// the gaps and the side padding; 850 leaves room for every page's toolbar.
@@ -43,7 +49,9 @@ public sealed partial class RegisterColumns : DependencyObject
         new PropertyMetadata(false, (d, e) =>
         {
             if (d is not Grid g || e.NewValue is not true) return;
-            foreach (var w in new[] { Cols.Date, Cols.Chk, new GridLength(1, GridUnitType.Star), Cols.Amount, Cols.Clr, Cols.Deposit, Cols.Balance })
+            // Without Chk # its column is empty, and Date gives up one 8 px gap so Payee doesn't move right.
+            var (date, chk) = Cols.ShowChk ? (Cols.Date, Cols.Chk) : (new GridLength(Cols.Date.Value - 8), new GridLength(0));
+            foreach (var w in new[] { date, chk, new GridLength(1, GridUnitType.Star), Cols.Amount, Cols.Clr, Cols.Deposit, Cols.Balance })
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         }));
     public static bool GetOn(Grid g) => (bool)g.GetValue(OnProperty);

@@ -15,14 +15,14 @@ final class RegisterNSTable: NSTableView {
 
 /// The table's own header, showing RegisterHeader's labels, so it sits in the scroll view like a stock table header.
 final class RegisterHeaderView: NSTableHeaderView {
-    private let host = NSHostingView(rootView: RegisterHeader())
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    private let host: NSHostingView<RegisterHeader>
+    init(showsChk: Bool) {
+        host = NSHostingView(rootView: RegisterHeader(showsChk: showsChk))
+        super.init(frame: .zero)
         host.autoresizingMask = [.width, .height]
         addSubview(host)
         self.frame.size.height = host.fittingSize.height
     }
-    convenience init() { self.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError() }
     override func layout() { super.layout(); host.frame = bounds }
     override func draw(_ dirtyRect: NSRect) {}
@@ -43,7 +43,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = RegisterNSTable()
-        table.headerView = RegisterHeaderView()
+        table.headerView = RegisterHeaderView(showsChk: reg.showsChk)
         table.cornerView = nil  // the stock header tile over the scroll bar, which our see-through header showed as a box
         table.usesAutomaticRowHeights = false
         table.rowHeight = Self.rowHeight
@@ -128,7 +128,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
             let id = NSUserInterfaceItemIdentifier("read")
             let view = tableView.makeView(withIdentifier: id, owner: nil) as? NSHostingView<AnyView>
                 ?? { let v = NSHostingView(rootView: AnyView(EmptyView())); v.identifier = id; return v }()
-            view.rootView = AnyView(ReadRow(row: r, setCleared: { [weak self] in self?.parent.setCleared(r, $0) }).padding(.horizontal, 8))
+            view.rootView = AnyView(ReadRow(row: r, showsChk: reg.showsChk, setCleared: { [weak self] in self?.parent.setCleared(r, $0) }).padding(.horizontal, 8))
             return view
         }
 

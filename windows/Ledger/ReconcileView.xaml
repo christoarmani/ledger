@@ -16,8 +16,8 @@
                 </Grid.ColumnDefinitions>
                 <CheckBox IsChecked="{x:Bind Ticked}" MinWidth="0" Click="Tick_Click" AutomationProperties.Name="Cleared" />
                 <TextBlock Grid.Column="1" Text="{x:Bind Date}" Margin="-6,0,6,0" VerticalAlignment="Center" TextAlignment="Right" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Chk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" Text="{x:Bind Payee}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Chk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{x:Bind local:Cols.ChkVisibility}" />
+                <TextBlock Grid.Column="3" Text="{x:Bind Payee}" Margin="{x:Bind local:Cols.TickPayee}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="4" Text="{x:Bind Amount}" VerticalAlignment="Center" TextAlignment="Right" />
             </Grid>
         </DataTemplate>

@@ -183,6 +183,7 @@ struct ReconcileWindow: View {
     private var payments: [Txn] { items.filter { $0.amountCents < 0 } }
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
     private var accountName: String { model.accounts.first { $0.id == accountId }?.name ?? "" }
+    private var showsChk: Bool { model.accounts.first { $0.id == accountId }?.kind.hasChecks ?? true }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -257,7 +258,7 @@ struct ReconcileWindow: View {
                 }
                 .width(16)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
                 TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
-                TableColumn("Chk #") { t in Text(t.chkNo) }.width(44)
+                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(44) }
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
                     .width(80)

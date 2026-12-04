@@ -13,7 +13,7 @@
                         <RowDefinition />
                     </Grid.RowDefinitions>
                     <TextBlock Text="{x:Bind Date}" />
-                    <TextBlock Grid.Column="1" Text="{x:Bind Chk}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Chk}" TextTrimming="CharacterEllipsis" Visibility="{x:Bind local:Cols.ChkVisibility}" />
                     <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="3" Text="{x:Bind Payment}" TextAlignment="Right" />
                     <!-- Clicking Clr opens Uncleared / Cleared / Reconciled. -->
@@ -69,7 +69,7 @@
         <Grid x:Name="RegisterPage" Grid.Row="1" RowDefinitions="Auto,*,Auto">
             <Grid x:Name="Header" local:RegisterColumns.On="True" Style="{StaticResource ListHeading}">
                 <TextBlock Text="Date" />
-                <TextBlock Grid.Column="1" Text="Chk #" />
+                <TextBlock Grid.Column="1" Text="Chk #" Visibility="{x:Bind local:Cols.ChkVisibility}" />
                 <TextBlock Grid.Column="2" Text="Payee" />
                 <TextBlock Grid.Column="3" Text="Payment" TextAlignment="Right" />
                 <TextBlock Grid.Column="4" Text="Clr" TextAlignment="Center" />

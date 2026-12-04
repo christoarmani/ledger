@@ -36,7 +36,10 @@ final class RegisterState {
     /// The model's revision the rows are from.
     var loadedRevision = -1
 
-    init(accountId: Int64) { self.accountId = accountId }
+    /// Chk # shows only for checking and cash (AccountKind.hasChecks).
+    let showsChk: Bool
+
+    init(accountId: Int64, showsChk: Bool = true) { self.accountId = accountId; self.showsChk = showsChk }
 
     func load(_ file: LedgerFile) throws {
         self.file = file

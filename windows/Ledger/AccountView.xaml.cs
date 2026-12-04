@@ -20,6 +20,8 @@ public sealed partial class AccountView : UserControl
     readonly Action _sidebarChanged;
     readonly Action _undo;
     public long AccountId { get; }
+    /// Chk # shows for checking and cash; changing the type in Edit Account builds the register again.
+    internal AccountKind Kind { get; }
     /// An entry to show and select when the register first loads, instead of the blank new row.
     internal long? JumpTo { get; set; }
     /// The register page; the reconcile page takes its place while ticking.
@@ -40,6 +42,8 @@ public sealed partial class AccountView : UserControl
     /// `goTo` (account, entry) jumps to an entry in its register.
     internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo, Action<long, long> goTo)
     {
+        Kind = account.Kind;
+        Cols.ShowChk = Kind is AccountKind.Checking or AccountKind.Cash;
         InitializeComponent();
         Rows.Setup(List);
         List.ContainerContentChanging += HostEditRow;
