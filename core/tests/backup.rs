@@ -59,6 +59,24 @@ fn pruning_keeps_30_and_leaves_others_alone() {
 }
 
 #[test]
+fn a_damaged_backup_is_refused() {
+    let (dir, mut l, folder) = setup();
+    let copy = folder.join("copy.ldg");
+    l.backup_to(&copy).unwrap();
+    // Break the entries-by-account index: reading entries still works, only SQLite's quick check notices.
+    let c = rusqlite::Connection::open(&copy).unwrap();
+    let page_size: usize = c.query_row("PRAGMA page_size", [], |r| r.get(0)).unwrap();
+    let root: usize = c.query_row("SELECT rootpage FROM sqlite_master WHERE name = 'transactions_account_date'", [], |r| r.get(0)).unwrap();
+    drop(c);
+    let mut bytes = std::fs::read(&copy).unwrap();
+    bytes[(root - 1) * page_size + 3..][..2].copy_from_slice(&200u16.to_be_bytes());
+    std::fs::write(&copy, bytes).unwrap();
+    let before = std::fs::read(dir.path().join("Dad.ldg")).unwrap();
+    assert!(l.restore(&copy).unwrap_err().to_string().contains("damaged"));
+    assert_eq!(std::fs::read(dir.path().join("Dad.ldg")).unwrap(), before, "the open file is untouched");
+}
+
+#[test]
 fn missing_folder_errors_retries_and_shows_in_status() {
     let (dir, mut l, _) = setup();
     l.set_setting("backup.folder", Some(dir.path().join("asleep").to_str().unwrap())).unwrap();
