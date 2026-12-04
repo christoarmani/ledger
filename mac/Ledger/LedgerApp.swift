@@ -47,6 +47,10 @@ struct LedgerApp: App {
             .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {}
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                // The standard panel, with the core's version where the build number would be.
+                Button("About Ledger") { NSApp.orderFrontStandardAboutPanel(options: [.version: "core \(coreVersion())"]) }
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
             }
