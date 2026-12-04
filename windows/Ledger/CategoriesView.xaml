@@ -24,7 +24,8 @@
     <Grid RowDefinitions="Auto,Auto,*">
         <Grid ColumnDefinitions="Auto,*,Auto" Padding="16,8" ColumnSpacing="16">
             <TextBlock Text="Categories" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-            <SelectorBar x:Name="Filter" Grid.Column="1" SelectionChanged="Filter_SelectionChanged">
+            <!-- The margin keeps the tabs from making the toolbar taller than the other pages' (AccountView). -->
+            <SelectorBar x:Name="Filter" Grid.Column="1" Margin="0,-8" SelectionChanged="Filter_SelectionChanged">
                 <SelectorBarItem Text="All" IsSelected="True" />
                 <SelectorBarItem x:Name="IncomeTab" Text="Income" />
                 <SelectorBarItem x:Name="ExpenseTab" Text="Expense" />
