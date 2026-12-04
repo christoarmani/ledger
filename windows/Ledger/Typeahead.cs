@@ -18,8 +18,17 @@ static class Typeahead
     /// `parts` is for categories: leaving also takes a subcategory or account that starts with the text.
     /// `leaving` is called with the final text on Tab, before focus leaves, for a box that does more with the name.
     /// Returns what leaving the box does to its text, for a row that takes Enter before the box gets it.
-    internal static Action Add(AutoSuggestBox box, Func<string, List<string>?> suggest, bool complete = true, bool parts = false, Action<string>? leaving = null)
+    internal static Action Add(AutoSuggestBox box, Func<string, List<string>?> ask, bool complete = true, bool parts = false, Action<string>? leaving = null)
     {
+        // Filling in and the list want the same answer for each key, so the core is asked once (review step 34). Asked
+        // afresh each time the box is entered: the names may have changed since.
+        string? lastQ = null;
+        List<string>? last = null;
+        List<string>? suggest(string q)
+        {
+            if (q != lastQ) (lastQ, last) = (q, ask(q));
+            return last;
+        }
         TextBox? inner = null;
         // `typed` is what the user typed; `filled` is what the box was given instead, or null.
         string entered = "", typed = "";
@@ -65,7 +74,7 @@ static class Typeahead
         {
             if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = suggest(box.Text == filled ? typed : box.Text);
         };
-        box.GotFocus += (_, _) => (entered, escaped, key) = (box.Text, false, VirtualKey.None);
+        box.GotFocus += (_, _) => (entered, escaped, key, lastQ) = (box.Text, false, VirtualKey.None, null);
         void Finish()
         {
             if (Final(box.Text) is var name && name != box.Text) box.Text = name;
@@ -93,6 +102,17 @@ static class Typeahead
             box.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => box.Text = text);
         };
         return Finish;
+    }
+
+    /// Returns a call that runs `act` once typing stops for a moment, so a long list isn't searched again on every key
+    /// (review step 34). Each call starts the wait again.
+    internal static Action AfterPause(DispatcherQueue queue, Action act)
+    {
+        var timer = queue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(250);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => act();
+        return () => { timer.Stop(); timer.Start(); };
     }
 
     /// The core's list for a box (the same as the Mac's), or null with nothing typed.

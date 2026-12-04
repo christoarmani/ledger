@@ -161,7 +161,14 @@ public sealed partial class AccountView : UserControl
 
     static ReadItem Read(RegisterLine t) => new(t);
 
-    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Search();
+    /// Typing searches once it pauses; clearing the box or putting text back shows the register at once.
+    void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && sender.Text.Trim().Length > 0) (_searchSoon ??= Typeahead.AfterPause(DispatcherQueue, Search))();
+        else Search();
+    }
+
+    Action? _searchSoon;
 
     void Scope_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {

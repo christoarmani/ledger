@@ -74,7 +74,9 @@ public sealed partial class PayeesView : UserControl, IFilePage
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the payees", e); }
     }
 
-    void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Reload();
+    void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => (_reloadSoon ??= Typeahead.AfterPause(DispatcherQueue, Reload))();
+
+    Action? _reloadSoon;
 
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
@@ -178,23 +180,31 @@ public sealed partial class PayeesView : UserControl, IFilePage
 
     /// Payees that look like the same one written twice, whatever the search. The one used last is kept. Picking a pair only
     /// opens Merge/Rename filled in (Chris, 2026-12-02).
-    void MergesMenu_Opening(object sender, object e)
+    /// Comparing every payee with every other takes a while on a long list, so it runs off the screen's thread and the menu
+    /// says so until it's done (review step 34).
+    async void MergesMenu_Opening(object sender, object e)
     {
         MergesMenu.Items.Clear();
-        try
+        List<Payee> all;
+        try { all = [.. _file.Payees("").OrderByDescending(p => p.LastUsedOn)]; }
+        catch (LedgerException ex) { _ = Dialogs.Error(XamlRoot, "Couldn't look for possible merges", ex); return; }
+        MergesMenu.Items.Add(new MenuFlyoutItem { Text = "Looking for payees that look alike…", IsEnabled = false });
+        var opened = ++_mergesOpened;
+        string[] names = [.. all.Select(p => p.Name)];
+        var found = await Task.Run(() => LedgerCoreMethods.SimilarPayees(names));
+        if (opened != _mergesOpened) return; // opened again since
+        MergesMenu.Items.Clear();
+        foreach (var (from, into) in found.Select(m => (m.From, m.Into)))
         {
-            var all = _file.Payees("").OrderByDescending(p => p.LastUsedOn).ToList();
-            foreach (var (from, into) in LedgerCoreMethods.SimilarPayees([.. all.Select(p => p.Name)]).Select(m => (m.From, m.Into)))
-            {
-                var item = new MenuFlyoutItem { Text = $"{from}  →  {into}" };
-                AutomationProperties.SetName(item, $"Merge {from} into {into}");
-                item.Click += (_, _) => Merge(all.First(p => p.Name == from), into);
-                MergesMenu.Items.Add(item);
-            }
+            var item = new MenuFlyoutItem { Text = $"{from}  →  {into}" };
+            AutomationProperties.SetName(item, $"Merge {from} into {into}");
+            item.Click += (_, _) => Merge(all.First(p => p.Name == from), into);
+            MergesMenu.Items.Add(item);
         }
-        catch (LedgerException ex) { _ = Dialogs.Error(XamlRoot, "Couldn't look for possible merges", ex); }
         if (MergesMenu.Items.Count == 0) MergesMenu.Items.Add(new MenuFlyoutItem { Text = "No payees look alike", IsEnabled = false });
     }
+
+    int _mergesOpened;
 
     async void Delete_Click(object sender, RoutedEventArgs e)
     {
