@@ -36,11 +36,12 @@ extension Cleared: CaseIterable {
     public static var allCases: [Cleared] { [.none, .cleared, .reconciled] }
     var name: String { switch self { case .none: "Uncleared"; case .cleared: "Cleared"; case .reconciled: "Reconciled" } }
     /// Quicken for Mac's marks (Chris 2026-12-04): gray c for Cleared, green check for Reconciled, blank for Uncleared.
+    /// 14 points across at Medium, Quicken's measured size (approved by Chris); the c and check are see-through, as in Quicken.
     @ViewBuilder var mark: some View {
         switch self {
         case .none: Color.clear
-        case .cleared: Image(systemName: "c.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .secondary)
-        case .reconciled: Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .green)
+        case .cleared: Image(systemName: "c.circle.fill").font(.system(size: 14 * TextSize.scale)).foregroundStyle(.secondary)
+        case .reconciled: Image(systemName: "checkmark.circle.fill").font(.system(size: 14 * TextSize.scale)).foregroundStyle(.green)
         }
     }
     /// For menus and pickers, whose rows draw their own colors.
