@@ -1,6 +1,6 @@
 //! Categories: nested parent:child up to 3 levels.
 
-use crate::ledger::{invalid, name_taken, Error, Ledger, Result};
+use crate::ledger::{ids, invalid, name_taken, Error, Ledger, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 
@@ -118,11 +118,7 @@ impl Ledger {
                 ("payees", "SELECT id FROM payees WHERE memo_category_id = ?1", "UPDATE payees SET memo_category_id = ?2 WHERE id = ?1"),
             ];
             for (tbl, find, upd) in uses {
-                let ids: Vec<i64> = {
-                    let mut st = t.conn().prepare(find)?;
-                    let v = st.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                    v
-                };
+                let ids = ids(t.conn(), find, [id])?;
                 if !ids.is_empty() && replacement.is_none() {
                     return invalid("This category is in use. Choose a replacement.");
                 }

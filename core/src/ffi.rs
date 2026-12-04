@@ -64,32 +64,12 @@ use crate::payees::Payee;
 use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
 use crate::schedules::{MonthSchedules, Schedule, ScheduleInput};
 use crate::search::SearchHit;
-use crate::{Account, AccountKind, Cleared, ConsistencyReport, Error, Ledger, RegisterRow, Txn, TxnInput};
+use crate::{Account, AccountKind, Cleared, ConsistencyReport, Error, Ledger, RegisterLine, RegisterRow, Txn, TxnInput};
 use crate::backup::BackupStatus;
 use chrono::NaiveDate;
 use std::path::Path;
 
-/// One register row as drawn: line 1 and line 2, with the category already named ("Auto:Fuel", "[Savings]", "--Split--").
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct RegisterLine {
-    pub id: i64,
-    pub date: NaiveDate,
-    pub chk_no: String,
-    pub payee: String,
-    pub memo: String,
-    pub cleared: Cleared,
-    pub is_void: bool,
-    pub amount_cents: i64,
-    pub balance_cents: i64,
-    pub category: String,
-}
 use std::sync::{Mutex, MutexGuard};
-
-#[derive(uniffi::Record)]
-pub struct RegisterPosition {
-    pub account_id: i64,
-    pub row: i64,
-}
 
 #[derive(uniffi::Record)]
 pub struct ImportResult {
@@ -165,9 +145,6 @@ impl LedgerFile {
     pub fn ending_balance(&self, account_id: i64) -> Result<i64, Error> {
         self.l().ending_balance(account_id)
     }
-    pub fn balance_as_of(&self, account_id: i64, date: NaiveDate) -> Result<i64, Error> {
-        self.l().balance_as_of(account_id, date)
-    }
     pub fn cleared_balance(&self, account_id: i64) -> Result<i64, Error> {
         self.l().cleared_balance(account_id)
     }
@@ -176,38 +153,9 @@ impl LedgerFile {
     pub fn register(&self, account_id: i64) -> Result<Vec<RegisterRow>, Error> {
         self.l().register(account_id)
     }
-    /// The register as flat display rows: what the apps draw, without split lines (about 5x faster to cross the
-    /// bindings than `register`). Fetch `transaction(id)` for the row being edited.
+    /// See `Ledger::register_lines`.
     pub fn register_lines(&self, account_id: i64) -> Result<Vec<RegisterLine>, Error> {
-        let l = self.l();
-        let mut names = std::collections::HashMap::new();
-        let mut transfers = std::collections::HashMap::new();
-        for c in l.categories("", CategoryFilter::All)? {
-            if c.kind == "transfer" { transfers.insert(c.id, c.full_name) } else { names.insert(c.id, c.full_name) };
-        }
-        Ok(l.register(account_id)?
-            .into_iter()
-            .map(|r| {
-                let t = r.txn;
-                let category = match t.splits.as_slice() {
-                    [s] => match (s.transfer_account_id, s.category_id) {
-                        (Some(a), _) => transfers.get(&a).cloned().unwrap_or_else(|| "[?]".into()),
-                        (None, Some(c)) => names.get(&c).cloned().unwrap_or_default(),
-                        _ => String::new(),
-                    },
-                    [] => String::new(),
-                    _ => "--Split--".into(),
-                };
-                RegisterLine {
-                    id: t.id, date: t.date, chk_no: t.chk_no, payee: t.payee, memo: t.memo, cleared: t.cleared,
-                    is_void: t.is_void, amount_cents: t.amount_cents, balance_cents: r.balance_cents, category,
-                }
-            })
-            .collect())
-    }
-    pub fn register_position(&self, txn_id: i64) -> Result<RegisterPosition, Error> {
-        let (account_id, row) = self.l().register_position(txn_id)?;
-        Ok(RegisterPosition { account_id, row })
+        self.l().register_lines(account_id)
     }
     pub fn next_check_number(&self, account_id: i64) -> Result<Option<String>, Error> {
         self.l().next_check_number(account_id)

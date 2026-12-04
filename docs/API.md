@@ -24,7 +24,7 @@ per-computer preferences (text size, last file) outside the `.ldg` file.
 
 ## Accounts
 `accounts()` (sidebar order), `create_account(name, kind)`, `rename_account`, `set_account_kind(ids, kind)` (one undo step), `reorder_accounts(ids)`,
-`set_account_closed`, `ending_balance` (includes post-dated), `balance_as_of(date)`, `cleared_balance`.
+`set_account_closed`, `ending_balance` (includes post-dated), `cleared_balance`.
 `Account.last_reconciled_on` is the sidebar's reconcile date.
 
 ## Register
@@ -43,7 +43,7 @@ per-computer preferences (text size, last file) outside the `.ldg` file.
   side of a split transfer can change only its amount, payee, date, Chk # and memo (otherwise `Invalid`, telling
   the user to edit the split).
 - `transfer_money(from, to, amount_cents, date, memo)` for the Transfer Money dialog (amount positive).
-- `next_check_number(account)`, `transaction(id)`, `register_position(txn)` → `{account_id, row}` for "jump to".
+- `next_check_number(account)`, `transaction(id)`. Search hits carry their own `register_position` for "jump to".
 - `payee_defaults(name)` for autofill: `amount_cents`, `category_id` or `transfer_account_id` (a transfer payee remembers its account; schema 2), `is_split`.
 
 ## Reconcile

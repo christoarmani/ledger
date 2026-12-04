@@ -4,7 +4,7 @@
 //! negated ids of ones that were already c and got unticked, so Cancel can put exactly those back. Each tick is its own undo op;
 //! Done is one undo op.
 
-use crate::ledger::{invalid, Error, Ledger, Result, Tx};
+use crate::ledger::{ids, invalid, Error, Ledger, Result, Tx};
 use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
 use crate::schedules::{advance, Frequency};
 use chrono::{Datelike, NaiveDate};
@@ -95,11 +95,7 @@ fn line_of(c: &rusqlite::Connection, txn: Option<i64>) -> Result<Option<Statemen
 }
 
 fn reconciled_sum(c: &rusqlite::Connection, account: i64) -> Result<i64> {
-    Ok(c.query_row(
-        "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.account_id = ?1 AND t.cleared = 'reconciled'",
-        [account],
-        |r| r.get(0),
-    )?)
+    crate::register::balance(c, "AND t.cleared = 'reconciled'", [account])
 }
 
 fn statement_txn(t: &mut Tx, account: i64, line: &StatementLine, payee: &str, sign: i64) -> Result<i64> {
@@ -299,11 +295,7 @@ impl Ledger {
     pub fn mark_all(&mut self, account: i64) -> Result<()> {
         self.mutate(|t| {
             let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
-            let ids: Vec<i64> = {
-                let mut st = t.conn().prepare("SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2")?;
-                let v = st.query_map(params![account, s.statement_date], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                v
-            };
+            let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2", params![account, s.statement_date])?;
             for id in ids {
                 tick(t, account, id, Cleared::Cleared)?;
             }
@@ -369,11 +361,7 @@ impl Ledger {
                     },
                 )?;
             }
-            let ids: Vec<i64> = {
-                let mut st = t.conn().prepare("SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'")?;
-                let v = st.query_map([account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                v
-            };
+            let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'", [account])?;
             for id in ids {
                 set_cleared_in(t, id, Cleared::Reconciled)?;
             }
@@ -410,14 +398,12 @@ impl Ledger {
 /// Drops a deleted entry from any open session. SQLite can give its id to the next new entry, and Cancel would then
 /// delete or untick that one. It is part of the delete's undo step, so undoing the delete puts it back.
 pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
-    let accounts: Vec<i64> = {
-        let mut st = t.conn().prepare_cached(
-            "SELECT account_id FROM reconcile_sessions
+    let accounts = ids(
+        t.conn(),
+        "SELECT account_id FROM reconcile_sessions
              WHERE service_charge_txn_id = ?1 OR interest_txn_id = ?1 OR EXISTS (SELECT 1 FROM json_each(ticks_json) WHERE abs(value) = ?1)",
-        )?;
-        let v = st.query_map([txn], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        v
-    };
+        [txn],
+    )?;
     for a in accounts {
         t.change(
             "reconcile_sessions",

@@ -214,7 +214,6 @@ fn search_finds_transfer_with_register_position() {
     let hits = l.search("college", None).unwrap();
     assert_eq!(hits.len(), 2, "both sides");
     let c = hits.iter().find(|h| h.txn.account_id == chk).unwrap();
-    assert_eq!(c.register_position, l.register_position(c.txn.id).unwrap().1);
     assert_eq!(c.register_position, 3);
     assert_eq!(l.search("250.00", Some(sav)).unwrap().len(), 1);
     assert_eq!(l.search("4.50", None).unwrap().len(), 5);

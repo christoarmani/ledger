@@ -1,6 +1,6 @@
 //! Memorized payees: the autofill list only. Transactions keep their own payee text.
 
-use crate::ledger::{invalid, Error, Ledger, Result, Tx};
+use crate::ledger::{ids, invalid, Error, Ledger, Result, Tx};
 use crate::register::load_txn;
 use chrono::{Months, NaiveDate};
 use rusqlite::{params, OptionalExtension};
@@ -99,11 +99,7 @@ impl Ledger {
                 return Ok(());
             }
             for (tbl, sql) in [("transactions", "SELECT id FROM transactions WHERE payee = ?1"), ("schedule_lines", "SELECT id FROM schedule_lines WHERE payee = ?1")] {
-                let ids: Vec<i64> = {
-                    let mut st = t.conn().prepare(sql)?;
-                    let v = st.query_map([&old], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                    v
-                };
+                let ids = ids(t.conn(), sql, [&old])?;
                 for rid in ids {
                     t.change(tbl, rid, &format!("UPDATE {tbl} SET payee = ?2 WHERE id = ?1"), params![rid, new_name])?;
                 }
@@ -131,14 +127,12 @@ impl Ledger {
     pub fn delete_unused_payees(&mut self, months: u32, today: NaiveDate) -> Result<usize> {
         let cutoff = today.checked_sub_months(Months::new(months)).ok_or_else(|| Error::Invalid("bad date".into()))?;
         self.mutate(|t| {
-            let ids: Vec<i64> = {
-                let mut st = t.conn().prepare(
-                    "SELECT p.id FROM payees p WHERE ifnull(p.last_used_on, '') < ?1
+            let ids = ids(
+                t.conn(),
+                "SELECT p.id FROM payees p WHERE ifnull(p.last_used_on, '') < ?1
                      AND NOT EXISTS (SELECT 1 FROM transactions x WHERE x.payee = p.name AND x.date >= ?1)",
-                )?;
-                let v = st.query_map([cutoff], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                v
-            };
+                [cutoff],
+            )?;
             for id in &ids {
                 t.change("payees", *id, "DELETE FROM payees WHERE id = ?1", [id])?;
             }

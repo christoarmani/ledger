@@ -228,6 +228,13 @@ fn json_to_sql(v: &serde_json::Value) -> Value {
     }
 }
 
+/// The first column of every row: the "SELECT id FROM …" queries.
+pub(crate) fn ids(c: &rusqlite::Connection, sql: &str, p: impl rusqlite::Params) -> Result<Vec<i64>> {
+    let mut st = c.prepare_cached(sql)?;
+    let v = st.query_map(p, |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
+}
+
 impl Tx<'_> {
     pub fn conn(&self) -> &Transaction<'_> {
         &self.tx
