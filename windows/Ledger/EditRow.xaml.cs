@@ -44,6 +44,12 @@ public sealed partial class EditRow : UserControl
     public EditRow()
     {
         InitializeComponent();
+        if (!Cols.ShowChk)
+        {
+            // Date's column gave up a gap for the missing Chk #, so its box reaches into that gap to stay as wide.
+            ChkBox.Visibility = Visibility.Collapsed;
+            DateBox.Margin = new Thickness(-11, 0, 11 - 8, 0);
+        }
         SaveButton.Click += (_, _) => Save?.Invoke();
         foreach (var box in new[] { DateBox, PaymentBox, DepositBox }) box.TextChanged += (_, _) => ClearProblem();
         PaymentBox.Tidy();
