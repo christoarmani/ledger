@@ -100,6 +100,29 @@ fn validate(s: &ScheduleInput) -> Result<()> {
     Ok(())
 }
 
+/// How many entries saving `s` would enter straight away: one per line for each due date up to `today`. 0 when paused.
+/// The apps ask first when it is more than 1 (Chris, 2026-12-04).
+#[uniffi::export]
+pub fn schedule_catch_up_count(s: ScheduleInput, today: NaiveDate) -> u64 {
+    let mut n = 0;
+    let mut d = s.next_due;
+    while s.active && d <= today {
+        n += s.lines.len() as u64;
+        d = advance(d, s.frequency, s.anchor_day);
+    }
+    n
+}
+
+/// Resume From Today: the schedule's first due date on or after `today`, on its usual day.
+#[uniffi::export]
+pub fn schedule_due_from(s: ScheduleInput, today: NaiveDate) -> NaiveDate {
+    let mut d = s.next_due;
+    while d < today {
+        d = advance(d, s.frequency, s.anchor_day);
+    }
+    d
+}
+
 /// The entry a line makes on `d`.
 fn entry(l: &ScheduleLine, d: NaiveDate) -> TxnInput {
     TxnInput { account_id: l.account_id, date: d, chk_no: l.chk_no.clone(), payee: l.payee.clone(), memo: l.memo.clone(), cleared: Cleared::None, splits: l.splits.clone() }

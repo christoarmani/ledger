@@ -70,7 +70,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Scheduled transactions (no reminders)
 - Types: Bill, Income, Group (several lines entered together, e.g. 13 monthly transfers on the 4th).
-- Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes.
+- Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes. Saving a schedule that would enter more than one missed entry at once (resuming a paused one, or a next due date long ago) asks first: **Resume From Today** (the default: skip them, next due becomes the first date from today on the schedule's day) or **Enter All N**, or Cancel. Catch-up at launch doesn't ask (Chris, 2026-12-04).
 - No Enter-early / Skip — edit or delete the created entry instead.
 - Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
 - The schedule dialog: Name, Type, Frequency, Next due, Active, and for each line Account, Pay To/Receive From, Category (with the drop-down arrow) and Amount. Type says whether the amount is a payment or a deposit, so it is typed without a sign; a Group line uses a minus for a payment.

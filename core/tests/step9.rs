@@ -38,6 +38,24 @@ fn bill(acc: i64, next_due: NaiveDate, anchor: u32) -> ScheduleInput {
 // ---- 9a schedules ----
 
 #[test]
+fn resuming_counts_missed_entries_and_can_start_from_today() {
+    use ledger_core::schedules::{schedule_catch_up_count, schedule_due_from};
+    // Paused since June on the 31st; resumed on December 4.
+    let mut s = bill(1, ymd(2026, 6, 30), 31);
+    let today = ymd(2026, 12, 4);
+    assert_eq!(schedule_catch_up_count(s.clone(), today), 6); // 6/30, 7/31, 8/31, 9/30, 10/31, 11/30
+    assert_eq!(schedule_due_from(s.clone(), today), ymd(2026, 12, 31));
+    assert_eq!(schedule_due_from(s.clone(), ymd(2026, 11, 30)), ymd(2026, 11, 30), "due today stays today");
+    s.lines.push(s.lines[0].clone());
+    assert_eq!(schedule_catch_up_count(s.clone(), today), 12, "a Group counts each line");
+    s.active = false;
+    assert_eq!(schedule_catch_up_count(s.clone(), today), 0);
+    s.active = true;
+    s.next_due = ymd(2026, 12, 5);
+    assert_eq!(schedule_catch_up_count(s, today), 0);
+}
+
+#[test]
 fn schedule_catch_up_and_second_run_does_nothing() {
     let (_d, mut l, chk, _) = setup();
     let id = l.create_schedule(&bill(chk, ymd(2026, 9, 1), 1)).unwrap();
