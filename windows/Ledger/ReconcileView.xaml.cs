@@ -9,7 +9,8 @@ namespace Ledger;
 public sealed class TickItem
 {
     public long Id { get; init; }
-    public bool Ticked { get; init; }
+    /// Kept up to date on each click: a row scrolled away and back is made again from this.
+    public bool Ticked { get; set; }
     public string Date { get; init; } = "";
     public string Chk { get; init; } = "";
     public string Payee { get; init; } = "";
@@ -77,10 +78,11 @@ public sealed partial class ReconcileView : UserControl
     // A tick only changes the totals, so the lists stay where they are.
     async void Tick_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not TickItem item) return;
+        if (sender is not CheckBox { DataContext: TickItem item } box) return;
         try
         {
             _file.ToggleCleared(item.Id);
+            item.Ticked = box.IsChecked == true;
             ShowStatus();
             _changed();
         }
