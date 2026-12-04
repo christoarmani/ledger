@@ -4,6 +4,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using uniffi.ledger_core;
 using Windows.UI.Core;
 using VirtualKey = Windows.System.VirtualKey;
 
@@ -28,7 +29,7 @@ static class Typeahead
         var key = VirtualKey.None;
 
         static bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(CoreVirtualKeyStates.Down);
-        string Final(string text) => !complete || escaped || text == entered ? text : Suggestions.Complete(suggest(text), text, parts) ?? text;
+        string Final(string text) => !complete || escaped || text == entered ? text : LedgerCoreMethods.CompleteName([.. suggest(text) ?? []], text, parts) ?? text;
 
         void Changing(TextBox t, TextBoxTextChangingEventArgs e)
         {
@@ -94,6 +95,10 @@ static class Typeahead
         };
         return Finish;
     }
+
+    /// The core's list for a box (the same as the Mac's), or null with nothing typed.
+    internal static List<string>? Suggest(IEnumerable<string> names, string q) =>
+        q.Trim().Length == 0 ? null : [.. LedgerCoreMethods.Suggestions([.. names], q)];
 
     internal static TextBox? InnerBox(DependencyObject o)
     {

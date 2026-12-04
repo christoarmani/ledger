@@ -34,7 +34,7 @@ public class FormatTests
     [InlineData("11/30/2026", "2026-11-30")]
     [InlineData("1/4/27", "2027-01-04")]
     [InlineData(" 2/29/2028 ", "2028-02-29")]
-    [InlineData("3/5", "2026-03-05")]
+    [InlineData("3/5", "2027-03-05")] // the nearest 5 March to 1 December 2026
     [InlineData("2027/1/4", "2027-01-04")]
     [InlineData("99999999999/1/4", null)]
     [InlineData("2/29/2027", null)]
@@ -67,7 +67,7 @@ public class FormatTests
     [InlineData(DateStyle.Padded, "01/04/2027", "03/05/27", "2027-03-05")]
     [InlineData(DateStyle.YearFirst, "2027/01/04", "27/3/5", "2027-03-05")]
     [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5/2027", "2027-03-05")]
-    [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5", "2026-03-05")]
+    [InlineData(DateStyle.YearFirst, "2027/01/04", "3/5", "2027-03-05")]
     public void DateStyles(DateStyle style, string shown, string typed, string iso)
     {
         var today = new DateOnly(2026, 12, 1);

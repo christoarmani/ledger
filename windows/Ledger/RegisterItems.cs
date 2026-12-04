@@ -207,7 +207,7 @@ internal sealed class Names
 
     /// Category box suggestions: categories and transfer names containing `q`, without the given account's own.
     internal List<string>? Suggest(string q, long? accountId = null) =>
-        Suggestions.For(_categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value)), q);
+        Typeahead.Suggest(_categories.Values.Concat(_transfers.Where(t => t.Key != accountId).Select(t => t.Value)), q);
 }
 
 public sealed partial class RowStyles : StyleSelector

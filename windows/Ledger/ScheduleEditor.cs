@@ -135,7 +135,7 @@ sealed partial class ScheduleEditor : Dialog
         var account = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = _accounts.Select(a => a.Name).ToList() };
         account.SelectedIndex = _accounts.Length == 0 ? -1 : Math.Max(0, Array.FindIndex(_accounts, a => a.Id == accountId));
         var payee = new AutoSuggestBox { Text = was?.Payee ?? "", UpdateTextOnSelect = true };
-        Typeahead.Add(payee, q => Suggestions.For(_payees, q));
+        Typeahead.Add(payee, q => Typeahead.Suggest(_payees, q));
         var category = new AutoSuggestBox { UpdateTextOnSelect = true };
         CategoryArrow.Add(category, () => _names.All(account.SelectedIndex < 0 ? null : _accounts[account.SelectedIndex].Id));
         var amount = new TextBox { PlaceholderText = "0.00", TextAlignment = TextAlignment.Right };

@@ -1,5 +1,6 @@
-using LedgerKit;
+using uniffi.ledger_core;
 
+/// The core's Possible Merges rules, reached through the bindings as the Payees page reaches them.
 public class PayeeMatchTests
 {
     [Theory]
@@ -12,8 +13,8 @@ public class PayeeMatchTests
     [InlineData("Pizza Place", "Piza Place")]
     public void Alike(string a, string b)
     {
-        Assert.True(PayeeMatch.Alike(a, b));
-        Assert.True(PayeeMatch.Alike(b, a));
+        Assert.True(LedgerCoreMethods.PayeesAlike(a, b));
+        Assert.True(LedgerCoreMethods.PayeesAlike(b, a));
     }
 
     [Theory]
@@ -27,12 +28,12 @@ public class PayeeMatchTests
     [InlineData("---", "***")]
     public void Different(string a, string b)
     {
-        Assert.False(PayeeMatch.Alike(a, b));
-        Assert.False(PayeeMatch.Alike(b, a));
+        Assert.False(LedgerCoreMethods.PayeesAlike(a, b));
+        Assert.False(LedgerCoreMethods.PayeesAlike(b, a));
     }
 
     [Fact]
     public void FindPointsAtTheEarlierName() =>
         Assert.Equal([("city water", "City Water"), ("City Watr", "City Water")],
-            PayeeMatch.Find(["City Water", "Book Nook", "city water", "City Watr"]));
+            LedgerCoreMethods.SimilarPayees(["City Water", "Book Nook", "city water", "City Watr"]).Select(m => (m.From, m.Into)));
 }

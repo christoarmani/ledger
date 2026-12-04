@@ -146,7 +146,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
 
         var name = new AutoSuggestBox { Header = "Rename to, or merge into", Text = suggested ?? payee.Name, QueryIcon = new SymbolIcon(Symbol.Find) };
         name.Loaded += (_, _) => Typeahead.InnerBox(name)?.SelectAll();
-        Typeahead.Add(name, q => Suggestions.For(others.Select(p => p.Name), q), complete: false); // or a rename could turn into a merge
+        Typeahead.Add(name, q => Typeahead.Suggest(others.Select(p => p.Name), q), complete: false); // or a rename could turn into a merge
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
         Payee? into = null;
         Dialog dialog = null!;
@@ -184,7 +184,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         try
         {
             var all = _file.Payees("").OrderByDescending(p => p.LastUsedOn).ToList();
-            foreach (var (from, into) in PayeeMatch.Find(all.Select(p => p.Name)))
+            foreach (var (from, into) in LedgerCoreMethods.SimilarPayees([.. all.Select(p => p.Name)]).Select(m => (m.From, m.Into)))
             {
                 var item = new MenuFlyoutItem { Text = $"{from}  →  {into}" };
                 AutomationProperties.SetName(item, $"Merge {from} into {into}");

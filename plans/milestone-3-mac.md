@@ -145,7 +145,7 @@ Chris asked for these while using the Windows app (2026-12-02). `windows/Ledger/
 - [x] The month between the arrows opens a picker: year arrows and twelve months; picking one goes there.
 - [x] Editor: one label per field, with 0.00 as the only prompt (Amount).
 - [x] Editor: Pay To/Receive From (was Payee) and the category arrow.
-- [x] Every category and payee box, the schedule dialog's payee included, completes like Quicken (SPEC, "Category and payee boxes complete"): list order and rules in `LedgerKit/Suggestions.cs`, the box in `Typeahead.cs`. Enter completes a category before it saves. Merge/Rename only lists.
+- [x] Every category and payee box, the schedule dialog's payee included, completes like Quicken (SPEC, "Category and payee boxes complete"): list order and rules now in `core/src/text.rs` (they were in `LedgerKit/Suggestions.cs`), the box in `Typeahead.cs`. Enter completes a category before it saves. Merge/Rename only lists.
 
 ### M3.13 Closing a changed entry, from Windows — done 2026-12-02
 Chris asked for this while using the Windows app (2026-12-02). See `MayClose` in `windows/Ledger/AccountView.xaml.cs`.
@@ -162,7 +162,7 @@ Chris asked for this while using the Windows app (2026-12-02). The Mac side is `
 - [x] Right-click a payee: Edit, Merge/Rename and Delete. Then only search at the top.
 - [x] Merge/Rename: the box suggests other payees, and the note and button say Merge or Rename (`Merge` in
   `windows/Ledger/PayeesView.xaml.cs`). Another payee's name in other capitals merges too.
-- [x] Possible Merges at the top lists payees that look alike (rules and tests: `windows/LedgerKit/PayeeMatch.cs`); picking a pair
+- [x] Possible Merges at the top lists payees that look alike (rules and tests now in `core/src/text.rs`; they were in `windows/LedgerKit/PayeeMatch.cs`); picking a pair
   opens Merge/Rename filled in.
 - [x] Category in the register, the Reconcile details and Edit payee: typed, or picked from a drop-down without hidden categories,
   closed accounts or the register's own account. No transfers in Reconcile (`windows/Ledger/CategoryArrow.cs`).

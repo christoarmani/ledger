@@ -306,7 +306,7 @@ public sealed partial class AccountView : UserControl
         var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
-        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Suggestions.For(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
+        Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Typeahead.Suggest(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
         // Raised for every arrow key press in the list, so it isn't a pick yet. Enter or a click is, through QuerySubmitted.
         row.PayeeBox.SuggestionChosen += (_, _) => row.PayeeHighlighted = true;
         row.PayeeBox.QuerySubmitted += (box, e) =>

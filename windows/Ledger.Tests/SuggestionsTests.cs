@@ -1,24 +1,26 @@
-using LedgerKit;
+using uniffi.ledger_core;
 
 namespace Ledger.Tests;
 
+/// The core's suggestion rules, reached through the bindings as the app reaches them.
 public class SuggestionsTests
 {
     static readonly string[] Categories = ["Dog Food", "Auto:Comfort", "Food:Groceries", "Rent", "Food", "Home:Food", "[Savings]"];
     static readonly string[] Payees = ["Super Target", "Corner Market"];
 
-    static string? Complete(string[] names, string q, bool parts) => Suggestions.Complete(Suggestions.For(names, q), q, parts);
+    static string[] For(string[] names, string q) => LedgerCoreMethods.Suggestions(names, q);
+    static string? Complete(string[] names, string q, bool parts) => LedgerCoreMethods.CompleteName(names, q, parts);
 
     [Fact]
     public void WholeMatchThenStartsWithThenSubcategoryThenContains() =>
-        Assert.Equal(["Food", "Food:Groceries", "Home:Food", "Dog Food"], Suggestions.For(Categories, "food"));
+        Assert.Equal(["Food", "Food:Groceries", "Home:Food", "Dog Food"], For(Categories, "food"));
 
     [Fact]
     public void AWholeMatchIsNeverCutOff() =>
-        Assert.Equal("Tax", Suggestions.For([.. Enumerable.Range(0, 20).Select(i => $"A{i} tax"), "Tax"], " tax ")![0]);
+        Assert.Equal("Tax", For([.. Enumerable.Range(0, 20).Select(i => $"A{i} tax"), "Tax"], " tax ")[0]);
 
     [Fact]
-    public void NothingTypedShowsNoList() => Assert.Null(Suggestions.For(["Food"], " "));
+    public void NothingTypedShowsNoList() => Assert.Empty(For(["Food"], " "));
 
     [Theory]
     [InlineData("gro", "Food:Groceries")]
