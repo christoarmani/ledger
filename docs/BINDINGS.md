@@ -33,7 +33,7 @@ Notes from the Mac:
 ## Windows (C#) — verified 2026-12-01
 
 - Windows 11 Pro, AMD Ryzen 7 7800X3D (x64, `x86_64-pc-windows-msvc`).
-- Rust 1.100.1 (rustup, MSVC), Visual Studio 2022 Build Tools with the C++ workload, .NET SDK 8.0.428, all installed with winget.
+- Rust 1.100.1 (rustup, MSVC), Visual Studio 2022 Build Tools with the C++ workload, .NET SDK 8.0.428, all installed with winget. (The apps now target .NET 10: `net10.0`.)
 - C# bindings from NordSecurity `uniffi-bindgen-cs` **v0.12.0+v0.32.0** (`cargo install --git ... --tag`).
 - Ran: `powershell -ExecutionPolicy Bypass -File spikes\csharp\run.ps1` (built `ledger_core.dll`, regenerated
   the bindings into `spikes\csharp\gen\`, ran the console app). Deleted with `spikes/` on 2026-12-04.
@@ -52,7 +52,7 @@ balance Checking: 25000
 balance Savings: 25000
 unmatched transfers: 0
 ```
-The 50,000-row list took 14–21 ms across runs. `cargo test --workspace` also passes on this PC (48 tests, restore included).
+The 50,000-row list took 14–21 ms across runs. `cargo test --workspace` also passed on this PC (48 tests then, restore included; 90 on 2026-12-04).
 
 Notes from Windows (useful for the WinUI app):
 - Generated records use PascalCase properties (`Cents`, `Memo`, `DifferenceCents`), but error-variant fields keep

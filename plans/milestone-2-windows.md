@@ -10,18 +10,18 @@ for code, code-review before meaningful commits). Commit only when Chris asks.
 | Gate | State |
 |---|---|
 | C# bindings spike and step 10 C# scenario (`spikes\csharp\run.ps1`) | **Passed 2026-12-01** on this PC (`docs/BINDINGS.md`) |
-| Step 6 real-data check (Chris's and Dad's exports) | Chris's export imports in the Windows app (Chris, 2026-12-02); its unmatched transfers haven't been looked at. Dad's is open: about 2026-12-09 at the earliest |
+| Step 6 real-data check (both users' exports) | Chris's export imports in the Windows app (Chris, 2026-12-02); its unmatched transfers haven't been looked at. The second is open: about 2026-12-09 at the earliest |
 | Step 6 speed check: register query on the largest real account ≤ 100 ms, else paging first | Open — comes with step 6 |
 | `v0.1.0-core` tag | Open — after step 6 and the Windows check |
 | CI pushed (`gh auth refresh -h github.com -s workflow`) | Done: `ci.yml` is in the repo and passes on `main` (2026-12-02) |
 
-Steps 1–3 below use invented data only, so they can start before step 6 closes. Step 9 (import wizard) and step 11 (Dad's PC)
+Steps 1–3 below use invented data only, so they can start before step 6 closes. Step 9 (import wizard) and step 11 (the other user's PC)
 must wait for step 6. If step 6 changes the core API, the app follows; the binding layer is regenerated, never hand-edited.
 
 ## Tech choices (fixed here)
 
 - **WinUI 3 / Windows App SDK 2.7, .NET 10, C#** (.NET 10 instead of 8: .NET 8 support ended 10 Nov 2026; Chris chose 10 on 2026-12-01), unpackaged (`WindowsPackageType=None`, self-contained Windows App SDK)
-  so Velopack can install it per user with no MSIX/Store. x64 build; add arm64 only if Dad's PC needs it.
+  so Velopack can install it per user with no MSIX/Store. x64 build; add arm64 only if the other user's PC needs it.
 - **Bindings:** `uniffi-bindgen-cs` (pinned in `docs/BINDINGS.md`) run by a script `windows/gen-bindings.ps1` that builds
   `ledger_core.dll` and writes the generated `.cs` into `windows/LedgerKit/Generated/` (gitignored, regenerated on
   every build so it can never drift from the core). `LedgerKit.csproj` runs it before each build and copies the DLL.
@@ -43,7 +43,7 @@ must wait for step 6. If step 6 changes the core API, the app follows; the bindi
 Each step ends with: it builds, `dotnet test windows` passes, Chris has seen it run on this PC, then one commit.
 
 ### 1. Shell, file open, first run (screens 2, 13)
-- `MainWindow`: title bar "Ledger — Dad.ldg", `MenuBar` (File: New, Open, Import from Quicken, Back Up Now, Restore,
+- `MainWindow`: title bar "Ledger — Sam.ldg", `MenuBar` (File: New, Open, Import from Quicken, Back Up Now, Restore,
   Export CSV, Exit; Edit: Undo; View: Text Size; Help: About), `NavigationView` left pane with Settings at the bottom.
 - Sidebar: accounts grouped Spending (checking, cash) / Savings / Credit with ending balance, "Reconciled M/D/YYYY"
   under each, then Scheduled, Payees, Categories, then the backup line. Drag to reorder (`reorder_accounts`), context
@@ -55,7 +55,7 @@ Each step ends with: it builds, `dotnet test windows` passes, Chris has seen it 
 - Single instance: `AppInstance.FindOrRegisterForKey`; a second launch activates the first window. `AlreadyOpen` from
   the core (another user or app) shows the message.
 - At launch and when the date changes (a 1-minute `DispatcherTimer` comparing `DateOnly.Today`):
-  `run_due_schedules`, `daily_backup_if_due`, `apply_payee_auto_delete`, then refresh.
+  `run_due_schedules`, `daily_backup_if_due`, then refresh. (Payee auto-delete at launch was replaced by Delete Unused Payees…, decision F.)
 - Edit → Undo (`Ctrl+Z` outside text fields) calls `undo()` and refreshes; disabled when `can_undo()` is false.
 **Verify:** create, close, reopen a file; second launch activates the first; OneDrive path warns; undo after a rename.
 
@@ -225,7 +225,7 @@ the expected unknown-publisher warning.
 Ctrl+Home and Ctrl+End from the entry row, and an installer set to make only a Start menu shortcut. Chris updated the real install
 to it from inside the app (confirmed 2026-12-03), so the 0.1.3 Setup.exe hasn't been run. Still to check: a clean user account,
 and there that Setup.exe leaves no desktop icon.
-Best done before step 11, where Dad will probably see the same warning.
+Best done before step 11, where the other user will probably see the same warning.
 
 ### 10a. Settings page and messages (asked for by Chris)
 Built 2026-12-03 on `ui/settings-and-feedback`; the rules are in SPEC (Settings, Messages). The sidebar is unchanged.
@@ -244,8 +244,8 @@ to without asking.
 the Debug-only log from step 4. Async handlers' errors never reach `UnhandledException`, so `UiContext` in `Program.cs` catches them.
 An error thrown straight into a `DispatcherQueue` callback or timer, before the window is up, on another thread, or inside Windows' own code still closes the app.
 
-### 11. Dad's PC
-- Install alongside Quicken, import Dad's export (step 6 already passed on it), enter the ~12 schedules, run side by side
+### 11. The other user's PC
+- Install alongside Quicken, import their export (step 6 already passed on it), enter the schedules, run side by side
   for a few weeks, compare balances account by account, then retire Quicken. No second import.
 
 ## Risks

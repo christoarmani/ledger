@@ -1,6 +1,6 @@
 # Step 6 — checking the import against your real Quicken files
 
-This is the one part of Milestone 1 only you (and Dad) can do. Your real numbers never go into git or the chat:
+This is the one part of Milestone 1 only you (and the other user) can do. Your real numbers never go into git or the chat:
 everything stays in the `private/` folder, which git ignores and the pre-commit hook refuses.
 
 ## 1. Export from Quicken (on the Windows PC)
@@ -17,11 +17,11 @@ Make a plain text file `private/expected.txt`. One line per account, using Quick
 ```
 Checking = 1,234.56
 Visa = -432.10
-payees = 879
+payees = 250
 categories = 120
 ```
 
-`payees` is the count Quicken shows in the Memorized Payee List ("879 payees found").
+`payees` is the count Quicken shows in the Memorized Payee List ("250 payees found" in this example).
 `categories` is the number of categories in Quicken's Category List.
 Credit cards: write what you owe as a negative number.
 
@@ -40,14 +40,14 @@ The detailed list (balances, unmatched transfers with payee and amount) is in `p
 open it yourself, and describe any pattern to Claude in your own words, without pasting amounts or payees.
 Claude then writes an invented test file that reproduces the pattern, shows you the change, and fixes the importer.
 
-## 4. Dad's file
+## 4. The other user's file
 
-The quick way is the Windows app: File → Import from Quicken…, then type the ending balances from Dad's Account List. Done
+The quick way is the Windows app: File → Import from Quicken…, then type the ending balances from their Account List. Done
 only works when every account matches to the cent; compare the payee and category counts in the same window. It doesn't list
 unmatched transfers or time the register, so use the command below for those.
 
-Repeat with Dad's export as `private/Dad.qif`, his own `private/expected-dad.txt` (read from his Quicken), and
-`private/Dad.ldg`. His file must pass here, because it's the one he'll use every day.
+Repeat with their export as `private/Sam.qif`, their own `private/expected-sam.txt` (read from their Quicken), and
+`private/Sam.ldg`. That file must pass here, because it's the one used every day.
 
 ## Done when
 
