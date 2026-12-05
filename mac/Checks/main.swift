@@ -123,6 +123,13 @@ check(Format.time("noon") == nil, "refuses a non-time")
     do { try save(); check(false, "a reconciled amount needs a yes") } catch LedgerError.Reconciled {}
     try save(allow: true)
     check(reg.rows.first?.amountCents == -1300, "reconciled amount saved when allowed")
+    // Clr away from Reconciled in the edit row asks too, like the row's Clr menu.
+    reg.beginEdit(id)
+    reg.draft.cleared = .cleared
+    do { try save(); check(false, "leaving Reconciled needs a yes") } catch LedgerError.Reconciled {}
+    check(reg.rows.first?.cleared == .reconciled, "still reconciled")
+    try save(allow: true)
+    check(reg.rows.first?.cleared == .cleared, "Clr changed when allowed")
 }
 do { try MainActor.assumeIsolated { try registerChecks() } } catch { check(false, "register: \(error)") }
 

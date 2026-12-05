@@ -139,7 +139,14 @@ final class RegisterState {
     func saving() throws(DraftError) -> ((Bool) throws -> Void)? {
         guard let file, let id = editing, !isBlankNew else { return nil }
         let input = try input().get()
-        guard id == Self.newRow else { return { try file.editTransaction(id: id, input: input, allowReconciled: $0) } }
+        guard id == Self.newRow else {
+            // The core doesn't guard Clr, so leaving Reconciled here asks first, as the Clr menu does.
+            let leavesReconciled = original.cleared == .reconciled && input.cleared != .reconciled
+            return { allow in
+                if leavesReconciled && !allow { throw LedgerError.Reconciled(message: "") }
+                try file.editTransaction(id: id, input: input, allowReconciled: allow)
+            }
+        }
         return { _ in
             _ = try file.addTransaction(input: input)
             Self.lastNewDate = input.date == Format.iso(Format.today()) ? nil : input.date
