@@ -574,6 +574,17 @@ impl Ledger {
         balance(&self.conn, "", [account_id])
     }
 
+    /// The sidebar's Net Worth: every open account's ending balance added up (credit cards count against it).
+    /// Closed accounts never count, shown or not (Chris, N6).
+    pub fn net_worth(&self) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id
+             JOIN accounts a ON a.id = t.account_id WHERE a.closed = 0",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Balance of entries dated on or before `date`.
     pub fn balance_as_of(&self, account_id: i64, date: NaiveDate) -> Result<i64> {
         balance(&self.conn, "AND t.date <= ?2", params![account_id, date])

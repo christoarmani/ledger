@@ -86,7 +86,7 @@ struct MainView: View {
                     }
                 }
                 // Under the accounts, above the backup warning, as on Windows.
-                NetWorthRow(total: model.accounts.filter { showClosed || !$0.closed }.reduce(Int64(0)) { $0 + (model.balances[$1.id] ?? 0) })
+                NetWorthRow(total: model.netWorth)
                 if let p = backupProblem {
                     SettingsLink {
                         Label(p, systemImage: "exclamationmark.triangle")

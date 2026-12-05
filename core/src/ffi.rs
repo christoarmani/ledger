@@ -103,6 +103,9 @@ impl LedgerFile {
     pub fn ending_balance(&self, account_id: i64) -> Result<i64, Error> {
         self.l().ending_balance(account_id)
     }
+    pub fn net_worth(&self) -> Result<i64, Error> {
+        self.l().net_worth()
+    }
 
     // register
     pub fn register(&self, account_id: i64) -> Result<Vec<RegisterRow>, Error> {

@@ -477,3 +477,15 @@ fn payee_autofill_ignores_capitals_and_keeps_a_typed_category() {
     assert_eq!(payee_fill(to_sav.clone(), chk, false, false).transfer_account_id, Some(sav));
     assert_eq!(payee_fill(to_sav, sav, false, false).transfer_account_id, None, "never the register's own account");
 }
+
+#[test]
+fn net_worth_never_counts_closed_accounts() {
+    let (_d, mut l, chk, sav) = setup();
+    let card = l.create_account("Visa", AccountKind::Credit).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Pay", vec![amt(10_000)])).unwrap();
+    l.add_transaction(&entry(card, ymd(2026, 1, 2), "Shop", vec![amt(-2_500)])).unwrap();
+    l.add_transaction(&entry(sav, ymd(2027, 1, 1), "Later", vec![amt(1_000)])).unwrap(); // post-dated counts
+    assert_eq!(l.net_worth().unwrap(), 8_500);
+    l.set_account_closed(sav, true).unwrap();
+    assert_eq!(l.net_worth().unwrap(), 7_500);
+}
