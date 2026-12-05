@@ -25,7 +25,7 @@ struct ScheduledView: View {
     /// The Paused section at the bottom of All; remembered.
     @AppStorage("scheduled.pausedExpanded") private var pausedExpanded = true
     /// Resuming would enter more than one missed entry at once: ask first, as the editor does.
-    @State private var catchUp: (schedule: Schedule, count: UInt64, today: String)?
+    @State private var catchUp: MissedEntries?
 
     private var monthTitle: String {
         "\(Format.calendar.monthSymbols[(month.month ?? 1) - 1]) \(String(month.year ?? 0))"
@@ -45,30 +45,11 @@ struct ScheduledView: View {
             } else if tab == .month { monthTable } else { allTable }
         }
         .task(id: "\(model.revision) \(month.year ?? 0) \(month.month ?? 0)") { reload() }
-        .confirmationDialog("Enter \(catchUp?.count ?? 0) missed entries?", isPresented: Binding(get: { catchUp != nil }, set: { if !$0 { catchUp = nil } })) {
-            if let c = catchUp {
-                Button("Resume From Today") {
-                    var input = c.schedule.input
-                    input.active = true
-                    input.nextDue = scheduleDueFrom(s: input, today: c.today)
-                    resume(c.schedule, input)
-                }
-                Button("Enter All \(c.count)") { var input = c.schedule.input; input.active = true; resume(c.schedule, input) }
-                Button("Cancel", role: .cancel) {}
-            }
-        } message: {
-            if let c = catchUp {
-                Text("This schedule was due on \(Format.date(c.schedule.input.nextDue)) and hasn't been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.schedule.input, today: c.today))).")
-            }
-        }
+        .missedEntriesDialog($catchUp) { c, input in resume(c.scheduleId ?? 0, input) }
         .sheet(isPresented: $creating) { ScheduleEditor(model: model, schedule: nil) }
         .sheet(item: $editing) { ScheduleEditor(model: model, schedule: $0) }
-        .confirmationDialog("Delete “\(deleting?.input.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            presenting: deleting) { d in
-            Button("Delete Schedule", role: .destructive) { model.run { try $0.deleteSchedule(id: d.id) } }
-        } message: { _ in
-            Text("Entries it already made stay in the registers.")
-        }
+        .deleteScheduleDialog(name: deleting?.input.name ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                              presenting: deleting) { d in model.run { try $0.deleteSchedule(id: d.id) } }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
             // Nothing to switch between in a file with no schedules.
@@ -159,9 +140,9 @@ struct ScheduledView: View {
                 var input = s.input
                 input.active = true
                 if case let today = Format.todayIso(), let count = input.missedEntries(today: today) {
-                    catchUp = (s, count, today)
+                    catchUp = MissedEntries(input: input, count: count, today: today, scheduleId: s.id)
                 } else {
-                    resume(s, input)
+                    resume(s.id, input)
                 }
             }
         }
@@ -170,8 +151,8 @@ struct ScheduledView: View {
     }
 
     /// Saves a resumed schedule; one due today or earlier is entered right away, as the editor does.
-    private func resume(_ s: Schedule, _ input: ScheduleInput) {
-        if let e = model.tried({ try $0.editSchedule(id: s.id, input: input) }) { model.alert = e; return }
+    private func resume(_ id: Int64, _ input: ScheduleInput) {
+        if let e = model.tried({ try $0.editSchedule(id: id, input: input) }) { model.alert = e; return }
         // runDueSchedules doesn't refresh the screen itself; changed() after it shows what it entered (as the editor does).
         model.runDueSchedules()
         model.changed()
@@ -325,7 +306,7 @@ struct ScheduleEditor: View {
     @State private var error: String?
     @State private var confirmDelete = false
     /// Saving would enter more than one missed entry at once: ask first.
-    @State private var catchUp: (input: ScheduleInput, count: UInt64, today: String)?
+    @State private var catchUp: MissedEntries?
 
     struct Line: Identifiable {
         let id = UUID()
@@ -416,30 +397,11 @@ struct ScheduleEditor: View {
         .onChange(of: lines.last?.payee ?? "x") { fitLines() }
         .onChange(of: lines.last?.amount ?? "x") { fitLines() }
         .onAppear(perform: load)
-        .confirmationDialog("Delete “\(name)”?", isPresented: $confirmDelete) {
-            Button("Delete Schedule", role: .destructive) {
-                if let s = schedule { error = model.tried { try $0.deleteSchedule(id: s.id) } }
-                if error == nil { dismiss() }
-            }
-        } message: {
-            Text("Entries it already made stay in the registers.")
+        .deleteScheduleDialog(name: name, isPresented: $confirmDelete, presenting: schedule) { s in
+            error = model.tried { try $0.deleteSchedule(id: s.id) }
+            if error == nil { dismiss() }
         }
-        // Same kind of question as Reconcile's "The prior balance doesn't match". Resume From Today is first, the default.
-        .confirmationDialog("Enter \(catchUp?.count ?? 0) missed entries?", isPresented: Binding(get: { catchUp != nil }, set: { if !$0 { catchUp = nil } })) {
-            if let c = catchUp {
-                Button("Resume From Today") {
-                    var resumed = c.input
-                    resumed.nextDue = scheduleDueFrom(s: c.input, today: c.today)
-                    commit(resumed)
-                }
-                Button("Enter All \(c.count)") { commit(c.input) }
-                Button("Cancel", role: .cancel) {}
-            }
-        } message: {
-            if let c = catchUp {
-                Text("This schedule was due on \(Format.date(c.input.nextDue)) and hasn't been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.input, today: c.today))).")
-            }
-        }
+        .missedEntriesDialog($catchUp) { _, input in commit(input) }
     }
 
     private func load() {
@@ -509,7 +471,7 @@ struct ScheduleEditor: View {
         let input = ScheduleInput(name: n, kind: kind, frequency: frequency, anchorDay: day, nextDue: due, active: active, lines: out)
         // Resuming a paused schedule, or a next due date long ago, would enter several entries in one go.
         if case let today = Format.todayIso(), let count = input.missedEntries(today: today) {
-            catchUp = (input, count, today)
+            catchUp = MissedEntries(input: input, count: count, today: today)
             return
         }
         commit(input)
@@ -525,6 +487,47 @@ struct ScheduleEditor: View {
             dismiss()
         } catch {
             self.error = AppModel.message(error)
+        }
+    }
+}
+
+/// Saving or resuming a schedule would enter more than one missed date's entries; `input` is what would be saved.
+struct MissedEntries {
+    let input: ScheduleInput
+    let count: UInt64
+    let today: String
+    /// Set when resuming from the list (the editor saves its own schedule).
+    var scheduleId: Int64?
+}
+
+extension View {
+    /// "Enter N missed entries?", for the Scheduled list's Resume and the schedule editor's Save. `save` gets the schedule to save:
+    /// moved to its next date from today, or as it was. Same kind of question as Reconcile's "The prior balance doesn't match";
+    /// Resume From Today is first, the default.
+    func missedEntriesDialog(_ ask: Binding<MissedEntries?>, save: @escaping (MissedEntries, ScheduleInput) -> Void) -> some View {
+        confirmationDialog("Enter \(ask.wrappedValue?.count ?? 0) missed entries?", isPresented: Binding(get: { ask.wrappedValue != nil }, set: { if !$0 { ask.wrappedValue = nil } })) {
+            if let c = ask.wrappedValue {
+                Button("Resume From Today") {
+                    var resumed = c.input
+                    resumed.nextDue = scheduleDueFrom(s: c.input, today: c.today)
+                    save(c, resumed)
+                }
+                Button("Enter All \(c.count)") { save(c, c.input) }
+                Button("Cancel", role: .cancel) {}
+            }
+        } message: {
+            if let c = ask.wrappedValue {
+                Text("This schedule was due on \(Format.date(c.input.nextDue)) and hasn't been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.input, today: c.today))).")
+            }
+        }
+    }
+
+    /// "Delete “Rent”?" for a schedule, from the list's menu and from the editor.
+    func deleteScheduleDialog<T>(name: String, isPresented: Binding<Bool>, presenting: T?, delete: @escaping (T) -> Void) -> some View {
+        confirmationDialog("Delete “\(name)”?", isPresented: isPresented, presenting: presenting) { d in
+            Button("Delete Schedule", role: .destructive) { delete(d) }
+        } message: { _ in
+            Text("Entries it already made stay in the registers.")
         }
     }
 }
