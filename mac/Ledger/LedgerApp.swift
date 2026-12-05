@@ -145,11 +145,13 @@ struct LedgerApp: App {
         }
         .windowToolbarStyle(.unifiedCompact)  // short title bar with a small title, like Settings (Chris, 2026-12-04)
         .defaultSize(width: 1170, height: 600)  // Chris's pick (2026-12-04); also wide enough for Scheduled's columns
+        .restorationBehavior(.disabled)  // launch opens only the main window (Chris, 2026-12-04)
         .commandsRemoved()  // opens from the Manage menu, not the Window menu
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
             if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle) }
         }
+        .restorationBehavior(.disabled)
 
         // The balance check after an import, beside the main window so it can sit next to Quicken.
         Window("Import from Quicken", id: "import") {
