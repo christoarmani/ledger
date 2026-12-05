@@ -79,7 +79,7 @@ struct SplitEditor: View {
     private func load() {
         if let kept = reg.draft.keptSplits {
             lines = kept.map { s in
-                Line(category: s.transferAccountId.flatMap { reg.transferNames[$0] } ?? s.categoryId.flatMap { reg.categoryNames[$0] } ?? "",
+                Line(category: RegisterState.categoryText(category: s.categoryId, transfer: s.transferAccountId, reg.categoryNames, reg.transferNames),
                      memo: s.memo, amount: Format.money(s.amountCents * sign))
             }
         } else if !reg.draft.category.isEmpty || total != nil {

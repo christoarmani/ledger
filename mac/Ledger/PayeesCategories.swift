@@ -36,7 +36,7 @@ struct PayeesView: View {
                 Table(payees, selection: $selection) {
                     TableColumn("Name", value: \.name)
                     // Text left, numbers right, money at the edge like the register (Chris, 2026-12-04).
-                    TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
+                    TableColumn("Category") { p in Text(p.isSplit ? RegisterState.splitText : RegisterState.categoryText(category: p.categoryId, transfer: p.transferAccountId, categoryNames, transferNames)) }
                     TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
                     TableColumn("Last Amount") { p in
                         MoneyCell(p.amountCents)
@@ -64,7 +64,7 @@ struct PayeesView: View {
         }
         .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames, boxNames: boxNames) }
         .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0.payee, suggested: $0.into) }
-        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(isSet: $deleting),
                             presenting: deleting) { d in
             Button("Delete", role: .destructive) { model.run { try $0.deletePayee(id: d.id) } }
         } message: { _ in
@@ -137,7 +137,7 @@ struct PayeeEditSheet: View {
         FormSheet(title: "Edit \(payee.name)", error: error, main: "Save", action: save) {
             TextField("Amount", text: $amount, prompt: Text("None")).moneyField($amount)
             if payee.isSplit {
-                LabeledContent("Category", value: "--Split--")
+                LabeledContent("Category", value: RegisterState.splitText)
             } else {
                 LabeledContent("Category") {
                     SuggestField(title: "Category", text: $category, names: boxNames.all, pick: boxNames.pick, parts: true, prompt: Text("None")).labelsHidden()
@@ -146,7 +146,7 @@ struct PayeeEditSheet: View {
         }
         .onAppear {
             amount = payee.amountCents.map(Format.money) ?? ""
-            category = payee.categoryId.flatMap { categoryNames[$0] } ?? payee.transferAccountId.flatMap { transferNames[$0] } ?? ""
+            category = RegisterState.categoryText(category: payee.categoryId, transfer: payee.transferAccountId, categoryNames, transferNames)
         }
     }
 

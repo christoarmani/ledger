@@ -62,6 +62,14 @@ final class RegisterState {
         applyFilter()
     }
 
+    /// What a Category box shows for a split entry.
+    static let splitText = "--Split--"
+
+    /// A line's Category box text: its transfer account ("[Savings]"), else its category's full name, else empty.
+    static func categoryText(category: Int64?, transfer: Int64?, _ names: [Int64: String], _ transfers: [Int64: String]) -> String {
+        transfer.flatMap { transfers[$0] } ?? category.flatMap { names[$0] } ?? ""
+    }
+
     /// Category names by id, transfer names ("[Savings]") by account id, and both back by lowercased name.
     static func categoryMaps(_ file: LedgerFile) throws -> ([Int64: String], [Int64: String], [String: Int64], [String: Int64]) {
         var names: [Int64: String] = [:], tNames: [Int64: String] = [:], ids: [String: Int64] = [:], tIds: [String: Int64] = [:]
@@ -190,10 +198,10 @@ final class RegisterState {
         draft.deposit = total > 0 ? Format.money(total) : ""
         if lines.count == 1, let l = lines.first {
             draft.keptSplits = nil
-            draft.category = l.transferAccountId.flatMap { transferNames[$0] } ?? l.categoryId.flatMap { categoryNames[$0] } ?? ""
+            draft.category = Self.categoryText(category: l.categoryId, transfer: l.transferAccountId, categoryNames, transferNames)
         } else {
             draft.keptSplits = lines
-            draft.category = "--Split--"
+            draft.category = Self.splitText
         }
     }
 

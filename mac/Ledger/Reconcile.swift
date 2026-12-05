@@ -53,7 +53,7 @@ struct ReconcileStartSheet: View {
             }
         }
         .onAppear(perform: load)
-        .confirmationDialog("The prior balance doesn't match", isPresented: Binding(get: { openingOff != nil }, set: { if !$0 { openingOff = nil } })) {
+        .confirmationDialog("The prior balance doesn't match", isPresented: Binding(isSet: $openingOff)) {
             Button("Add Adjustment") { start(adjustOpening: true) }
             Button("Continue Without") { start(adjustOpening: false) }
             Button("Cancel", role: .cancel) {}
@@ -241,7 +241,7 @@ struct ReconcileWindow: View {
         .sheet(item: $details) { s in
             ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
         }
-        .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {}
+        .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
         .confirmationDialog("The difference isn't 0.00", isPresented: $offerAdjustment) {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}

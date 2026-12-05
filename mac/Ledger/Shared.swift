@@ -158,12 +158,23 @@ struct FilterField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        FilterTextField(text: $text, prompt: prompt, isFocused: $isFocused)
+            .background { Button("Filter") { isFocused = true }.keyboardShortcut("f").hidden() }
+    }
+}
+
+/// The filter box itself, for the Manage window's toolbar and the register's Filter popover.
+private struct FilterTextField: View {
+    @Binding var text: String
+    let prompt: String
+    var isFocused: FocusState<Bool>.Binding
+
+    var body: some View {
         TextField("Filter", text: $text, prompt: Text(prompt))
             .textFieldStyle(.roundedBorder)
             .labelsHidden()
-            .frame(width: 220)  // as wide as the Filter popover's field
-            .focused($isFocused)
-            .background { Button("Filter") { isFocused = true }.keyboardShortcut("f").hidden() }
+            .frame(width: 220)
+            .focused(isFocused)
     }
 }
 
@@ -181,11 +192,7 @@ struct FilterAnchor: View {
         Color.clear
             .frame(width: 1, height: 1)
             .popover(isPresented: $isShowing, arrowEdge: .bottom) {
-                TextField("Filter", text: $text, prompt: Text(prompt))
-                    .textFieldStyle(.roundedBorder)
-                    .labelsHidden()
-                    .frame(width: 220)
-                    .focused($isFocused)
+                FilterTextField(text: $text, prompt: prompt, isFocused: $isFocused)
                     .onAppear { isFocused = true }
                     .onSubmit { isShowing = false }
                     .padding(12)
@@ -232,4 +239,11 @@ struct GreyedText: View {
     let greyed: Bool
     init(_ text: String, _ greyed: Bool) { self.text = text; self.greyed = greyed }
     var body: some View { Text(text).foregroundStyle(greyed ? .secondary : .primary) }
+}
+
+extension Binding where Value == Bool {
+    /// True while `item` holds something; set to false, it clears it. For a dialog or sheet shown while a value is set.
+    init<T: Sendable>(isSet item: Binding<T?>) {
+        self.init(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
+    }
 }

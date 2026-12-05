@@ -117,7 +117,7 @@ struct MainView: View {
         .onChange(of: model.jump, initial: true) { _, j in if let j { selection = j.accountId } }  // initial: a jump from Manage can reopen this window
         .sheet(isPresented: $model.exporting) { ExportSheet(model: model).textControlSize() }
         .sheet(isPresented: $model.creatingAccount) { NewAccountSheet(model: model).textControlSize() }
-        .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .sheet(isPresented: Binding(isSet: $renaming)) {
             if let a = renaming { EditAccountSheet(model: model, account: a).textControlSize() }
         }
         .sheet(isPresented: $model.movingAccounts) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }

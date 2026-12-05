@@ -48,7 +48,7 @@ struct ScheduledView: View {
         .missedEntriesDialog($catchUp) { c, input in resume(c.scheduleId ?? 0, input) }
         .sheet(isPresented: $creating) { ScheduleEditor(model: model, schedule: nil) }
         .sheet(item: $editing) { ScheduleEditor(model: model, schedule: $0) }
-        .deleteScheduleDialog(name: deleting?.input.name ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        .deleteScheduleDialog(name: deleting?.input.name ?? "", isPresented: Binding(isSet: $deleting),
                               presenting: deleting) { d in model.run { try $0.deleteSchedule(id: d.id) } }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
@@ -365,7 +365,7 @@ struct ScheduleEditor: View {
                             .labelsHidden().frame(width: 130)
                             SuggestField(title: "Pay To/Receive From", text: $l.payee, names: payeeNames, prompt: Text("")).labelsHidden()
                             SuggestField(title: "Category", text: $l.category, names: boxNames[l.account]?.all ?? [], pick: boxNames[l.account]?.pick ?? [],
-                                         parts: true, prompt: Text(l.keptSplits == nil ? "" : "--Split--"))
+                                         parts: true, prompt: Text(l.keptSplits == nil ? "" : RegisterState.splitText))
                                 .labelsHidden().disabled(l.keptSplits != nil)
                             TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().moneyField($l.amount).frame(width: 96).multilineTextAlignment(.trailing)
                                 .disabled(l.keptSplits != nil)
@@ -416,7 +416,7 @@ struct ScheduleEditor: View {
             var line = Line(account: l.accountId, payee: l.payee, amount: Format.money(s.input.kind == "group" ? total : abs(total)),
                             chkNo: l.chkNo, memo: l.memo, splitMemo: l.splits.first?.memo ?? "")
             if l.splits.count == 1, let sp = l.splits.first {
-                line.category = sp.transferAccountId.flatMap { maps.1[$0] } ?? sp.categoryId.flatMap { maps.0[$0] } ?? ""
+                line.category = RegisterState.categoryText(category: sp.categoryId, transfer: sp.transferAccountId, maps.0, maps.1)
             } else {
                 line.keptSplits = l.splits
             }
@@ -499,7 +499,7 @@ extension View {
     /// moved to its next date from today, or as it was. Same kind of question as Reconcile's "The prior balance doesn't match";
     /// Resume From Today is first, the default.
     func missedEntriesDialog(_ ask: Binding<MissedEntries?>, save: @escaping (MissedEntries, ScheduleInput) -> Void) -> some View {
-        confirmationDialog("Enter \(ask.wrappedValue?.count ?? 0) missed entries?", isPresented: Binding(get: { ask.wrappedValue != nil }, set: { if !$0 { ask.wrappedValue = nil } })) {
+        confirmationDialog("Enter \(ask.wrappedValue?.count ?? 0) missed entries?", isPresented: Binding(isSet: ask)) {
             if let c = ask.wrappedValue {
                 Button("Resume From Today") {
                     var resumed = c.input

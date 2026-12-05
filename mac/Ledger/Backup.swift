@@ -96,7 +96,7 @@ extension View {
     /// Asks before Restore: the current file is copied aside first, so the restore can be undone.
     func restoreConfirmation(model: AppModel, path: Binding<String?>) -> some View {
         confirmationDialog("Restore from “\(path.wrappedValue.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")”?",
-                           isPresented: Binding(get: { path.wrappedValue != nil }, set: { if !$0 { path.wrappedValue = nil } })) {
+                           isPresented: Binding(isSet: path)) {
             Button("Restore", role: .destructive) { if let p = path.wrappedValue { model.restore(from: p) } }
         } message: {
             Text("Your current file is copied beside it first (“\(model.fileName) before-restore …”), so you can go back to it.")
