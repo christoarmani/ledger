@@ -32,6 +32,7 @@ struct LedgerApp: App {
     init() {
         updates = UpdateStatus()  // Sparkle holds its delegate weakly
         updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: updates, userDriverDelegate: nil)
+        updates.watch(updater.updater)
         // SPEC: check on every launch, not only when Sparkle's daily interval has passed. Silent unless there's an update.
         // Settings > General > Check for updates automatically turns this off too.
         if updater.updater.automaticallyChecksForUpdates { updater.updater.checkForUpdatesInBackground() }

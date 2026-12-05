@@ -239,6 +239,17 @@ private struct FileSettings: View {
 final class UpdateStatus: NSObject, SPUUpdaterDelegate {
     enum State: Equatable { case idle, checking, upToDate, available, failed(String) }
     var state = State.idle
+    /// False while Sparkle is busy (a launch check, its own window): a quiet check then never answers, so the row would spin.
+    private(set) var canCheck = true
+    @ObservationIgnored private var watching: NSKeyValueObservation?
+
+    func watch(_ updater: SPUUpdater) {
+        canCheck = updater.canCheckForUpdates
+        watching = updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] _, change in
+            guard let can = change.newValue else { return }
+            Task { @MainActor in self?.canCheck = can }
+        }
+    }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) { state = .available }
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) { state = .upToDate }
@@ -279,7 +290,7 @@ private struct UpdatesSection: View {
                     } else {
                         // Asks quietly; the answer shows on this row instead of in Sparkle's window.
                         Button("Check for Updates") { updates.state = .checking; updater.updater.checkForUpdateInformation() }
-                            .disabled(updates.state == .checking)
+                            .disabled(updates.state == .checking || !updates.canCheck)
                     }
                 }
             }
