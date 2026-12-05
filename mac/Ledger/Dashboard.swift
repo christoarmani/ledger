@@ -229,7 +229,6 @@ private struct DashboardCard: View {
     @State private var data: CardData?
     @State private var error: String?
     @State private var customizing = false
-    @AppStorage(showClosedKey) private var showClosed = false
 
     init(model: AppModel, card: DashCard, hide: @escaping () -> Void) {
         self.model = model
@@ -268,7 +267,7 @@ private struct DashboardCard: View {
         }
         .frame(height: 304)
         .background(.quinary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .task(id: "\(model.revision) \(period.rawValue) \(accounts) \(showClosed)") { load() }
+        .task(id: "\(model.revision) \(period.rawValue) \(accounts)") { load() }
         .sheet(isPresented: $customizing) { CustomizeCardSheet(model: model, card: card).textControlSize() }
     }
 
@@ -329,8 +328,8 @@ private struct DashboardCard: View {
             case .category: data = .category(try file.spendingByCategory(from: f, to: t, accounts: a))
             case .income: data = .income(try file.incomeExpenseByMonth(from: f, to: t, accounts: a))
             case .netWorth:
-                // All Accounts means the accounts the sidebar lists, so the card adds up what its Net Worth row does.
-                let shown = a.isEmpty ? model.accounts.filter { showClosed || !$0.closed } : model.accounts.filter { a.contains($0.id) }
+                // All Accounts adds up the open accounts, as the sidebar's Net Worth row does: closed ones never count (N6).
+                let shown = a.isEmpty ? model.accounts.filter { !$0.closed } : model.accounts.filter { a.contains($0.id) }
                 data = .netWorth(shown.isEmpty ? [] : try file.balanceHistory(dates: chartDays(from, to).map(iso), accounts: shown.map(\.id)))
             case .payees:
                 let total = try file.spendingByCategory(from: f, to: t, accounts: a).reduce(0) { $0 + $1.cents }
