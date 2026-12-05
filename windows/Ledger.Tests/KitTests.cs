@@ -195,6 +195,25 @@ public class PrefsTests
         }
         finally { File.Delete(path); }
     }
+
+    /// A read-only settings file: the save is skipped and says so, the old settings stay, and no .tmp is left (R2-W5).
+    [Fact]
+    public void ASaveThatFailsDoesNotThrow()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
+        try
+        {
+            Assert.True(new Prefs { LastFile = "Old.ldg" }.Save(path));
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            Assert.False(new Prefs { LastFile = "New.ldg" }.Save(path));
+            Assert.Equal("Old.ldg", Prefs.Load(path).LastFile);
+            Assert.False(File.Exists(path + ".tmp"));
+            File.SetAttributes(path, FileAttributes.Normal);
+            Assert.True(new Prefs { LastFile = "New.ldg" }.Save(path));
+            Assert.Equal("New.ldg", Prefs.Load(path).LastFile);
+        }
+        finally { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
+    }
 }
 
 /// The native DLL loads and the calls the shell makes work (create, accounts, reorder, close, undo, second open).
