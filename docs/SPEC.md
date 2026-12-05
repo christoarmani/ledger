@@ -80,6 +80,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Memorized payees
 - Every new payee memorized automatically; last amount updated on each use.
+- Autofill matches the payee ignoring capitals (accents too), fills only an entry with no amount yet, and never replaces a category already typed; the rule is in the core for both apps (Chris, 2026-12-05).
 - The memorized list is only for autofill. Every transaction keeps its own payee name, so deleting or auto-deleting a memorized payee never changes existing transactions.
 - Unsplit payee: remembers amount + category. Split payee: remembers the total amount only (no category, no split).
 - Columns: Name, Category, Last Used, Last Amount (Chris, 2026-12-04).

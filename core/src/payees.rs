@@ -54,9 +54,15 @@ pub(crate) fn memorize(t: &mut Tx, txn_id: i64) -> Result<()> {
 }
 
 impl Ledger {
-    /// Register autofill: the memorized amount and category for a payee name.
+    /// Register autofill: the memorized payee for a name, matched exactly, else ignoring capitals (accents too:
+    /// "CAFÉ" finds "Café") (N5).
     pub fn payee_defaults(&self, name: &str) -> Result<Option<Payee>> {
-        Ok(self.conn.query_row(&format!("SELECT {COLS} FROM payees WHERE name = ?1"), [name.trim()], row).optional()?)
+        let name = name.trim();
+        if let Some(p) = self.conn.query_row(&format!("SELECT {COLS} FROM payees WHERE name = ?1"), [name], row).optional()? {
+            return Ok(Some(p));
+        }
+        let folded = name.to_lowercase();
+        Ok(self.payees("")?.into_iter().find(|p| p.name.to_lowercase() == folded))
     }
 
     /// The memorized list, optionally filtered by a search string (case-insensitive, contains).
@@ -141,5 +147,29 @@ impl Ledger {
             }
             Ok(ids.len())
         })
+    }
+}
+
+/// What leaving Payee fills in from a memorized payee (both apps, N5).
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct PayeeFill {
+    pub amount_cents: Option<i64>,
+    pub category_id: Option<i64>,
+    /// A transfer payee's account ([Savings]); never the register's own account.
+    pub transfer_account_id: Option<i64>,
+}
+
+/// Fills only an entry with no amount yet (a split entry counts as having one), so an old entry is never overwritten,
+/// and never replaces a category already typed. A split payee fills its total but no category.
+#[uniffi::export]
+pub fn payee_fill(payee: Payee, account_id: i64, has_amount: bool, has_category: bool) -> PayeeFill {
+    if has_amount {
+        return PayeeFill::default();
+    }
+    let keep = has_category || payee.is_split;
+    PayeeFill {
+        amount_cents: payee.amount_cents.filter(|a| *a != 0),
+        category_id: payee.category_id.filter(|_| !keep),
+        transfer_account_id: payee.transfer_account_id.filter(|a| !keep && *a != account_id),
     }
 }

@@ -218,24 +218,21 @@ final class RegisterState {
         }
     }
 
-    /// Leaving Payee with the whole name of a memorized payee (the box completes it while typing): fill its amount and category.
-    /// A saved payee that wasn't retyped stays as it is.
+    /// Leaving Payee with the whole name of a memorized payee (the box completes it while typing): fill its amount and category,
+    /// by the core's rule (N5). A saved payee that wasn't retyped stays as it is.
     func payeeDone() {
         guard let file else { return }
         let typed = draft.payee.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty, draft.payee != original.payee, let found = try? file.payees(search: typed),
-              let match = found.first(where: { $0.name == typed }) ?? found.first(where: { $0.name.caseInsensitiveCompare(typed) == .orderedSame })
-        else { return }
+        guard !typed.isEmpty, draft.payee != original.payee, let match = try? file.payeeDefaults(name: typed) else { return }
         draft.payee = match.name
-        // Fill only an entry with no amount yet, so editing an old entry never overwrites it.
-        guard draft.payment.isEmpty, draft.deposit.isEmpty, draft.keptSplits == nil else { return }
-        if let a = match.amountCents, a != 0 {
+        let fill = payeeFill(payee: match, accountId: accountId, hasAmount: !draft.payment.isEmpty || !draft.deposit.isEmpty || draft.keptSplits != nil,
+                             hasCategory: !draft.category.trimmingCharacters(in: .whitespaces).isEmpty)
+        if let a = fill.amountCents {
             if a < 0 { draft.payment = Format.money(-a) } else { draft.deposit = Format.money(a) }
         }
-        if !match.isSplit, let c = match.categoryId {
+        if let c = fill.categoryId {
             draft.category = categoryNames[c] ?? draft.category
-        } else if !match.isSplit, let a = match.transferAccountId, a != accountId {
-            // A transfer payee fills its account ([Savings]); never this register's own account.
+        } else if let a = fill.transferAccountId {
             draft.category = transferNames[a] ?? draft.category
         }
     }

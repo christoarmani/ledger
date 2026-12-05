@@ -98,6 +98,10 @@ check(Format.time("noon") == nil, "refuses a non-time")
     reg.draft.payee = "corner market"; reg.draft.payment = "3.00"
     reg.payeeDone()
     check(reg.draft.payment == "3.00" && reg.draft.category.isEmpty, "typed amount kept")
+    reg.beginNew()
+    reg.draft.payee = "CORNER MARKET"; reg.draft.category = "[Savings]"
+    reg.payeeDone()
+    check(reg.draft.payee == "Corner Market" && reg.draft.payment == "12.50" && reg.draft.category == "[Savings]", "typed category kept")
 
     // The split editor: several lines make a split, one makes a normal entry again.
     let line = { (c: Int64?, a: Int64?, cents: Int64) in SplitInput(categoryId: c, transferAccountId: a, amountCents: cents, memo: "") }

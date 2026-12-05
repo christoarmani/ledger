@@ -1,5 +1,6 @@
 use chrono::NaiveDate;
 use ledger_core::categories::CategoryFilter;
+use ledger_core::payees::PayeeFill;
 use ledger_core::schedules::{Frequency, ScheduleInput, ScheduleLine};
 use ledger_core::*;
 
@@ -458,4 +459,21 @@ fn undo_puts_every_table_back_exactly() {
         l.undo().unwrap();
         assert_eq!(snapshot(&l, d.path()), before, "{what}: undo puts every table back");
     }
+}
+
+#[test]
+fn payee_autofill_ignores_capitals_and_keeps_a_typed_category() {
+    use ledger_core::payees::payee_fill;
+    let (_d, mut l, chk, sav) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Café", vec![SplitInput { category_id: Some(food), amount_cents: -450, ..Default::default() }])).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 2), "To savings", vec![SplitInput { transfer_account_id: Some(sav), amount_cents: -500, ..Default::default() }])).unwrap();
+    let cafe = l.payee_defaults("CAFÉ").unwrap().expect("capitals, accents too, are ignored");
+    assert_eq!(cafe.name, "Café");
+    assert_eq!(payee_fill(cafe.clone(), chk, false, false), PayeeFill { amount_cents: Some(-450), category_id: Some(food), transfer_account_id: None });
+    assert_eq!(payee_fill(cafe.clone(), chk, false, true), PayeeFill { amount_cents: Some(-450), category_id: None, transfer_account_id: None }, "a typed category stays");
+    assert_eq!(payee_fill(cafe, chk, true, false), PayeeFill::default(), "an entry with an amount is left alone");
+    let to_sav = l.payee_defaults("to savings").unwrap().unwrap();
+    assert_eq!(payee_fill(to_sav.clone(), chk, false, false).transfer_account_id, Some(sav));
+    assert_eq!(payee_fill(to_sav, sav, false, false).transfer_account_id, None, "never the register's own account");
 }
