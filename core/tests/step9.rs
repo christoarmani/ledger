@@ -69,10 +69,10 @@ fn schedule_catch_up_and_second_run_does_nothing() {
     assert_eq!(l.schedule_of(last[0].id).unwrap(), Some(id));
     let m = l.schedules_this_month(2026, 10).unwrap();
     assert_eq!((m.transactions.len(), m.payments_cents, m.deposits_cents), (1, -120_000, 0));
-    // The whole run is one undo op.
-    l.undo().unwrap(); // the second run made no op, so this undoes the first
-    assert_eq!(l.ending_balance(chk).unwrap(), 0);
-    assert_eq!(l.schedule(id).unwrap().input.next_due, ymd(2026, 9, 1));
+    // Not offered for Undo, and nothing before it can be undone either (N3).
+    assert!(!l.can_undo().unwrap());
+    assert!(matches!(l.undo(), Err(LedgerError::NothingToUndo)));
+    assert_eq!(l.ending_balance(chk).unwrap(), -360_000);
 }
 
 #[test]
@@ -353,20 +353,18 @@ fn search_finds_a_check_number_in_any_capitals() {
 
 #[test]
 fn weekly_quarterly_and_yearly_schedules() {
-    let (_d, mut l, chk, _) = setup();
     for (frequency, first, until, dates) in [
         (Frequency::Weekly, ymd(2026, 12, 22), ymd(2027, 1, 5), vec![ymd(2026, 12, 22), ymd(2026, 12, 29), ymd(2027, 1, 5)]),
         (Frequency::Quarterly, ymd(2026, 8, 31), ymd(2027, 5, 31), vec![ymd(2026, 8, 31), ymd(2026, 11, 30), ymd(2027, 2, 28), ymd(2027, 5, 31)]),
         (Frequency::Yearly, ymd(2028, 2, 29), ymd(2032, 2, 29), vec![ymd(2028, 2, 29), ymd(2029, 2, 28), ymd(2030, 2, 28), ymd(2031, 2, 28), ymd(2032, 2, 29)]),
     ] {
+        let (_d, mut l, chk, _) = setup();
         let mut s = bill(chk, first, chrono::Datelike::day(&first));
         s.frequency = frequency;
-        let id = l.create_schedule(&s).unwrap();
+        l.create_schedule(&s).unwrap();
         assert_eq!(l.run_due_schedules(until).unwrap(), dates.len());
         let got: Vec<_> = l.register(chk).unwrap().into_iter().map(|r| r.txn.date).collect();
         assert_eq!(got, dates);
-        l.undo().unwrap();
-        l.delete_schedule(id).unwrap();
     }
 }
 
