@@ -1,9 +1,10 @@
-//! Search across accounts (payee, memo, amount, Chk #) and CSV export.
+//! Search across accounts (payee, memo, Chk #, category, amount) and CSV export.
 
 use crate::categories::full_names;
 use crate::ledger::{invalid, Ledger, Result};
 use crate::money::Money;
 use crate::register::{load_txn, Txn, REGISTER_ORDER};
+use crate::text::format_money;
 use chrono::NaiveDate;
 use rusqlite::params;
 use std::collections::HashMap;
@@ -21,26 +22,55 @@ pub struct SearchHit {
 }
 
 impl Ledger {
-    /// Finds entries whose payee or memo (or a split memo) contains `query`, whose Chk # equals it, or whose
-    /// amount (total or a split line, either sign) equals it when it reads as money. `account` limits it to
-    /// one register. At most 1000 hits, newest first.
+    /// Finds what the register filter finds (N7): entries whose payee, memo (or a split memo), Chk #, category
+    /// ("Auto:Fuel", "[Savings]") or amount as shown ("1,234.56", either sign) contains `query`, ignoring capitals,
+    /// accented ones too ("CAFÉ" finds "Café"); also an amount that reads as the same money ("12.5" finds 12.50).
+    /// `account` limits it to one register. At most 1000 hits, newest first.
     pub fn search(&self, query: &str, account: Option<i64>) -> Result<Vec<SearchHit>> {
-        let q = query.trim();
+        let q = query.trim().to_lowercase();
         if q.is_empty() {
             return Ok(vec![]);
         }
-        let amount = Money::parse(q).map(|m| m.0.abs());
+        let amount = Money::parse(&q).map(|m| m.0.abs());
+        let cats = full_names(&self.conn)?;
+        let accounts: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
+        let has = |s: &str| s.to_lowercase().contains(&q);
+        let money = |cents: i64| amount == Some(cents.abs()) || format_money(cents.abs()).contains(&q);
         let mut st = self.conn.prepare(
-            "SELECT DISTINCT t.id FROM transactions t JOIN splits s ON s.transaction_id = t.id
-             WHERE (?2 IS NULL OR t.account_id = ?2)
-               AND (instr(lower(t.payee), lower(?1)) > 0 OR instr(lower(t.memo), lower(?1)) > 0
-                    OR instr(lower(s.memo), lower(?1)) > 0 OR lower(t.chk_no) = lower(?1)
-                    OR (?3 IS NOT NULL AND (abs(s.amount_cents) = ?3
-                        OR abs((SELECT sum(amount_cents) FROM splits WHERE transaction_id = t.id)) = ?3)))
-             ORDER BY t.date DESC, t.id DESC LIMIT ?4",
+            "SELECT t.id, t.payee, t.memo, t.chk_no, s.memo, s.category_id, s.transfer_account_id, s.amount_cents,
+                    (SELECT sum(amount_cents) FROM splits WHERE transaction_id = t.id)
+             FROM transactions t JOIN splits s ON s.transaction_id = t.id
+             WHERE (?1 IS NULL OR t.account_id = ?1)
+             ORDER BY t.date DESC, t.id DESC",
         )?;
-        let ids: Vec<i64> = st.query_map(params![q, account, amount, MAX_HITS as i64], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
+        let mut rows = st.query([account])?;
+        let mut ids: Vec<i64> = Vec::new();
+        while let Some(r) = rows.next()? {
+            let id: i64 = r.get(0)?;
+            if ids.last() == Some(&id) {
+                continue;
+            }
+            let category = match (r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?) {
+                (_, Some(a)) => accounts.get(&a).map(|n| format!("[{n}]")),
+                (Some(c), _) => cats.get(&c).cloned(),
+                _ => None,
+            };
+            let hit = has(&r.get::<_, String>(1)?)
+                || has(&r.get::<_, String>(2)?)
+                || has(&r.get::<_, String>(3)?)
+                || has(&r.get::<_, String>(4)?)
+                || category.is_some_and(|c| has(&c))
+                || money(r.get(7)?)
+                || money(r.get(8)?);
+            if hit {
+                ids.push(id);
+                if ids.len() == MAX_HITS {
+                    break;
+                }
+            }
+        }
+        drop(rows);
+        let names = accounts;
         let mut positions: HashMap<i64, HashMap<i64, i64>> = HashMap::new();
         ids.into_iter()
             .map(|id| {

@@ -489,3 +489,20 @@ fn net_worth_never_counts_closed_accounts() {
     l.set_account_closed(sav, true).unwrap();
     assert_eq!(l.net_worth().unwrap(), 7_500);
 }
+
+#[test]
+fn search_finds_what_the_register_filter_finds() {
+    let (_d, mut l, chk, sav) = setup();
+    let fuel = l.create_category(None, "Fuel", false, "").unwrap();
+    let premium = l.create_category(Some(fuel), "Premium", false, "").unwrap();
+    l.add_transaction(&TxnInput { chk_no: "1042".into(), ..entry(chk, ymd(2026, 1, 1), "Café Rouge", vec![amt(-123_456)]) }).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 2), "Station", vec![SplitInput { category_id: Some(premium), amount_cents: -3_000, ..Default::default() }])).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 3), "Move", vec![SplitInput { transfer_account_id: Some(sav), amount_cents: -700, ..Default::default() }])).unwrap();
+    let found = |q: &str| l.search(q, Some(chk)).unwrap().into_iter().map(|h| h.txn.payee).collect::<Vec<_>>();
+    assert_eq!(found("CAFÉ"), ["Café Rouge"], "accented capitals");
+    assert_eq!(found("104"), ["Café Rouge"], "part of a check number");
+    assert_eq!(found("1,234"), ["Café Rouge"], "part of the amount as shown");
+    assert_eq!(found("fuel:prem"), ["Station"], "the category's full name");
+    assert_eq!(found("[savings"), ["Move"], "a transfer's account");
+    assert_eq!(found("7"), ["Move"]);
+}

@@ -99,7 +99,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Empty states: no categories → **No Categories**, "Categories group your entries so reports can total them.", button **New Category…**, type filter and filter box hidden; Income or Expense tab with none → **No Income Categories** / **No Expense Categories** with **New Category…**; a filter that matches nothing → "No Results for …". If only hidden ones match, the table shows with just the Hidden section (Chris, 2026-12-04).
 
 ### Search
-- In-register filter, plus search across all accounts (payee, memo, amount, Chk #) with jump to transaction. The box says Filter Register, or Search All Accounts when searching every account; on Payees and Categories it says Filter Payees / Filter Categories (sentence case on Windows) (Chris, 2026-12-04).
+- In-register filter, plus search across all accounts with jump to transaction. Both find the same things: payee, memo, Chk #, category and amount, any part of them, ignoring capitals, accented ones too ("CAFÉ" finds "Café") (Chris, 2026-12-05). The box says Filter Register, or Search All Accounts when searching every account; on Payees and Categories it says Filter Payees / Filter Categories (sentence case on Windows) (Chris, 2026-12-04).
 
 ### Backup
 - Back Up Now: save dialog. Saving over the open file is refused. Suggested name: `Backup 2026-11-27.ldg`, which the automatic clean-up never deletes.
