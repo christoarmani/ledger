@@ -723,6 +723,10 @@ pub(crate) fn edit_in(t: &mut Tx, id: i64, input: &TxnInput, allow_reconciled: b
             Some(o) => {
                 let sid = insert_split(t, id, s, None)?;
                 if let Some(m) = o.mirror_split_id {
+                    // Lines can swap amounts with the same total, so the other side's own amount decides.
+                    if o.amount_cents != s.amount_cents {
+                        guard(&[load_txn(t.conn(), txn_of_split(t.conn(), m)?)?], allow_reconciled)?;
+                    }
                     set_mirror(t, m, Some(sid))?;
                     set_mirror(t, sid, Some(m))?;
                 }

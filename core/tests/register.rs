@@ -397,3 +397,29 @@ fn repointing_a_transfer_asks_about_a_reconciled_other_side() {
     back.cleared = Cleared::Reconciled;
     t.l.edit_transaction(a, &back, false).unwrap();
 }
+
+#[test]
+fn swapping_split_amounts_asks_about_a_reconciled_transfer_side() {
+    let mut t = setup();
+    let lines = |xfer_cents, food_cents| {
+        let mut s = simple(t.chk, d(1, 5), "Mixed", 0);
+        s.splits = vec![
+            SplitInput { transfer_account_id: Some(t.sav), amount_cents: xfer_cents, ..Default::default() },
+            SplitInput { amount_cents: food_cents, ..Default::default() },
+        ];
+        s
+    };
+    let a = t.l.add_transaction(&lines(-6_000, -4_000)).unwrap();
+    let m = mirror_txn(&t.l, a, 0);
+    t.l.set_cleared(m.id, Cleared::Reconciled).unwrap();
+    // Same total, same amounts by position, but the transfer line now carries 40 instead of 60.
+    let mut swapped = lines(-6_000, -4_000);
+    swapped.splits.swap(0, 1);
+    swapped.splits[0].amount_cents = -6_000;
+    swapped.splits[1].amount_cents = -4_000;
+    assert!(matches!(t.l.edit_transaction(a, &swapped, false), Err(Error::Reconciled)));
+    assert_eq!(t.l.ending_balance(t.sav).unwrap(), 6_000, "reconciled side untouched");
+    // Confirmed, it goes through.
+    t.l.edit_transaction(a, &swapped, true).unwrap();
+    assert_eq!(t.l.ending_balance(t.sav).unwrap(), 4_000);
+}
