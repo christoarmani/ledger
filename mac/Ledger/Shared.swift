@@ -206,3 +206,30 @@ extension View {
         }
     }
 }
+
+/// The header row of a collapsible group at the bottom of a table (Categories' Hidden, Scheduled's Paused): symbol, bold title, grey count.
+/// Only the words are bold: the symbol stays the size of its rows' symbols. The leading 4 pt makes the gap from the disclosure
+/// arrow match the Label's own gap to the words (measured, 2026-12-04).
+struct GroupHeaderRow: View {
+    let title: String
+    let count: Int
+    let symbol: String
+    /// What one and several rows are called, for VoiceOver: "category", "categories".
+    let one: String
+    let many: String
+
+    var body: some View {
+        Label { Text("\(title) \(Text("\(count)").foregroundStyle(.secondary))").font(.headline) } icon: { Image(systemName: symbol) }
+            .padding(.leading, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(title), \(count) \(count == 1 ? one : many)")
+    }
+}
+
+/// Table text greyed for a row that is set aside (a hidden category, a paused schedule).
+struct GreyedText: View {
+    let text: String
+    let greyed: Bool
+    init(_ text: String, _ greyed: Bool) { self.text = text; self.greyed = greyed }
+    var body: some View { Text(text).foregroundStyle(greyed ? .secondary : .primary) }
+}

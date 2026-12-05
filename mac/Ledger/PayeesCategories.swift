@@ -252,9 +252,7 @@ struct CategoriesView: View {
     }
 
     /// Hidden categories are greyed out.
-    private func cell(_ text: String, _ n: Node) -> some View {
-        Text(text).foregroundStyle(n.row?.hidden == true ? .secondary : .primary)
-    }
+    private func cell(_ text: String, _ n: Node) -> some View { GreyedText(text, n.row?.hidden == true) }
 
     @ViewBuilder private func nameCell(_ n: Node) -> some View {
         if let r = n.row, r.hidden {
@@ -266,13 +264,8 @@ struct CategoriesView: View {
             let underParent = r.parentId.map { p in shown.contains { $0.id == p } } ?? true
             cell(search.isEmpty && underParent ? r.name : r.fullName, n)
         } else {
-            let count = rows.filter(\.hidden).count
             // The same eye.slash as its rows, so the header reads as the hidden group, not a category.
-            // Only the words are bold: the symbol stays the size of its rows' eye.slash. The leading 4 pt makes the gap
-            // from the disclosure arrow match the Label's own gap to the words (measured, 2026-12-04).
-            Label { Text("Hidden \(Text("\(count)").foregroundStyle(.secondary))").font(.headline) } icon: { Image(systemName: "eye.slash") }
-                .padding(.leading, 4)
-                .accessibilityElement(children: .ignore).accessibilityLabel("Hidden, \(count) \(count == 1 ? "category" : "categories")")
+            GroupHeaderRow(title: "Hidden", count: rows.filter(\.hidden).count, symbol: "eye.slash", one: "category", many: "categories")
         }
     }
 

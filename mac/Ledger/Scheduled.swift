@@ -229,11 +229,7 @@ struct ScheduledView: View {
                     cell(s.input.name, s)
                 } else {
                     // A symbol, so the header reads as the paused group, not a schedule.
-                    // Same spacing as Categories' Hidden header: plain-size symbol, 4 pt from the disclosure arrow.
-                    Label { Text("Paused \(Text("\(paused.count)").foregroundStyle(.secondary))").font(.headline) } icon: { Image(systemName: "pause.circle") }
-                        .padding(.leading, 4)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Paused, \(paused.count) \(paused.count == 1 ? "schedule" : "schedules")")
+                    GroupHeaderRow(title: "Paused", count: paused.count, symbol: "pause.circle", one: "schedule", many: "schedules")
                 }
             }
             TableColumn("Pay To/Receive From") { r in if let s = r.schedule { cell(Self.payee(s.input), s) } }
@@ -259,9 +255,7 @@ struct ScheduledView: View {
     }
 
     /// Paused schedules are greyed out.
-    private func cell(_ text: String, _ s: Schedule) -> some View {
-        Text(text).foregroundStyle(s.input.active ? .primary : .secondary)
-    }
+    private func cell(_ text: String, _ s: Schedule) -> some View { GreyedText(text, !s.input.active) }
 
     private func shift(_ by: Int) {
         guard let d = Format.calendar.date(from: month), let n = Format.calendar.date(byAdding: .month, value: by, to: d) else { return }
