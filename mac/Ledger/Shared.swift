@@ -132,7 +132,7 @@ struct MoneyCell: View {
 }
 
 /// Relabel's magnifier, for the register, Payees and Categories: tinted while a filter is set, so a hidden filter still shows.
-/// ⌘F opens it, as it did the search field.
+/// ⌘F opens it.
 struct FilterButton: View {
     @Binding var isShowing: Bool
     let text: String

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Wireframe 13: shown when no file is open.
 struct FirstRunView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     var body: some View {
         ContentUnavailableView {

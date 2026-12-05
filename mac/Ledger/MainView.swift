@@ -250,7 +250,6 @@ struct NewAccountSheet: View {
                 ForEach(AccountKind.all, id: \.self) { Text($0.title).tag($0) }
             }
         }
-        .navigationTitle("New Account")
     }
 }
 

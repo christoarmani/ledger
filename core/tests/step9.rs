@@ -178,7 +178,7 @@ fn merge_carries_the_newer_defaults_to_the_kept_payee() {
 }
 
 #[test]
-fn auto_delete_respects_window_and_keeps_transaction_text() {
+fn delete_unused_payees_respects_window_and_keeps_transaction_text() {
     let (_d, mut l, chk, _) = setup();
     l.add_transaction(&entry(chk, ymd(2024, 1, 5), "Old Shop", vec![amt(-100)])).unwrap();
     l.add_transaction(&entry(chk, ymd(2026, 6, 5), "Recent Shop", vec![amt(-100)])).unwrap();

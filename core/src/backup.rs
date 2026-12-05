@@ -194,7 +194,6 @@ fn unused(dir: &Path, stem: &str) -> PathBuf {
     p
 }
 
-/// Deletes the oldest automatic backups beyond 30. Only names exactly "<Owner> YYYY-MM-DD.ldg" are touched.
 /// SQLite's quick check: the file's pages are sound (the money checks can't see a damaged index).
 fn quick_check(c: &Connection) -> Result<()> {
     let first: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
@@ -204,7 +203,7 @@ fn quick_check(c: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Keeps the newest 30 daily backups. Best effort: an old one that can't be deleted (in use, locked) is tried again next
+/// Keeps the newest 30 daily backups; only names exactly "<Owner> YYYY-MM-DD.ldg" are touched. Best effort: an old one that can't be deleted (in use, locked) is tried again next
 /// time, and today's backup still counts as done.
 fn prune(folder: &Path, owner: &str) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
