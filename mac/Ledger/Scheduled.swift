@@ -252,6 +252,7 @@ struct ScheduledView: View {
         } primaryAction: { ids in
             editing = schedules.first { ids.contains($0.id) }
         }
+        .onDeleteCommand { deleting = schedules.first { $0.id == selectedSchedule } }  // the Delete key asks, as the menu's Delete does (N18)
     }
 
     /// Paused schedules are greyed out.

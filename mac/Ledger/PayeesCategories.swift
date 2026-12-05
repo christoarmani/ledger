@@ -53,6 +53,7 @@ struct PayeesView: View {
                 } primaryAction: { ids in
                     editing = payees.first { ids.contains($0.id) }
                 }
+                .onDeleteCommand { deleting = payees.first { $0.id == selection } }  // the Delete key asks, as the menu's Delete does (N18)
             }
         }
         .task(id: model.revision) { await reload() }
@@ -361,6 +362,7 @@ struct CategoriesView: View {
         } primaryAction: { ids in
             editing = rows.first { ids.contains($0.id) }
         }
+        .onDeleteCommand { deleting = rows.first { $0.id == selection } }  // the Delete key asks, as the menu's Delete does (N18)
     }
 
     private func reload() {

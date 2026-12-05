@@ -100,13 +100,16 @@ struct ReadRow: View {
                 if showsChk { Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
                 Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
+                    .accessibilityLabel("Payment \(Format.money(-t.amountCents))").accessibilityHidden(t.amountCents >= 0)  // VoiceOver says which column (N18)
                 // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
                 ClrMenu(selection: Binding(get: { t.cleared }, set: setCleared), bordered: false)
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
+                    .accessibilityLabel("Deposit \(Format.money(t.amountCents))").accessibilityHidden(t.amountCents <= 0)
                     // Deposits in green, as in Quicken, dimmed like the rest of a reconciled row; or the row's own color (Chris 2026-12-04).
                     .foregroundStyle(greenDeposits ? AnyShapeStyle(reconciled ? AnyShapeStyle(.green.secondary) : AnyShapeStyle(.green))
                                                    : AnyShapeStyle(reconciled ? .secondary : .primary))
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
+                    .accessibilityLabel("Balance \(Format.money(row.balanceCents))")
                     .foregroundStyle(row.balanceCents < 0 ? .red : reconciled ? .secondary : .primary)
             }
             .foregroundStyle(reconciled ? .secondary : .primary)  // greyed, like paused schedules and hidden categories
@@ -309,23 +312,35 @@ struct RegisterView: View {
                 }
                 ToolbarGap()
                 ToolbarItem {
-                    Button("Reconcile…", systemImage: "checkmark.circle") {
-                        // An unfinished reconcile (Finish Later) resumes at the ticking step.
-                        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
-                            openWindow(id: "reconcile", value: reg.accountId)
-                        } else {
-                            reconciling = true
-                        }
-                    }
-                    .help("Reconcile")
+                    Button("Reconcile…", systemImage: "checkmark.circle", action: reconcile)
+                        .help("Reconcile")
                 }
                 ToolbarGap()
                 ToolbarItem {
-                    Button("New Entry", systemImage: "plus") { close { reg.beginNew() } }
-                        .keyboardShortcut("n")
+                    Button("New Entry", systemImage: "plus", action: newEntry)  // ⌘N is in the Account menu
                         .help("New Entry")
                 }
             }
+            .focusedSceneValue(\.accountActions, AccountActions(
+                newEntry: newEntry, transfer: canTransfer ? transfer : nil, reconcile: reconcile,
+                entry: reg.allAccounts ? nil : reg.shown.first { $0.id == reg.selected },
+                setCleared: setCleared, toggleVoid: toggleVoid, delete: { deletingEntry = $0 }))
+    }
+
+    private func newEntry() { close { reg.beginNew() } }
+
+    private func reconcile() {
+        // An unfinished reconcile (Finish Later) resumes at the ticking step.
+        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
+            openWindow(id: "reconcile", value: reg.accountId)
+        } else {
+            reconciling = true
+        }
+    }
+
+    private func toggleVoid(_ t: RegisterLine) {
+        guard let file = model.file else { return }
+        change(t) { try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) }
     }
 
     private var filterButton: some View {
@@ -433,14 +448,60 @@ struct RegisterView: View {
     }
 
     private func menu(_ row: RegisterLine) -> [(String, () -> Void)] {
-        guard let file = model.file else { return [] }
+        guard model.file != nil else { return [] }
         let t = row
-        func change(_ c: @escaping (Bool) throws -> Void) { self.change(t, c) }
         return [
             ("Edit", { open(t.id) }),
-            (t.isVoid ? "Unvoid" : "Void", { change { try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) } }),
+            (t.isVoid ? "Unvoid" : "Void", { toggleVoid(t) }),
             ("Delete", { deletingEntry = t }),
         ]
+    }
+}
+
+/// What the Account menu does in the register on screen (N18).
+struct AccountActions {
+    let newEntry: () -> Void
+    /// Nil when there is nothing to transfer to.
+    let transfer: (() -> Void)?
+    let reconcile: () -> Void
+    /// The selected entry, if any.
+    let entry: RegisterLine?
+    let setCleared: (RegisterLine, Cleared) -> Void
+    let toggleVoid: (RegisterLine) -> Void
+    let delete: (RegisterLine) -> Void
+}
+
+extension FocusedValues {
+    @Entry var accountActions: AccountActions?
+}
+
+/// The Account menu (N18): the register's toolbar actions and its right-click menu, with keys.
+struct AccountMenu: View {
+    /// A field of the open row has the cursor.
+    let typing: Bool
+    @FocusedValue(\.accountActions) private var a
+
+    var body: some View {
+        let t = a?.entry
+        Button("New Entry") { run { a?.newEntry() } }.keyboardShortcut("n").disabled(a == nil)
+        Button("Transfer Money…") { run { a?.transfer?() } }.keyboardShortcut("t").disabled(a?.transfer == nil)
+        Button("Reconcile…") { run { a?.reconcile() } }.keyboardShortcut("r").disabled(a == nil)
+        Divider()
+        // Reconciled entries are changed in Reconcile, or from the Clr menu, which asks first.
+        Button(t?.cleared == .cleared ? "Mark Uncleared" : "Mark Cleared") {
+            run { if let t { a?.setCleared(t, t.cleared == .cleared ? .none : .cleared) } }
+        }
+        .keyboardShortcut("k").disabled(t == nil || t?.cleared == .reconciled)
+        Button(t?.isVoid == true ? "Unvoid" : "Void") { run { if let t { a?.toggleVoid(t) } } }
+            .keyboardShortcut("v", modifiers: [.command, .shift]).disabled(t == nil)
+        // Not while typing, where ⌘⌫ deletes to the start of the line.
+        Button("Delete Entry") { run { if let t { a?.delete(t) } } }
+            .keyboardShortcut(.delete).disabled(t == nil || typing)
+    }
+
+    /// Not while a sheet or question is open on a window: it comes first.
+    private func run(_ action: () -> Void) {
+        if NSApp.windows.contains(where: { $0.attachedSheet != nil }) { NSSound.beep() } else { action() }
     }
 }
 

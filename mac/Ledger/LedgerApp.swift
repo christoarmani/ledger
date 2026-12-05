@@ -105,6 +105,7 @@ struct LedgerApp: App {
                 Toggle("Show Reconciled Dates", isOn: $showReconciled)
                 Toggle("Show Closed Accounts", isOn: $showClosed)
             }
+            CommandMenu("Account") { AccountMenu(typing: model.typing) }
             CommandMenu("Manage") { ManageMenu(model: model) }
             CommandGroup(replacing: .undoRedo) {
                 // Named after the change in the file, greyed when there is none. While typing it may undo the typing, so it is plain "Undo".

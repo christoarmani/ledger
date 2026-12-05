@@ -94,6 +94,11 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         } else {
             table.reloadData()
         }
+        // The entry the Account menu acts on stays selected through a change to it, so its keys can follow one another (N18).
+        if reg.editing == nil, let id = reg.selected, let i = reg.shown.firstIndex(where: { $0.id == id }), table.selectedRow != i {
+            table.selectRowIndexes([i], byExtendingSelection: false)
+        }
+        c.syncSelection()  // the rows may have moved under the highlighted one
         if let id = reg.jumpTo, let i = reg.shown.firstIndex(where: { $0.id == id }) {
             reg.jumpTo = nil
             table.selectRowIndexes([i], byExtendingSelection: false)
@@ -161,6 +166,14 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
                   let editor = w.firstResponder as? NSTextView, NSMaxRange(range) <= (editor.string as NSString).length else { return }
             editor.setSelectedRange(range)
         }
+
+        /// reg.selected follows the highlighted row, for the Account menu.
+        func syncSelection() {
+            guard let t = table else { return }
+            let id = t.selectedRow >= 0 && t.selectedRow < reg.shown.count ? reg.shown[t.selectedRow].id : nil
+            if reg.selected != id { reg.selected = id }
+        }
+        func tableViewSelectionDidChange(_ notification: Notification) { syncSelection() }
 
         @objc func doubleClicked() {
             guard let t = table, t.clickedRow >= 0, t.clickedRow < reg.shown.count else { return }

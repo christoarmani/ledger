@@ -23,6 +23,8 @@ final class RegisterState {
     var allAccounts = false
     /// An entry to select and scroll to on the next table update.
     var jumpTo: Int64?
+    /// The entry selected in the table, which the Account menu acts on (N18).
+    var selected: Int64?
     var editing: Int64?
     var draft = Draft()
     /// The draft as the row was opened.
