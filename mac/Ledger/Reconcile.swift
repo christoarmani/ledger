@@ -263,11 +263,11 @@ struct ReconcileWindow: View {
                         .labelsHidden()
                 }
                 .width(16)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
-                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(44) }
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(Col.date).alignment(.trailing)
+                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(Col.chk) }
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
-                    .width(80)
+                    .width(Col.amount)
             }
             .contextMenu(forSelectionType: Txn.ID.self) { ids in
                 if let id = ids.first {

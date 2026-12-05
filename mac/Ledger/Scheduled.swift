@@ -188,11 +188,11 @@ struct ScheduledView: View {
                     TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
                     TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
                     TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
-                    TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(56)
+                    TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(Col.type)
                     TableColumn("Method") { t in Text(Self.method(makers[t.id]?.input.kind ?? "")) }.width(80)
-                    TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
-                    TableColumn("Payment") { t in MoneyCell(t.amountCents < 0 ? -t.amountCents : nil) }.width(90)
-                    TableColumn("Deposit") { t in MoneyCell(t.amountCents > 0 ? t.amountCents : nil) }.width(90)
+                    TableColumn("Date") { t in Text(Format.date(t.date)) }.width(Col.date).alignment(.trailing)
+                    TableColumn("Payment") { t in MoneyCell(t.amountCents < 0 ? -t.amountCents : nil) }.width(Col.amount)
+                    TableColumn("Deposit") { t in MoneyCell(t.amountCents > 0 ? t.amountCents : nil) }.width(Col.amount)
                 }
                 .contextMenu(forSelectionType: Txn.ID.self) { ids in
                     if let t = entered?.transactions.first(where: { ids.contains($0.id) }) {
@@ -233,11 +233,11 @@ struct ScheduledView: View {
                 }
             }
             TableColumn("Pay To/Receive From") { r in if let s = r.schedule { cell(Self.payee(s.input), s) } }
-            TableColumn("Type") { r in if let s = r.schedule { cell(s.input.kind.capitalized, s) } }.width(56)
+            TableColumn("Type") { r in if let s = r.schedule { cell(s.input.kind.capitalized, s) } }.width(Col.type)
             TableColumn("Frequency") { r in if let s = r.schedule { cell(ScheduleEditor.frequencyName(s.input.frequency), s) } }.width(96)
-            TableColumn("Next Due") { r in if let s = r.schedule { cell(Format.date(s.input.nextDue), s) } }.width(80).alignment(.trailing)
-            TableColumn("Payment") { r in if let s = r.schedule { MoneyCell(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(90)
-            TableColumn("Deposit") { r in if let s = r.schedule { MoneyCell(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(90)
+            TableColumn("Next Due") { r in if let s = r.schedule { cell(Format.date(s.input.nextDue), s) } }.width(Col.date).alignment(.trailing)
+            TableColumn("Payment") { r in if let s = r.schedule { MoneyCell(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(Col.amount)
+            TableColumn("Deposit") { r in if let s = r.schedule { MoneyCell(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(Col.amount)
         } rows: {
             ForEach(schedules.filter(\.input.active).map { Row(schedule: $0) }) { TableRow($0) }
             if !paused.isEmpty {
@@ -367,7 +367,7 @@ struct ScheduleEditor: View {
                             SuggestField(title: "Category", text: $l.category, names: boxNames[l.account]?.all ?? [], pick: boxNames[l.account]?.pick ?? [],
                                          parts: true, prompt: Text(l.keptSplits == nil ? "" : RegisterState.splitText))
                                 .labelsHidden().disabled(l.keptSplits != nil)
-                            TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().moneyField($l.amount).frame(width: 96).multilineTextAlignment(.trailing)
+                            TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().moneyField($l.amount).frame(width: Col.amount).multilineTextAlignment(.trailing)
                                 .disabled(l.keptSplits != nil)
                         }
                     }

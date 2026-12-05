@@ -47,9 +47,9 @@ struct SplitEditor: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                     ForEach($lines) { $l in
                         GridRow {
-                            SuggestField(title: "Category", text: $l.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: 200)
+                            SuggestField(title: "Category", text: $l.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: Col.category)
                             TextField("Memo", text: $l.memo)
-                            TextField("Amount", text: $l.amount).moneyField($l.amount).frame(width: 96).multilineTextAlignment(.trailing)
+                            TextField("Amount", text: $l.amount).moneyField($l.amount).frame(width: Col.amount).multilineTextAlignment(.trailing)
                         }
                     }
                 }

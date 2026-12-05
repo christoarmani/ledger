@@ -23,6 +23,7 @@ extension View {
     func textControlSize() -> some View { modifier(TextControlSize()) }
 }
 
+/// One width per column in every register and table (N13); dates and money are right-aligned everywhere.
 enum Col {
     static var date: CGFloat { 92 * TextSize.scale }
     static var chk: CGFloat { 56 * TextSize.scale }
@@ -30,6 +31,8 @@ enum Col {
     static var clr: CGFloat { 44 * TextSize.scale }
     static var balance: CGFloat { 104 * TextSize.scale }
     static var category: CGFloat { 220 * TextSize.scale }
+    /// Bill / Income / Expense in the Scheduled and Categories tables.
+    static var type: CGFloat { 80 * TextSize.scale }
     /// How far a rounded-border field sets its text in from its edges (measured at Medium, 2026-12-04). The header and
     /// read rows inset their text by the same, so a value lines up with the field it is edited in.
     static let inset: CGFloat = 6
@@ -93,7 +96,7 @@ struct ReadRow: View {
         let reconciled = t.cleared == .reconciled
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
+                Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .trailing)
                 if showsChk { Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
                 Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
@@ -134,7 +137,7 @@ struct RegisterHeader: View {
     var showsChk = true
     var body: some View {
         HStack(spacing: 8) {
-            Text("Date").padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
+            Text("Date").padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .trailing)
             if showsChk { Text("Chk #").padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
             Text("Payee").padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
             Text("Payment").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
@@ -161,7 +164,7 @@ struct EditRow: View {
         let split = reg.draft.keptSplits != nil
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                TextField("Date", text: $reg.draft.date).frame(width: Col.date).focused($focus, equals: .date).fieldError(reg, .date)
+                TextField("Date", text: $reg.draft.date).frame(width: Col.date).multilineTextAlignment(.trailing).focused($focus, equals: .date).fieldError(reg, .date)
                     .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in shiftDate(k.characters); return .handled }
                 if reg.showsChk {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)

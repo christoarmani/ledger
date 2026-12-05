@@ -37,11 +37,11 @@ struct PayeesView: View {
                     TableColumn("Name", value: \.name)
                     // Text left, numbers right, money at the edge like the register (Chris, 2026-12-04).
                     TableColumn("Category") { p in Text(p.isSplit ? RegisterState.splitText : RegisterState.categoryText(category: p.categoryId, transfer: p.transferAccountId, categoryNames, transferNames)) }
-                    TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
+                    TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(Col.date).alignment(.trailing)
                     TableColumn("Last Amount") { p in
                         MoneyCell(p.amountCents)
                     }
-                    .width(110)
+                    .width(Col.amount)
                 }
                 .monospacedDigit()
                 .contextMenu(forSelectionType: Int64.self) { ids in
@@ -327,7 +327,7 @@ struct CategoriesView: View {
     private var table: some View {
         Table(of: Node.self, selection: $selection) {
             TableColumn("Name") { n in nameCell(n) }
-            TableColumn("Type") { n in cell(n.row?.kind.capitalized ?? "", n) }.width(80)
+            TableColumn("Type") { n in cell(n.row?.kind.capitalized ?? "", n) }.width(Col.type)
             TableColumn("Description") { n in cell(n.row?.description ?? "", n) }
         } rows: {
             OutlineGroup(nodes, children: \.children) { TableRow($0) }
