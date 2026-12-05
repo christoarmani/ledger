@@ -599,9 +599,8 @@ public sealed partial class MainWindow : Window
     {
         if (_dragId is not { } moving || _file is null) return;
         _dragId = null;
-        var ids = _file.Accounts().Select(a => a.Id).Where(id => id != moving).ToList();
-        ids.Insert(ids.IndexOf(targetId), moving);
-        Mutate("Couldn't move the account", f => f.ReorderAccounts(ids.ToArray()));
+        var ids = Entries.MoveBefore(_file.Accounts().Select(a => a.Id), moving, targetId);
+        Mutate("Couldn't move the account", f => f.ReorderAccounts(ids));
     }
 
     // Rebuilding the sidebar clears and restores the selection; that alone must not rebuild the main area.

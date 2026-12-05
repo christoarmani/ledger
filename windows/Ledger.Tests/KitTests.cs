@@ -503,6 +503,28 @@ public class CoreTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// Dragging an account down or up puts it just before the one it was dropped on, and the file keeps that order (R2-W11).
+    [Fact]
+    public void AccountReorder()
+    {
+        Assert.Equal([2L, 1, 3, 4], Entries.MoveBefore([1, 2, 3, 4], 1, 3));
+        Assert.Equal([4L, 1, 2, 3], Entries.MoveBefore([1, 2, 3, 4], 4, 1));
+        Assert.Equal([1L, 2, 3, 4], Entries.MoveBefore([1, 2, 3, 4], 1, 2));
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var a = f.CreateAccount("A", AccountKind.Checking);
+            var b = f.CreateAccount("B", AccountKind.Checking);
+            var c = f.CreateAccount("C", AccountKind.Savings);
+            f.ReorderAccounts(Entries.MoveBefore(f.Accounts().Select(x => x.Id), c, a));
+            Assert.Equal(["C", "A", "B"], f.Accounts().Select(x => x.Name));
+            f.Undo();
+            Assert.Equal(["A", "B", "C"], f.Accounts().Select(x => x.Name));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     /// A Group with 2 lines due today is one date's worth, so saving it asks nothing; due 3 months ago it asks (R2-W7).
     [Fact]
     public void MissedEntriesCountsDatesNotLines()
