@@ -66,6 +66,8 @@ public sealed partial class SettingsView : UserControl, IFilePage
 
     // ---- Payees, This file and About ----
 
+    /// Opens Manage > Payees (Chris, 2026-12-04: Payees comes back here; Categories doesn't).
+    void Payees_Click(object sender, RoutedEventArgs e) => _window.OpenManage(ManageWindow.Payees);
     void BackUp_Click(object sender, RoutedEventArgs e) => _window.BackUp_Click(sender, e);
     void Restore_Click(object sender, RoutedEventArgs e) => _window.Restore_Click(sender, e);
     void Show_Click(object sender, RoutedEventArgs e) => Notice.ShowInFolder(_file.Path());
@@ -129,6 +131,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
             var folder = _file.Setting("backup.folder");
             BackupRow.Description = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.";
             FolderRow.Description = folder ?? "None chosen";
+            PayeesText.Text = $"{Format.Count(_file.Payees("").Length, "payee", "payees")} remembered for autofill";
             _loading = true;
             Daily.IsOn = folder is not null;
             _loading = false;

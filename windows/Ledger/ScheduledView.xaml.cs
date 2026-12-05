@@ -17,10 +17,11 @@ public sealed class ScheduleItem
     /// This Month only: the entry.
     internal Txn? Entry { get; init; }
     public string Date { get; init; } = "";
-    /// Paid or Received on This Month, Active or Paused on All.
+    /// This Month only: Paid or Received.
     public string Status { get; init; } = "";
-    /// Paused schedules are faded.
-    public double Opacity { get; init; } = 1;
+    /// All only: in the Paused section, in secondary text.
+    public bool Paused { get; init; }
+    public Style? TextStyle => Paused ? TextStyles.Secondary : null;
     public string Payee { get; init; } = "";
     public string Type { get; init; } = "";
     public string Method { get; init; } = "";
@@ -33,7 +34,7 @@ public sealed class ScheduleItem
     internal long Cents { get; init; }
     public string Payment => Format.Columns(Cents).Payment;
     public string Deposit => Format.Columns(Cents).Deposit;
-    public override string ToString() => Rows.Spoken(Status, Name, Payee, Account, Type, Method, Frequency, Date,
+    public override string ToString() => Rows.Spoken(Status, Paused ? $"{Name}, paused" : Name, Payee, Account, Type, Entry is null ? "" : Method, Frequency, Date,
         Payment.Length > 0 ? $"payment {Payment}" : Deposit.Length > 0 ? $"deposit {Deposit}" : "");
 }
 
@@ -59,6 +60,8 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         Rows.Headings(MonthHeader, AllHeader);
         Loaded += (_, _) => Reload();
     }
+
+    bool OnAll => Tabs.SelectedItem == AllTab;
 
     /// Reads both tabs again; the tab and month on screen stay.
     public void Reload()
@@ -88,21 +91,57 @@ public sealed partial class ScheduledView : UserControl, IFilePage
             PaymentsText.Text = Format.Money(-m.PaymentsCents);
             DepositsText.Text = Format.Money(m.DepositsCents);
 
-            AllList.ItemsSource = _schedules.Select(s => new ScheduleItem
+            // Active ones by next due (the core's order), then the Paused section (Chris, 2026-12-04).
+            var selected = AllList.SelectedItem switch { ScheduleItem i => i.Id, SectionItem => -1L, _ => (long?)null };
+            var all = new List<object>(_schedules.Where(s => s.Input.Active).Select(AllItem));
+            var paused = _schedules.Where(s => !s.Input.Active).ToArray();
+            if (paused.Length > 0)
             {
-                Id = s.Id,
-                Name = s.Input.Name,
-                Type = TypeOf(s.Input.Kind),
-                Frequency = ScheduleEditor.FrequencyName(s.Input.Frequency),
-                Status = s.Input.Active ? "Active" : "Paused",
-                Opacity = s.Input.Active ? 1 : 0.6,
-                Payee = PayeeOf(s.Input),
-                Method = MethodOf(s.Input.Kind),
-                Date = Format.Date(s.Input.NextDue),
-                Cents = s.AmountCents,
-            }).ToList();
+                var open = App.Current!.Prefs.PausedSchedulesOpen;
+                all.Add(new SectionItem("\uE769", "Paused", paused.Length, "schedule", "schedules", open));
+                if (open) all.AddRange(paused.Select(AllItem));
+            }
+            AllList.ItemsSource = all;
+            if (all.FirstOrDefault(i => i is ScheduleItem s ? s.Id == selected : selected == -1 && i is SectionItem) is { } keep) AllList.SelectedItem = keep;
+            ShowEmpty(m.Transactions.Length == 0);
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the schedules", e); }
+    }
+
+    static ScheduleItem AllItem(Schedule s) => new()
+    {
+        Id = s.Id,
+        Name = s.Input.Name,
+        Type = TypeOf(s.Input.Kind),
+        Frequency = ScheduleEditor.FrequencyName(s.Input.Frequency),
+        Paused = !s.Input.Active,
+        Payee = PayeeOf(s.Input),
+        Date = Format.Date(s.Input.NextDue),
+        Cents = s.AmountCents,
+    };
+
+    /// No schedules at all: one empty state in place of both tabs, and no tabs. Nothing entered in the month: an empty state
+    /// under the month arrows. Only after the first load, so a full file doesn't flash it.
+    void ShowEmpty(bool monthEmpty)
+    {
+        var none = _schedules.Length == 0;
+        Tabs.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
+        if (none) Empty.Show(EmptyState.Calendar, "No Schedules", "Set up a bill, paycheck or transfer that repeats, and it will be listed here with its next due date.", "New Schedule…", () => Edit(null));
+        else Empty.Hide();
+        ShowTab();
+        MonthHeader.Visibility = MonthListArea.Visibility = MonthFooter.Visibility = monthEmpty ? Visibility.Collapsed : Visibility.Visible;
+        var today = DateTime.Today;
+        if (monthEmpty)
+            MonthEmpty.Show(EmptyState.Calendar, _month.Year == today.Year && _month.Month == today.Month ? "Nothing Entered This Month" : $"Nothing Entered in {Format.Month(_month)}",
+                "Schedules due later are under All.", "Show All", () => Tabs.SelectedItem = AllTab);
+        else MonthEmpty.Hide();
+    }
+
+    void ShowTab()
+    {
+        var none = _schedules.Length == 0;
+        MonthPage.Visibility = !none && !OnAll ? Visibility.Visible : Visibility.Collapsed;
+        AllPage.Visibility = !none && OnAll ? Visibility.Visible : Visibility.Collapsed;
     }
 
     static string TypeOf(string kind) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(kind);
@@ -118,9 +157,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
     void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (AllPage is null) return; // still loading
-        var all = sender.SelectedItem == AllTab;
-        MonthPage.Visibility = all ? Visibility.Collapsed : Visibility.Visible;
-        AllPage.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
+        ShowTab();
     }
 
     void Previous_Click(object sender, RoutedEventArgs e) { _month = _month.AddMonths(-1); Reload(); }
@@ -160,9 +197,36 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         if (RowOf(e.OriginalSource) is { } i) Open(i);
     }
 
+    /// Enter edits; on the Paused header Enter or Space opens or closes it, and Right and Left open and close it.
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.OriginalSource is ListViewItem { Content: SectionItem s })
+        {
+            if (e.Key is VirtualKey.Enter or VirtualKey.Space || (e.Key == VirtualKey.Right && !s.Open) || (e.Key == VirtualKey.Left && s.Open))
+            {
+                e.Handled = true;
+                Toggle(!s.Open);
+            }
+            return;
+        }
         if (e.Key == VirtualKey.Enter && RowOf(e.OriginalSource) is { } i) { e.Handled = true; Open(i); }
+    }
+
+    void AllList_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is SectionItem) Toggle();
+    }
+
+    /// Opens or closes the Paused section, and remembers it.
+    void Toggle(bool? open = null)
+    {
+        var prefs = App.Current!.Prefs;
+        var now = open ?? !prefs.PausedSchedulesOpen;
+        if (now == prefs.PausedSchedulesOpen) return;
+        prefs.PausedSchedulesOpen = now;
+        prefs.Save();
+        Reload();
+        AllList.Focus(FocusState.Programmatic);
     }
 
     /// Opens the editor; on This Month, for the schedule that made the entry.
@@ -201,8 +265,12 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         // Not on This Month, where a row is an entry and Delete would look like it deletes that.
         if (item.Entry is null)
         {
+            var pause = new MenuFlyoutItem { Text = item.Paused ? "Resume" : "Pause" };
+            pause.Click += (_, _) => { if (_schedules.FirstOrDefault(s => s.Id == item.Id) is { } s) SetActive(s, item.Paused); };
             var delete = new MenuFlyoutItem { Text = "Delete" };
             delete.Click += (_, _) => Delete(item);
+            menu.Items.Add(pause);
+            menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(delete);
         }
         if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
@@ -225,6 +293,39 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         Reload();
         Rows.Return(AllList, index);
         ShowDeleted(item.Name);
+    }
+
+    /// Pause, or Resume. Resuming one that missed more than one due date asks first, as the schedule dialog does; one due
+    /// today or earlier is then entered right away, before the page reads the file again, or its entries wouldn't show.
+    async void SetActive(Schedule s, bool active)
+    {
+        var input = s.Input with { Active = active };
+        var today = Format.Iso(Format.Today);
+        if (active && LedgerCoreMethods.ScheduleCatchUpCount(input, today) is var count and > 1)
+        {
+            var resumed = input with { NextDue = LedgerCoreMethods.ScheduleDueFrom(input, today) };
+            var q = ScheduleEditor.CatchUp(input, resumed, count);
+            var ask = new Dialog(XamlRoot, q.Title, "Resume From Today")
+            {
+                SecondaryButtonText = q.All,
+                Content = new TextBlock { Text = q.Text, TextWrapping = TextWrapping.Wrap },
+            };
+            switch (await ask.ShowAsync())
+            {
+                case ContentDialogResult.Primary: input = resumed; break;
+                case ContentDialogResult.Secondary: break;
+                default: return;
+            }
+        }
+        try
+        {
+            File.EditSchedule(s.Id, input);
+            if (active) File.RunDueSchedules(today);
+        }
+        catch (LedgerException e) { await Dialogs.Error(XamlRoot, active ? $"Couldn't resume “{s.Input.Name}”" : $"Couldn't pause “{s.Input.Name}”", e); }
+        _changed();
+        Reload();
+        Rows.Return(AllList, -1);
     }
 
     static void ShowDeleted(string name) => Notice.Deleted($"“{name}”", "Entries it already made stay in the registers.");

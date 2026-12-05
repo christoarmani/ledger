@@ -92,6 +92,16 @@
                 </local:SettingsRow>
 
                 <TextBlock Text="Payees" Style="{StaticResource GroupHeading}" />
+                <Button Style="{StaticResource LinkCard}" Click="Payees_Click" AutomationProperties.Name="Payees">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+                        <FontIcon Glyph="&#xE779;" FontSize="20" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Payees" />
+                            <TextBlock x:Name="PayeesText" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" />
+                    </Grid>
+                </Button>
                 <local:SettingsRow Glyph="&#xE74D;" Title="Delete unused payees" Description="Removes payees you haven't used in a while from autofill">
                     <Button Content="Delete Unused Payees…" MinWidth="120" Click="DeleteUnused_Click" />
                 </local:SettingsRow>

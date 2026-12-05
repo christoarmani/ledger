@@ -210,17 +210,19 @@ sealed partial class ScheduleEditor : Dialog
     void Ask(ScheduleInput input, ScheduleInput resumed, ulong count)
     {
         _asked = (input, resumed, Title, Content);
-        Title = $"Enter {Format.Count((long)count, "missed entry", "missed entries")}?";
-        Content = new TextBlock
-        {
-            Width = 700,
-            TextWrapping = TextWrapping.Wrap,
-            Text = $"This schedule was due on {Format.Date(input.NextDue)} and hasn't been entered since. Resume From Today skips the missed entries; the next one is {Format.Date(resumed.NextDue)}.",
-        };
+        var q = CatchUp(input, resumed, count);
+        Title = q.Title;
+        Content = new TextBlock { Width = 700, TextWrapping = TextWrapping.Wrap, Text = q.Text };
         PrimaryButtonText = "Resume From Today";
-        SecondaryButtonText = $"Enter All {Format.Count((long)count, "", "").Trim()}";
+        SecondaryButtonText = q.All;
         if (GetTemplateChild("PrimaryButton") is Button b) b.Focus(FocusState.Keyboard);
     }
+
+    /// The question's title, text and Enter All button; also asked by Resume on the Scheduled page.
+    internal static (string Title, string Text, string All) CatchUp(ScheduleInput input, ScheduleInput resumed, ulong count) => (
+        $"Enter {Format.Count((long)count, "missed entry", "missed entries")}?",
+        $"This schedule was due on {Format.Date(input.NextDue)} and hasn't been entered since. Resume From Today skips the missed entries; the next one is {Format.Date(resumed.NextDue)}.",
+        $"Enter All {Format.Count((long)count, "", "").Trim()}");
 
     void Back()
     {

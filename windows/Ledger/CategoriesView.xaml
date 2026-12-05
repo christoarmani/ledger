@@ -6,19 +6,32 @@
     <!-- Wireframe 11: categories nested up to 3 levels, shown by indent. Transfers aren't listed. -->
     <UserControl.Resources>
         <DataTemplate x:Key="CategoryTemplate" x:DataType="local:CategoryItem">
-            <Grid ColumnSpacing="8" Padding="16,2">
+            <Grid ColumnSpacing="8" Padding="16,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Name}" Opacity="{x:Bind Opacity, Mode=OneWay}" Margin="{x:Bind Indent}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Type}" Opacity="{x:Bind Opacity, Mode=OneWay}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Description}" Opacity="{x:Bind Opacity, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <CheckBox Grid.Column="3" IsChecked="{x:Bind Hidden}" MinWidth="0" Click="Hide_Click" AutomationProperties.Name="Hide" />
+                <!-- A hidden category: the eye-slash symbol, secondary text and its full path. -->
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="{x:Bind Indent}">
+                    <FontIcon Glyph="&#xED1A;" FontSize="14" Visibility="{x:Bind HiddenVisibility}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Name}" Style="{x:Bind TextStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{x:Bind Type}" Style="{x:Bind TextStyle}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Description}" Style="{x:Bind TextStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </Grid>
         </DataTemplate>
+        <DataTemplate x:Key="SectionTemplate" x:DataType="local:SectionItem">
+            <Grid Padding="16,8">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <FontIcon Glyph="{x:Bind Chevron}" FontSize="12" />
+                    <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" />
+                    <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind Count}" Style="{StaticResource SecondaryText}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+        <local:SectionTemplates x:Key="Templates" Row="{StaticResource CategoryTemplate}" Section="{StaticResource SectionTemplate}" />
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,Auto,*">
@@ -31,7 +44,7 @@
                 <SelectorBarItem x:Name="ExpenseTab" Text="Expense" />
             </SelectorBar>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search categories" AutomationProperties.Name="Search categories" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Filter categories" AutomationProperties.Name="Filter categories" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
                 <Button Content="New Category…" Style="{StaticResource AccentButtonStyle}" Click="New_Click" />
             </StackPanel>
         </Grid>
@@ -40,17 +53,16 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="{x:Bind local:Cols.Chk}" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="Name" />
             <TextBlock Grid.Column="1" Text="Type" />
             <TextBlock Grid.Column="2" Text="Description" />
-            <TextBlock Grid.Column="3" Text="Hide" />
         </Grid>
-        <Grid Grid.Row="2">
-            <ListView x:Name="List" Style="{StaticResource RowList}" ItemTemplate="{StaticResource CategoryTemplate}"
-                      DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown"
+        <Grid x:Name="ListArea" Grid.Row="2">
+            <ListView x:Name="List" Style="{StaticResource RowList}" ItemTemplateSelector="{StaticResource Templates}"
+                      Tapped="List_Tapped" DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown"
                       ContextRequested="List_ContextRequested" />
         </Grid>
+        <local:EmptyState x:Name="Empty" Grid.Row="1" Grid.RowSpan="2" />
     </Grid>
 </UserControl>

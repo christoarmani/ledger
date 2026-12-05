@@ -476,7 +476,8 @@ public sealed partial class MainWindow : Window
     /// A change made from Settings: menus, sidebar and the page itself.
     internal void FileChanged() => Refresh(reloadView: false);
 
-    void Refresh(bool reloadView = true, bool reloadManage = true)
+    /// `focus` false: the page on screen reloads without taking the cursor (a change made in Manage).
+    void Refresh(bool reloadView = true, bool reloadManage = true, bool focus = true)
     {
         Notice.FileChanged();
         UpdateMenus();
@@ -491,7 +492,7 @@ public sealed partial class MainWindow : Window
             foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var shown)) ShowBalance(shown, a, _file.EndingBalance(a.Id));
             ShowNetWorth(accounts);
             ShowBackupStatus(settings: false);
-            if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true);
+            if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true, focus: focus);
             return;
         }
         _sidebarShape = shape;
@@ -517,7 +518,7 @@ public sealed partial class MainWindow : Window
         _reselecting = false;
         // The page on screen is gone (its account was closed or deleted) or nothing was shown yet.
         if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectFirstAccount(); }
-        else if (reloadView) ShowPage(keep.Tag, force: true);
+        else if (reloadView) ShowPage(keep.Tag, force: true, focus: focus);
     }
 
     /// What the sidebar's account items were made from, and their balance text by account.
@@ -633,7 +634,7 @@ public sealed partial class MainWindow : Window
 
     void Manage_Click(object sender, RoutedEventArgs e) => OpenManage((string)((FrameworkElement)sender).Tag);
 
-    /// From the Manage menu: the one Manage window, at a page.
+    /// From the Manage menu, and Settings > Payees for the Payees page: the one Manage window, at a page.
     internal void OpenManage(string page)
     {
         if (_file is not { } file) return;
@@ -657,7 +658,8 @@ public sealed partial class MainWindow : Window
     void ManageChanged()
     {
         _pageIsOld = true;
-        Refresh(reloadView: Main.Content is not AccountView { IsChanged: true }, reloadManage: false);
+        // Manage stays in front: the register reloads without taking the cursor, which would bring this window forward.
+        Refresh(reloadView: Main.Content is not AccountView { IsChanged: true }, reloadManage: false, focus: false);
     }
 
     /// Scheduled's Go to Transaction: the register is in this window, so it comes forward, asking about a half-typed entry first.
@@ -684,7 +686,7 @@ public sealed partial class MainWindow : Window
         return false;
     }
 
-    void ShowPage(object tag, bool force = false)
+    void ShowPage(object tag, bool force = false, bool focus = true)
     {
         if (_file is null || (!force && Equals(tag, _shown))) return;
         _shown = tag;
@@ -693,7 +695,7 @@ public sealed partial class MainWindow : Window
         Main.Content = tag switch
         {
             long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => Main.Content is AccountView v && v.AccountId == id && v.OpenFile == file && v.Kind == a.Kind
-                ? Kept(v, a.Name)
+                ? Kept(v, a.Name, focus)
                 : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
             "settings" => Keep(file, () => new SettingsView(file, this)),
             _ => null,
@@ -701,9 +703,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// The register on screen is kept too, so Undo doesn't move it to the bottom, clear its search or leave Reconcile (review step 16).
-    static AccountView Kept(AccountView view, string name)
+    static AccountView Kept(AccountView view, string name, bool focus)
     {
-        view.Refresh(name);
+        view.Refresh(name, focus);
         return view;
     }
 
