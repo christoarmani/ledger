@@ -51,7 +51,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Split editor
 - Opens when the Category field is set to split. One line per split: Category · Memo · Amount. A line can be a transfer (`[Account Name]`).
-- Shows the transaction total and a Remaining amount. Done is allowed only when Remaining is 0.00. Cancel leaves the transaction as it was.
+- Shows the transaction total and a Remaining amount. Done is allowed only when Remaining is 0.00. For an entry that is already split, the total follows the lines, so changing a line changes the entry's amount (Chris, 2026-12-05). Cancel leaves the transaction as it was.
 
 ### Transfers
 - Category written as `[Account Name]`. Creates a linked entry in the other account; edits/deletes stay in sync.

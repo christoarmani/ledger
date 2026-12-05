@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Wireframe 3. Lines are typed in the entry's own direction (a payment's lines as positive amounts);
-/// Done is allowed only when Remaining is 0.00. Cancel leaves the entry as it was.
+/// Done is allowed only when Remaining is 0.00. For an entry that is already split the total follows the lines (N1).
+/// Cancel leaves the entry as it was.
 struct SplitEditor: View {
     let reg: RegisterState
     /// Called with the new lines (amounts signed from the account's point of view).
@@ -19,8 +20,9 @@ struct SplitEditor: View {
 
     /// −1 for a payment, +1 for a deposit.
     private var sign: Int64 { reg.draft.deposit.isEmpty ? -1 : 1 }
-    /// The entry's total as typed; nil when no amount was typed (the total then follows the lines).
+    /// The entry's total as typed; nil when no amount was typed or the entry is already split (the total then follows the lines).
     private var total: Int64? {
+        guard reg.draft.keptSplits == nil else { return nil }
         let s = reg.draft.deposit.isEmpty ? reg.draft.payment : reg.draft.deposit
         return s.isEmpty ? nil : parseMoney(text: s)
     }
