@@ -156,5 +156,34 @@ do {
 }
 do { try MainActor.assumeIsolated { try registerChecks() } } catch { check(false, "register: \(error)") }
 
+// The split editor's Remaining: lines as typed, empty ones count as 0, a mistyped one leaves it unknown.
+check(RegisterState.splitSum(["12.50", "", "1,000.00"]) == 101_250, "split sum")
+check(RegisterState.splitSum(["12.50", "12,50"]) == nil && RegisterState.splitSum([]) == 0, "split sum unknown or empty")
+
+// Synced folders are named; a plain folder isn't.
+for (path, service) in [("/Users/sam/Library/Mobile Documents/com~apple~CloudDocs/Sam.ldg", "iCloud Drive"),
+                        ("/Users/sam/OneDrive - Home/Sam.ldg", "OneDrive"), ("/Users/sam/Dropbox/Sam.ldg", "Dropbox"),
+                        ("/Users/sam/Library/CloudStorage/GoogleDrive-sam/Sam.ldg", "a cloud storage service")] {
+    check(AppModel.syncService(for: path) == service, "synced: \(service)")
+}
+check(AppModel.syncService(for: FileManager.default.temporaryDirectory.appending(path: "Sam.ldg").path) == nil, "plain folder")
+
+// Reordering one sidebar group keeps the other groups' accounts in their places.
+@MainActor func reorderChecks() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "ledger-order-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = AppModel()
+    defer { model.close() }  // also forgets the path the checks' own defaults remembered
+    model.create(path: dir.appending(path: "order.ldg").path)
+    for (name, kind) in [("Checking", AccountKind.checking), ("Savings", .savings), ("Joint", .checking)] {
+        model.run { _ = try $0.createAccount(name: name, kind: kind) }
+    }
+    let checking = model.accounts.filter { $0.kind == .checking }
+    model.move(in: checking, from: IndexSet(integer: 1), to: 0)
+    check(model.alert == nil && model.accounts.map(\.name) == ["Joint", "Savings", "Checking"], "account order")
+}
+MainActor.assumeIsolated { do { try reorderChecks() } catch { check(false, "order: \(error)") } }
+
 print(failed ? "checks failed" : "all checks passed")
 exit(failed ? 1 : 0)

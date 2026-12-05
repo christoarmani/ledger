@@ -191,6 +191,14 @@ final class RegisterState {
         return nil
     }
 
+    /// The split editor's lines added up, as typed (empty lines count as 0); nil while one isn't a number.
+    static func splitSum(_ amounts: [String]) -> Int64? {
+        amounts.reduce(Int64(0)) { acc, a in
+            guard let acc else { return nil }
+            return a.isEmpty ? acc : parseMoney(text: a).map { acc + $0 }
+        }
+    }
+
     /// One line back from the split editor makes a normal entry again; several make a split entry.
     func applySplit(_ lines: [SplitInput]) {
         let total = lines.reduce(Int64(0)) { $0 + $1.amountCents }

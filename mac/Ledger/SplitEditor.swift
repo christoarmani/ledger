@@ -24,13 +24,7 @@ struct SplitEditor: View {
         let s = reg.draft.deposit.isEmpty ? reg.draft.payment : reg.draft.deposit
         return s.isEmpty ? nil : parseMoney(text: s)
     }
-    private var sum: Int64? {
-        lines.reduce(Int64(0)) { acc, l in
-            guard let acc else { return nil }
-            if l.amount.isEmpty { return acc }
-            return parseMoney(text: l.amount).map { acc + $0 }
-        }
-    }
+    private var sum: Int64? { RegisterState.splitSum(lines.map(\.amount)) }
     private var remaining: Int64? { sum.map { (total ?? $0) - $0 } }
 
     var body: some View {
