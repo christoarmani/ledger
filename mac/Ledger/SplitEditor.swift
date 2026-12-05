@@ -31,13 +31,11 @@ struct SplitEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Split: \(reg.draft.payee.isEmpty ? "New Entry" : reg.draft.payee)").font(.headline)
-                Spacer()
+            // The shared sheet title (N12), with the total at the far end.
+            SheetTitle(title: "Split: \(reg.draft.payee.isEmpty ? "New Entry" : reg.draft.payee)") {
                 Text("Total \(Format.money(total ?? sum ?? 0))").monospacedDigit().foregroundStyle(.secondary)
             }
-            .padding([.horizontal, .top], 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, underHeader)
 
             ScrollView {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {

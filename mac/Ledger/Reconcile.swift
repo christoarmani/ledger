@@ -190,21 +190,29 @@ struct ReconcileWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Reconcile: \(accountName)").font(.headline)
-                Spacer()
-                if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
-                Button("Statement Details…") { details = session }.disabled(session == nil)
-                Button("Mark All", action: markAll)
+            // The shared sheet title and footer (N12).
+            SheetTitle(title: "Reconcile: \(accountName)") {
+                HStack {
+                    if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
+                    Button("Statement Details…") { details = session }.disabled(session == nil)
+                    Button("Mark All", action: markAll)
+                }
+                .fixedSize()
             }
-            .padding(20)
+            .padding(.bottom, underHeader)
             HStack(alignment: .top, spacing: 12) {
                 column("Payments and Checks", payments, $selectedPayments)
                 column("Deposits", deposits, $selectedDeposits)
             }
             .padding(.horizontal, 20)
             Divider().padding(.top, 12)
-            HStack(spacing: 0) {
+            // 24 between the totals and the buttons, as between the totals, so 1,000,000.00 fits at the minimum width.
+            SheetFooter(main: "Done", cancel: {
+                error = model.tried { try $0.cancelReconcile(accountId: accountId) }
+                if error == nil { dismiss() }
+            }, escCancels: false, other: ("Finish Later", { dismiss() }), gap: 24, action: {
+                if status?.differenceCents == 0 { finish(adjust: false) } else { offerAdjustment = true }
+            }) {
                 HStack(spacing: 24) {
                 if let s = status {
                     LabeledContent("Cleared Balance", value: Format.money(s.clearedBalanceCents)).fixedSize()
@@ -215,25 +223,8 @@ struct ReconcileWindow: View {
                     .fixedSize()  // like the two beside it, or a long difference wraps
                 }
                 }
-                // 24 between the totals and the buttons, as between the totals, so 1,000,000.00 fits at the minimum width.
-                Spacer(minLength: 24)
-                // Their own stack, so the buttons keep SheetFooter's spacing instead of the totals' 24.
-                HStack {
-                    Button("Cancel", role: .cancel) {
-                        error = model.tried { try $0.cancelReconcile(accountId: accountId) }
-                        if error == nil { dismiss() }
-                    }
-                    Button("Finish Later") { dismiss() }
-                    Button("Done") {
-                        if status?.differenceCents == 0 { finish(adjust: false) } else { offerAdjustment = true }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                }
-                .fixedSize()  // never cut to "Finish…" by long totals
             }
             .monospacedDigit()
-            .padding(20)
         }
         .textControlSize()  // View > Text Size, like every other window (N11)
         .frame(minWidth: 920, minHeight: 480)

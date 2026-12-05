@@ -22,15 +22,7 @@ struct FormSheet<Content: View, Leading: View>: View {
             .formStyle(.grouped)
             // The title sits over the form, as in Lumenor's sheets, so the form's background runs behind it;
             // stacked above the form, the form's edge cut in right under the title.
-            .sheetHeader {
-                // Lumenor's SheetStepHeader: the row is only as tall as the capitals, so they sit 20 pt from the
-                // sheet's top and the form's own top inset below them.
-                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .frame(height: 12)
-                    .padding(.top, 20)
-            }
+            .sheetHeader { SheetTitle(title: title) }
             Divider()
             SheetFooter(main: main, role: role, disabled: disabled, action: action) { leading }
         }
@@ -38,8 +30,39 @@ struct FormSheet<Content: View, Leading: View>: View {
     }
 }
 
-/// The form's own top inset under a sheet's title (Lumenor's Spacing.underHeader).
-private let underHeader: CGFloat = 20
+/// The form's own top inset under a sheet's title (Lumenor's Spacing.underHeader). Content that isn't a grouped
+/// Form puts this gap under `SheetTitle` itself.
+let underHeader: CGFloat = 20
+
+/// Every sheet's title row (Lumenor's SheetStepHeader): a Back button where the page has one, the title, and something
+/// at the far end ("Step 1 of 2", a total, buttons). The row is only as tall as the capitals, so they sit 20 pt from the
+/// sheet's top and the content's top inset below them; taller controls centre on it without making it taller.
+struct SheetTitle<Trailing: View>: View {
+    let title: String
+    var back: (() -> Void)?
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let back {
+                Button(action: back) { Image(systemName: "chevron.left") }
+                    .buttonBorderShape(.circle)
+                    .help("Back")
+                    .accessibilityLabel("Back")
+            }
+            Text(title).font(.title3.weight(.semibold)).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            trailing
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 12)
+        .padding(.top, 20)
+    }
+}
+
+extension SheetTitle where Trailing == EmptyView {
+    init(title: String, back: (() -> Void)? = nil) { self.init(title: title, back: back) { EmptyView() } }
+}
 
 extension View {
     /// Lumenor's `sheetHeader`: the header over the top of the form. On macOS 26 a sheet that scrolls gets it in a
@@ -82,10 +105,19 @@ extension FormSheet where Leading == EmptyView {
     }
 }
 
+/// Every sheet's footer: something on the left (Delete, a count, totals), then Cancel and the one main button.
 struct SheetFooter<Leading: View>: View {
     let main: String
     var role: ButtonRole?
     var disabled = false
+    /// Cancel's own action, when it does more than close (Reconcile, Import); nil just closes.
+    var cancel: (() -> Void)?
+    /// Esc presses Cancel. Off where Cancel throws work away without asking (Reconcile).
+    var escCancels = true
+    /// A button between Cancel and the main one (Reconcile's Finish Later).
+    var other: (title: String, action: () -> Void)?
+    /// The least room between the left side and the buttons.
+    var gap: CGFloat?
     let action: () -> Void
     @ViewBuilder let leading: Leading
     @Environment(\.dismiss) private var dismiss
@@ -93,12 +125,17 @@ struct SheetFooter<Leading: View>: View {
     var body: some View {
         HStack {
             leading
-            Spacer()
-            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(main, role: role, action: action)
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(disabled)
+            Spacer(minLength: gap)
+            HStack {
+                Button("Cancel", role: .cancel) { if let cancel { cancel() } else { dismiss() } }
+                    .keyboardShortcut(escCancels ? .cancelAction : nil)
+                if let other { Button(other.title, action: other.action) }
+                Button(main, role: role, action: action)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(disabled)
+            }
+            .fixedSize()  // never cut to "Finish…" by a long left side
         }
         .padding(20)
     }
