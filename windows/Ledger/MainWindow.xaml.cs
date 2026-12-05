@@ -9,8 +9,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
-using Velopack;
-using Velopack.Sources;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Ledger;
@@ -31,6 +29,8 @@ public sealed partial class MainWindow : Window
     long? _dragId;
     /// The date changed, and the page on screen hasn't been read again since.
     bool _pageIsOld;
+    /// This window is the one in front.
+    bool _isActive;
     Prefs Prefs => App.Current!.Prefs;
     XamlRoot Root => Content.XamlRoot;
 
@@ -90,41 +90,24 @@ public sealed partial class MainWindow : Window
                 Refresh(reloadView: false);
             }
             // Nobody asked to leave the page, so a half-typed entry or an open dialog isn't disturbed: the page is read again after it.
-            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
+            // Without the cursor unless this window is in front: taking it would bring the window over Manage (R2-W4).
+            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh(focus: _isActive);
         };
         _dateTimer.Start();
+        Activated += (_, e) => _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
         Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); SavePlace(); };
     }
 
-    /// The window's normal size and place, kept while it is maximized or minimized.
-    Windows.Graphics.RectInt32 _normal;
+    WindowPlacer _place = null!;
 
-    /// Where the window was last closed (review step 38); 1200 × 800 the first time. A place on a screen that is no longer
-    /// there keeps only the size, and Windows chooses where.
-    void PlaceWindow()
-    {
-        if (Prefs.Window is { Width: > 0, Height: > 0 } w)
-        {
-            var rect = new Windows.Graphics.RectInt32(w.X, w.Y, w.Width, w.Height);
-            if (DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not null) AppWindow.MoveAndResize(rect);
-            else AppWindow.Resize(new Windows.Graphics.SizeInt32(w.Width, w.Height));
-            if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
-        }
-        else AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
-        _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        AppWindow.Changed += (_, e) =>
-        {
-            if ((e.DidPositionChange || e.DidSizeChange) && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-                _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        };
-    }
+    /// Where the window was last closed; 1200 × 800 the first time.
+    void PlaceWindow() => _place = new WindowPlacer(AppWindow, Prefs.Window, new Windows.Graphics.SizeInt32(1200, 800));
 
     void SavePlace()
     {
-        Prefs.Window = new WindowPlace(_normal.X, _normal.Y, _normal.Width, _normal.Height,
-            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized });
+        Prefs.Window = _place.Place;
         Prefs.Save();
     }
 
@@ -214,36 +197,30 @@ public sealed partial class MainWindow : Window
         Nav.IsPaneVisible = true;
         _today = Format.Today;
         await RunDailyTasks();
-        Refresh(); // nothing is selected yet, so it shows the first account
+        Refresh(); // nothing is selected yet, so it shows the Dashboard
     }
 
-    /// The first account in the sidebar, or, with none to show, a way to make one rather than a blank page (review step 18).
-    void SelectFirstAccount()
+    /// The page a file opens on, and where the app goes when the page on screen is gone (Chris, 2026-12-05, as on the Mac).
+    void SelectDashboard() => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => Equals(i.Tag, DashboardTag));
+
+    const string DashboardTag = "dashboard";
+
+    /// The Dashboard's Add transaction and Ctrl+N: the first account's new row, or a new account when there is none.
+    internal void AddTransaction()
     {
-        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) { Nav.SelectedItem = first; return; }
-        var create = new Button { Content = "New Account…", Style = (Style)Application.Current.Resources["AccentButtonStyle"], HorizontalAlignment = HorizontalAlignment.Center };
-        create.Click += (_, _) => NewAccount_Click(create, new RoutedEventArgs());
-        Main.Content = new StackPanel
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 12,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = _file?.Accounts().Length > 0 ? "No open accounts" : "No accounts yet",
-                    Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                },
-                create,
-            },
-        };
+        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) Nav.SelectedItem = first;
+        else NewAccount();
     }
+
+    internal void NewAccount() => NewAccount_Click(this, new RoutedEventArgs());
+
+    /// A Dashboard row: the entry in its register.
+    internal void GoToEntry(long accountId, long txnId) => GoTo(accountId, txnId);
 
     async void NewFile_Click(object sender, RoutedEventArgs e)
     {
-        if (!await MayLeave() || await PickNewFile("Create New File", "Create") is not { } path) return;
+        // A dialog open in Manage would be cancelled by this one's (Dialog.ShowAsync), so nothing happens until it's closed.
+        if (Dialog.IsOpen || !await MayLeave() || await PickNewFile("Create New File", "Create") is not { } path) return;
         try { await Use(LedgerFile.Create(path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't create the file", ex); }
     }
@@ -289,7 +266,7 @@ public sealed partial class MainWindow : Window
     /// The new file replaces the open one only after the balance check. Cancel deletes it.
     internal async void Import_Click(object sender, RoutedEventArgs e)
     {
-        if (_importing || !await MayLeave()) return;
+        if (_importing || Dialog.IsOpen || !await MayLeave()) return;
         _importing = true;
         try { await Import(); }
         finally { _importing = false; }
@@ -321,7 +298,7 @@ public sealed partial class MainWindow : Window
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
-        if (!await MayLeave()) return;
+        if (Dialog.IsOpen || !await MayLeave()) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
@@ -457,8 +434,9 @@ public sealed partial class MainWindow : Window
         string? folder;
         try
         {
+            // Whether today's backup is done is the core's to say; this only needs the folder to wake.
             folder = file.Setting("backup.folder");
-            if (folder is null || file.Setting("backup.last_auto_date") == today) return;
+            if (folder is null) return;
         }
         catch (LedgerException) { return; }
         await Task.Run(() => Directory.Exists(folder));
@@ -490,7 +468,7 @@ public sealed partial class MainWindow : Window
         if (shape == _sidebarShape && _file == _sidebarFile)
         {
             foreach (var a in accounts) if (_balances.TryGetValue(a.Id, out var shown)) ShowBalance(shown, a, _file.EndingBalance(a.Id));
-            ShowNetWorth(accounts);
+            ShowNetWorth();
             ShowBackupStatus(settings: false);
             if (reloadView && (Nav.SelectedItem as NavigationViewItem)?.Tag is { } tag) ShowPage(tag, force: true, focus: focus);
             return;
@@ -499,6 +477,7 @@ public sealed partial class MainWindow : Window
         _sidebarFile = _file;
         _balances.Clear();
         Nav.MenuItems.Clear();
+        Nav.MenuItems.Add(new NavigationViewItem { Content = "Dashboard", Tag = DashboardTag, Icon = new FontIcon { Glyph = "\uF0E2" } });
         foreach (var (title, kinds) in new[] { ("Spending", new[] { AccountKind.Checking, AccountKind.Cash }), ("Savings", [AccountKind.Savings]), ("Credit", [AccountKind.Credit]) })
         {
             var group = accounts.Where(a => kinds.Contains(a.Kind)).ToList();
@@ -508,7 +487,7 @@ public sealed partial class MainWindow : Window
             foreach (var a in group) Nav.MenuItems.Add(AccountItem(a));
         }
 
-        ShowNetWorth(accounts);
+        ShowNetWorth();
         ShowBackupStatus(settings: false);
 
         // The backup line has no tag, so nothing selected mustn't match it.
@@ -517,7 +496,7 @@ public sealed partial class MainWindow : Window
         if (keep is not null) Nav.SelectedItem = keep;
         _reselecting = false;
         // The page on screen is gone (its account was closed or deleted) or nothing was shown yet.
-        if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectFirstAccount(); }
+        if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectDashboard(); }
         else if (reloadView) ShowPage(keep.Tag, force: true, focus: focus);
     }
 
@@ -536,11 +515,11 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(shown.Item, $"{Format.AccountName(a.Name, a.Closed)}, balance {shown.Text.Text}{reconciled}");
     }
 
-    /// The bottom of the sidebar: every account listed added up (ending balances, so credit cards count against it). Closed
-    /// accounts count only while View > Show Closed Accounts lists them, so the total is the sum of what is shown.
-    void ShowNetWorth(List<Account> accounts)
+    /// The bottom of the sidebar: the core's net worth, every open account's ending balance (so credit cards count against
+    /// it). Closed accounts never count, shown or not (N6).
+    void ShowNetWorth()
     {
-        var cents = accounts.Sum(a => _file!.EndingBalance(a.Id));
+        var cents = _file!.NetWorth();
         NetWorthText.Text = Format.Money(cents);
         NetWorthText.Style = cents < 0 ? TextStyles.Negative : null;
         AutomationProperties.SetName(NetWorthText, $"Net worth {NetWorthText.Text}");
@@ -550,11 +529,10 @@ public sealed partial class MainWindow : Window
     void ShowBackupStatus(bool settings = true)
     {
         if (_file is null) return;
-        var status = _file.BackupStatus(Format.Iso(_today));
-        var notSetUp = _file.Setting("backup.folder") is null;
-        BackupItem.Visibility = notSetUp || status.Warning || status.LastError is not null ? Visibility.Visible : Visibility.Collapsed;
-        BackupText.Text = notSetUp ? "Backup not set up"
-            : (status.LastSuccess is { } d ? $"Last backup {Format.Date(d)}" : "Not backed up yet") + (status.LastError is { } why ? $"\n{why}" : "");
+        // The core's one sentence, the same as Settings' (N9).
+        var problem = _file.BackupStatus(Format.Iso(_today)).Problem;
+        BackupItem.Visibility = problem is not null ? Visibility.Visible : Visibility.Collapsed;
+        BackupText.Text = problem ?? "";
         AutomationProperties.SetName(BackupItem, BackupText.Text);
         if (settings && Main.Content is SettingsView page) page.Reload();
     }
@@ -614,9 +592,8 @@ public sealed partial class MainWindow : Window
     {
         if (_dragId is not { } moving || _file is null) return;
         _dragId = null;
-        var ids = _file.Accounts().Select(a => a.Id).Where(id => id != moving).ToList();
-        ids.Insert(ids.IndexOf(targetId), moving);
-        Mutate("Couldn't move the account", f => f.ReorderAccounts(ids.ToArray()));
+        var ids = Entries.MoveBefore(_file.Accounts().Select(a => a.Id), moving, targetId);
+        Mutate("Couldn't move the account", f => f.ReorderAccounts(ids));
     }
 
     // Rebuilding the sidebar clears and restores the selection; that alone must not rebuild the main area.
@@ -698,6 +675,7 @@ public sealed partial class MainWindow : Window
                 ? Kept(v, a.Name, focus)
                 : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
             "settings" => Keep(file, () => new SettingsView(file, this)),
+            DashboardTag => Keep(file, () => new DashboardView(file, this)),
             _ => null,
         };
     }
@@ -829,8 +807,11 @@ public sealed partial class MainWindow : Window
     async void Undo_Click(object sender, RoutedEventArgs e)
     {
         if (Dialog.IsOpen || _file?.CanUndo() != true) return;
-        if (Main.Content is AccountView { IsChanged: true } view
-            && !await Dialogs.Confirm(Root, "Undo and lose this entry?", "The entry you're typing hasn't been saved.", "Undo")) { view.FocusEdit(); return; }
+        if (Main.Content is AccountView { IsChanged: true } view)
+        {
+            BringToFront(); // Ctrl+Z in Manage: the question is in this window
+            if (!await Dialogs.Confirm(Root, "Undo and lose this entry?", "The entry you're typing hasn't been saved.", "Undo")) { view.FocusEdit(); return; }
+        }
         Mutate("Couldn't undo", f => f.Undo(), ask: false);
     }
 
@@ -963,16 +944,14 @@ public sealed partial class MainWindow : Window
 
     internal static string? AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
 
-    UpdateManager? _updates;
-    UpdateInfo? _update;
-    Task<UpdateInfo?>? _check;
+    readonly Updater _updater = new();
 
     /// What Settings → About says about updates.
     internal (string Text, bool Checking, bool Ready) UpdateState { get; private set; } = ("Ledger also checks when it starts", false, false);
 
     void ShowUpdate(string text, bool checking = false)
     {
-        UpdateState = (text, checking, _update is not null);
+        UpdateState = (text, checking, _updater.Ready is not null);
         CheckUpdatesItem.IsEnabled = !checking;
         (Main.Content as SettingsView)?.ShowUpdate();
     }
@@ -983,50 +962,28 @@ public sealed partial class MainWindow : Window
         else if (_file is null)
         {
             await CheckForUpdate(asked: true);
-            if (_update is null) Notice.Show("Check for updates", UpdateState.Text);
+            if (_updater.Ready is null) Notice.Show("Check for updates", UpdateState.Text);
         }
     }
 
-    /// Finds and downloads a newer release from GitHub, then offers to restart. At launch a failure isn't worth showing: the
-    /// next launch tries again. When asked, Settings → About says what happened.
+    /// Finds and downloads a newer release, then offers to restart. At launch a failure isn't worth showing: the next launch
+    /// tries again. When asked, Settings → About says what happened.
     internal async Task CheckForUpdate(bool asked)
     {
         var before = UpdateState.Text;
         ShowUpdate("Checking for updates…", checking: true);
-        string? problem = null;
-        try
-        {
-            // Asked while the check at launch is still running: wait for that one.
-            if (_check is null or { IsCompleted: true }) _check = FindUpdate();
-            _update = await _check;
-        }
-        catch (Exception)
-        {
-            problem = _updates is { IsInstalled: false } ? "This copy wasn't put here by the installer, so it can't update itself."
-                : "Couldn't check for updates. Check your internet connection, then try again.";
-        }
+        var problem = await _updater.Check();
         // An update found earlier is still on offer if this check failed.
-        var ready = _update is null ? null : $"Ledger {_update.TargetFullRelease.Version} is ready to install.";
+        var ready = _updater.Ready is { } u ? $"Ledger {u.TargetFullRelease.Version} is ready to install." : null;
         UpdateBar.IsOpen = ready is not null;
         UpdateBar.Title = ready ?? "";
         ShowUpdate(ready ?? (problem is null ? $"You have the latest version, {AppVersion}." : asked ? problem : before));
     }
 
-    /// A copy that Velopack didn't install (a development build) never checks.
-    async Task<UpdateInfo?> FindUpdate()
-    {
-        _updates ??= new UpdateManager(new GithubSource("https://github.com/christoarmani/ledger", null, false));
-        if (!_updates.IsInstalled) throw new InvalidOperationException("not installed");
-        var update = await _updates.CheckForUpdatesAsync();
-        if (update is not null) await _updates.DownloadUpdatesAsync(update);
-        return update;
-    }
-
-    /// The updater waits for the normal close, which closes the file, then installs and starts the new version.
     internal async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (_update is null || _importing || !await MayLeave()) return;
-        try { _updates!.WaitExitThenApplyUpdates(_update, silent: false, restart: true); }
+        if (_updater.Ready is null || _importing || !await MayLeave()) return;
+        try { _updater.InstallAfterClose(); }
         catch (Exception ex) { await Dialogs.Error(Root, "Couldn't start the update", ex); return; }
         Close();
     }

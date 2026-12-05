@@ -6,6 +6,20 @@ namespace LedgerKit;
 /// typed. The screens only show fields and read them back; the rules are here so tests can reach them (review step 50).
 internal static class Entries
 {
+    /// The sidebar's order after a drag: the dragged account goes just before the one it was dropped on.
+    internal static long[] MoveBefore(IEnumerable<long> ids, long moving, long target)
+    {
+        var order = ids.Where(id => id != moving).ToList();
+        order.Insert(order.IndexOf(target), moving);
+        return [.. order];
+    }
+
+    /// How many entries saving `s` would enter at once, or null when that is no more than one date's worth, which is
+    /// entered without asking. The core counts entries, so a Group with 2 lines due once is 2 (R2-W7; the Mac's
+    /// `missedEntries`).
+    internal static ulong? MissedEntries(ScheduleInput s, string today) =>
+        LedgerCoreMethods.ScheduleCatchUpCount(s, today) is var n && n > (ulong)s.Lines.Length ? n : null;
+
     // ---- The edit row ----
 
     /// The field a problem with a register entry is in.

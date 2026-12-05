@@ -62,6 +62,12 @@ public sealed partial class AccountView : UserControl
             e.Handled = true;
             CancelEdit();
         };
+        // The account page's keys (N18). On the register, so they're off while Reconcile has taken its place.
+        Keys.Add(_register, VirtualKey.N, NewEntry);
+        Keys.Add(_register, VirtualKey.F, () => FilterBox.Focus(FocusState.Keyboard));
+        Keys.Add(_register, VirtualKey.T, () => { if (TransferButton.IsEnabled) Transfer_Click(TransferButton, new RoutedEventArgs()); });
+        Keys.Add(_register, VirtualKey.R, () => Reconcile_Click(this, new RoutedEventArgs()));
+        Keys.Add(_register, VirtualKey.V, () => { if (Target() is { } t) ToggleVoid(t); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
         Rows.Headings(Header);
         Loaded += (_, _) =>
         {
@@ -125,9 +131,7 @@ public sealed partial class AccountView : UserControl
             // Transfers go from this account, so it must be open, with another open one to send to.
             var open = _file.Accounts().Where(a => !a.Closed).ToArray();
             TransferButton.IsEnabled = open.Length >= 2 && open.Any(a => a.Id == AccountId);
-            // Both from the rows, as the core works them out: the highest all-digit check number plus one, and the last running balance.
-            _nextCheck = _rows.Select(r => r.ChkNo).Where(c => c.Length is > 0 and < 18 && c.All(char.IsAsciiDigit)).Select(long.Parse)
-                .DefaultIfEmpty(-1).Max() is var max and >= 0 ? (max + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            _nextCheck = _file.NextCheckNumber(AccountId);
             var balance = _rows.Length == 0 ? 0 : _rows[^1].BalanceCents;
             BalanceText.Text = Format.Money(balance);
             BalanceText.Style = balance < 0 ? TextStyles.Negative : null;
@@ -348,28 +352,23 @@ public sealed partial class AccountView : UserControl
         row.Loaded += Once;
     }
 
-    /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: fill its amount
-    /// and category, but only on an entry with no amount yet so an old entry is never overwritten. A saved payee that
-    /// wasn't retyped stays as it is.
+    /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: its name, and what the core's
+    /// rule fills (N5): the amount and category only on an entry with no amount yet, so an old entry is never overwritten,
+    /// and never over a category already typed. A saved payee that wasn't retyped stays as it is.
     void PayeeDone(EditRow row)
     {
         if (row.PayeePick is null && row.PayeeUntouched) return;
         var typed = row.PayeePick ?? row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
-        // The box has already put a whole name in its own capitals ("shell oil" → "SHELL OIL"), so the core's exact match is enough.
         Payee? match;
         try { match = _file.PayeeDefaults(typed); }
         catch (LedgerException) { return; }
         if (match is null) return;
         row.PayeeBox.Text = match.Name;
-        if (row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled) return;
-        if (match.AmountCents is { } a and not 0)
-        {
-            (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
-        }
-        // A transfer payee fills its account ([Savings]); never this register's own account.
-        if (!match.IsSplit && match.TransferAccountId != AccountId && row.CategoryBox.Text.Length == 0)
-            row.CategoryBox.Text = _names?.Of(match.CategoryId, match.TransferAccountId) ?? "";
+        var hasAmount = row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled; // disabled: a split
+        var fill = LedgerCoreMethods.PayeeFill(match, AccountId, hasAmount, row.CategoryBox.Text.Trim().Length > 0);
+        if (fill.AmountCents is { } a) (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
+        if (fill.CategoryId is not null || fill.TransferAccountId is not null) row.CategoryBox.Text = _names?.Of(fill.CategoryId, fill.TransferAccountId) ?? "";
     }
 
     // ---- Saving ----
@@ -511,6 +510,8 @@ public sealed partial class AccountView : UserControl
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: ReadItem r }) { e.Handled = true; BeginEdit(r.Id); }
+        // On a selected row only: in a field, Delete deletes text (N18).
+        else if (e.Key == VirtualKey.Delete && e.OriginalSource is ListViewItem { Content: ReadItem d } && Line(d.Id) is { } line) { e.Handled = true; DeleteEntry(line); }
         // On a selected row the list pages by itself and takes the selection along.
         else if (e.OriginalSource is not ListViewItem && Page(e.Key)) e.Handled = true;
     }
@@ -563,24 +564,41 @@ public sealed partial class AccountView : UserControl
     /// Right-click, or the menu key or Shift+F10 on the selected row (review step 40). Selects the row, as the other lists do.
     void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        var r = e.OriginalSource is ListViewItem { Content: ReadItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as ReadItem;
+        var r = RowMenus.RowOf<ReadItem>(e.OriginalSource);
         if (r is null || _rows.FirstOrDefault(x => x.Id == r.Id) is not { } t) return;
         e.Handled = true;
         List.SelectedItem = r;
         var menu = new MenuFlyout();
-        void Add(string text, Action click) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => click(); menu.Items.Add(i); }
-        Add("Edit", () => BeginEdit(t.Id));
-        Add(t.IsVoid ? "Unvoid" : "Void", async () => await Change(t.IsVoid ? "Couldn't unvoid this entry" : "Couldn't void this entry", allow => _file.SetVoid(t.Id, !t.IsVoid, allow), t.Id));
-        Add("Delete", async () =>
-        {
-            if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
-                Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
-        });
-        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
-        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+        void Add(string text, Action click, string keys = "") { var i = new MenuFlyoutItem { Text = text, KeyboardAcceleratorTextOverride = keys }; i.Click += (_, _) => click(); menu.Items.Add(i); }
+        Add("Edit", () => BeginEdit(t.Id), "Enter");
+        Add(t.IsVoid ? "Unvoid" : "Void", () => ToggleVoid(t), "Ctrl+Shift+V");
+        Add("Delete", () => DeleteEntry(t), "Delete");
+        menu.ShowFor(List, e);
     }
 
     /// The entry shown after `id` is deleted: the one before it, or the one after.
+    RegisterLine? Line(long id) => _rows.FirstOrDefault(r => r.Id == id);
+
+    /// What Ctrl+Shift+V acts on: the selected row, or the saved entry that is open.
+    RegisterLine? Target() => List.SelectedItem is ReadItem r ? Line(r.Id) : _edit is { IsNew: false } e ? Line(e.Id) : null;
+
+    async void ToggleVoid(RegisterLine t) =>
+        await Change(t.IsVoid ? "Couldn't unvoid this entry" : "Couldn't void this entry", allow => _file.SetVoid(t.Id, !t.IsVoid, allow), t.Id);
+
+    /// The row menu's Delete and the Delete key: no question, the bar offers Undo (a reconciled entry asks first).
+    async void DeleteEntry(RegisterLine t)
+    {
+        if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
+            Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
+    }
+
+    /// Ctrl+N: the blank new row at the bottom, asking first about an entry being changed.
+    async void NewEntry()
+    {
+        if (_edit is { IsNew: true } open) { List.ScrollIntoView(open); open.Row.FocusRow(); return; }
+        if (await MayReload()) Show();
+    }
+
     long? Neighbour(long id)
     {
         var ids = _items.OfType<ReadItem>().Select(i => i.Id).ToList();

@@ -98,7 +98,7 @@ public sealed partial class ReconcileView : UserControl
     /// interest and service charge are changed in Statement Details, so they get Show in Register only.
     async void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        var item = e.OriginalSource is ListViewItem { Content: TickItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as TickItem;
+        var item = RowMenus.RowOf<TickItem>(e.OriginalSource);
         if (item is null) return;
         e.Handled = true;
         ReconcileSession? session;
@@ -120,8 +120,7 @@ public sealed partial class ReconcileView : UserControl
             });
         }
         var list = (ListView)sender;
-        if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
-        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+        menu.ShowFor(list, e);
     }
 
     /// Back to the statement details, to fix a wrong date, balance, service charge or interest. Ticks are kept.

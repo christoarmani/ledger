@@ -24,8 +24,7 @@
         <TextBox x:Name="PaymentBox" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="3" PlaceholderText="Payment" AutomationProperties.Name="Payment" TabIndex="4"
                  TextAlignment="Right" InputScope="Number" />
         <Button x:Name="ClrButton" x:FieldModifier="internal" Grid.Column="4" IsTabStop="False" Padding="0" MinWidth="0"
-                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="ClrButton_Click" AutomationProperties.Name="Cleared"
-                ToolTipService.ToolTip="Cleared: blank, c (cleared) or R (reconciled)" />
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="ClrButton_Click" AutomationProperties.Name="Cleared" />
         <TextBox x:Name="DepositBox" Margin="0,0,-7,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="5" PlaceholderText="Deposit" AutomationProperties.Name="Deposit" TabIndex="5"
                  TextAlignment="Right" InputScope="Number" />
         <Button x:Name="SaveButton" x:FieldModifier="internal" Grid.Column="6" Margin="7,0,-11,0" Content="Save" TabIndex="8"
@@ -37,8 +36,7 @@
             </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="CategoryBox" x:FieldModifier="internal" PlaceholderText="Category" AutomationProperties.Name="Category" TabIndex="6"
                             UpdateTextOnSelect="True" />
-            <Button x:Name="SplitButton" Grid.Column="1" Content="Split…" IsTabStop="False" Click="SplitButton_Click"
-                    ToolTipService.ToolTip="Split this entry across categories or accounts" />
+            <Button x:Name="SplitButton" Grid.Column="1" Content="Split…" IsTabStop="False" Click="SplitButton_Click" />
         </Grid>
         <TextBox x:Name="MemoBox" x:FieldModifier="internal" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="4" Margin="0,0,-11,0"
                  PlaceholderText="Memo" AutomationProperties.Name="Memo" TabIndex="7" />

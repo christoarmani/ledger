@@ -93,7 +93,15 @@ static class Notice
     {
         _bars[bar] = resize;
         window.Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) _active = bar; };
-        window.Closed += (_, _) => { _bars.Remove(bar); if (_active == bar) _active = null; if (_bar == bar) { _timer.Stop(); _bar = _bars.Keys.First(); _resize = _bars[_bar]; } };
+        // The last window to close leaves no bar to move to; the app is closing then.
+        window.Closed += (_, _) =>
+        {
+            _bars.Remove(bar);
+            if (_active == bar) _active = null;
+            if (_bar != bar) return;
+            _timer.Stop();
+            if (_bars.Keys.FirstOrDefault() is { } left) (_bar, _resize) = (left, _bars[left]);
+        };
         bar.PointerEntered += (_, _) => _mouseIn = true;
         bar.PointerExited += (_, _) => _mouseIn = false;
         bar.Closed += (_, _) => { if (bar == _bar) { _timer.Stop(); _mouseIn = false; } };

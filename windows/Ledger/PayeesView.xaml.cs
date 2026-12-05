@@ -100,7 +100,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
     /// Right-click, or the menu key on the selected row.
     void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        var item = e.OriginalSource is ListViewItem { Content: PayeeItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as PayeeItem;
+        var item = RowMenus.RowOf<PayeeItem>(e.OriginalSource);
         if (item is null) return;
         e.Handled = true;
         List.SelectedItem = item;
@@ -111,8 +111,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         var delete = new MenuFlyoutItem { Text = "Delete" };
         delete.Click += Delete_Click;
         var menu = new MenuFlyout { Items = { edit, merge, delete } };
-        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
-        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+        menu.ShowFor(List, e);
     }
 
     /// What autofill fills in for a payee.

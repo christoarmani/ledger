@@ -30,6 +30,11 @@ public sealed class Prefs
     /// Manage: the Hidden section of Categories and the Paused section of Scheduled are open (Chris, 2026-12-04).
     public bool HiddenCategoriesOpen { get; set; } = true;
     public bool PausedSchedulesOpen { get; set; } = true;
+    /// The Dashboard: each card's period by its key ("category": "Last12Months"), the cards' order, and the hidden ones.
+    /// Per computer, as on the Mac; the accounts a card follows are in the file.
+    public Dictionary<string, Period> DashboardPeriods { get; set; } = [];
+    public List<string> DashboardOrder { get; set; } = [];
+    public List<string> DashboardHidden { get; set; } = [];
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ledger", "settings.json");
@@ -43,10 +48,24 @@ public sealed class Prefs
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new Prefs(); }
     }
 
-    public void Save(string? path = null)
+    /// Written beside the old file and moved over it, so a crash mid-write can't leave half a file. A save that fails (a
+    /// read-only file, a full disk) is skipped: preferences are conveniences and must never stop a file opening (R2-W5).
+    /// False when it failed.
+    public bool Save(string? path = null)
     {
         path ??= DefaultPath;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+        var tmp = path + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.Move(tmp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(tmp); } catch (Exception) { } // only tidying up
+            return false;
+        }
     }
 }

@@ -138,6 +138,17 @@ public class SyncedFolderTests
     [InlineData(@"C:\Users\sam\Ledger\Sam.ldg", null)]
     public void ServiceFor(string path, string? service) => Assert.Equal(service, SyncedFolders.ServiceFor(path, Roots));
 
+    /// Google Drive and Box are among this user's roots; a root Windows can't read is skipped (R2-W6).
+    [Fact]
+    public void GoogleDriveBoxAndBadRoots()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal("Box", SyncedFolders.ServiceFor(Path.Combine(home, "Box", "Sam.ldg")));
+        Assert.Equal("Google Drive", SyncedFolders.ServiceFor(Path.Combine(home, "My Drive", "Sam.ldg")));
+        Assert.Equal("Google Drive", SyncedFolders.ServiceFor(@"G:\My Drive\Ledger\Sam.ldg"));
+        Assert.Equal("Dropbox", SyncedFolders.ServiceFor(@"D:\Dropbox\Sam.ldg", [("Bad", "C:\\a\0b"), ("Dropbox", @"D:\Dropbox")]));
+    }
+
     [Theory]
     [InlineData("""{"personal": {"path": "D:/Dropbox"}, "business": {"path": "E:/Work Dropbox"}}""", "D:/Dropbox|E:/Work Dropbox")]
     [InlineData("""[1, 2]""", "")]
@@ -194,6 +205,25 @@ public class PrefsTests
             Assert.Null(Prefs.Load(path + ".missing").LastFile);
         }
         finally { File.Delete(path); }
+    }
+
+    /// A read-only settings file: the save is skipped and says so, the old settings stay, and no .tmp is left (R2-W5).
+    [Fact]
+    public void ASaveThatFailsDoesNotThrow()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
+        try
+        {
+            Assert.True(new Prefs { LastFile = "Old.ldg" }.Save(path));
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            Assert.False(new Prefs { LastFile = "New.ldg" }.Save(path));
+            Assert.Equal("Old.ldg", Prefs.Load(path).LastFile);
+            Assert.False(File.Exists(path + ".tmp"));
+            File.SetAttributes(path, FileAttributes.Normal);
+            Assert.True(new Prefs { LastFile = "New.ldg" }.Save(path));
+            Assert.Equal("New.ldg", Prefs.Load(path).LastFile);
+        }
+        finally { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
     }
 }
 
@@ -471,6 +501,41 @@ public class CoreTests
             Assert.ThrowsAny<LedgerException>(() => f.CreateCategory(sub, "Four", false, "")); // at most 3 levels
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    /// Dragging an account down or up puts it just before the one it was dropped on, and the file keeps that order (R2-W11).
+    [Fact]
+    public void AccountReorder()
+    {
+        Assert.Equal([2L, 1, 3, 4], Entries.MoveBefore([1, 2, 3, 4], 1, 3));
+        Assert.Equal([4L, 1, 2, 3], Entries.MoveBefore([1, 2, 3, 4], 4, 1));
+        Assert.Equal([1L, 2, 3, 4], Entries.MoveBefore([1, 2, 3, 4], 1, 2));
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var a = f.CreateAccount("A", AccountKind.Checking);
+            var b = f.CreateAccount("B", AccountKind.Checking);
+            var c = f.CreateAccount("C", AccountKind.Savings);
+            f.ReorderAccounts(Entries.MoveBefore(f.Accounts().Select(x => x.Id), c, a));
+            Assert.Equal(["C", "A", "B"], f.Accounts().Select(x => x.Name));
+            f.Undo();
+            Assert.Equal(["A", "B", "C"], f.Accounts().Select(x => x.Name));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    /// A Group with 2 lines due today is one date's worth, so saving it asks nothing; due 3 months ago it asks (R2-W7).
+    [Fact]
+    public void MissedEntriesCountsDatesNotLines()
+    {
+        var lines = new[] { new ScheduleLine(1, "Rent", "", "", [new SplitInput(null, 2, -1000, "")]), new ScheduleLine(1, "Gym", "", "", [new SplitInput(null, 2, -500, "")]) };
+        var group = new ScheduleInput("Monthly", "group", Frequency.Monthly, 4, "2026-12-04", true, lines);
+        Assert.Null(Entries.MissedEntries(group, "2026-12-04"));
+        Assert.Equal(8u, Entries.MissedEntries(group with { NextDue = "2026-09-04" }, "2026-12-04"));
+        var one = group with { Lines = lines[..1] };
+        Assert.Null(Entries.MissedEntries(one, "2026-12-04"));
+        Assert.Equal(2u, Entries.MissedEntries(one with { NextDue = "2026-11-04" }, "2026-12-04"));
     }
 
     /// Step 5: a monthly group of 13 transfers, entered and caught up, in This Month and in both registers.

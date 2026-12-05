@@ -63,4 +63,14 @@ jobs:
         with:
           name: dist
           path: dist
-      - run: VERSION="${TAG#win-v}" && gh release create "$TAG" dist/*.nupkg dist/*.exe dist/releases.win.json --latest=false --title "Ledger for Windows $VERSION" --generate-notes
+      - run: |
+          VERSION="${TAG#win-v}"
+          gh release create "$TAG" dist/*.nupkg dist/*.exe dist/releases.win.json --latest=false --title "Ledger for Windows $VERSION" --generate-notes
+          # The app reads its feed from this fixed release (R2-W8): Velopack's GithubSource looks at only the 10 newest
+          # releases, so a run of Mac releases could hide every Windows one. The feed names the package by file name, so
+          # the package goes beside it; older packages are removed.
+          gh release view win-feed >/dev/null 2>&1 || gh release create win-feed --target "$GITHUB_SHA" --latest=false --title "Windows update feed" --notes "Read by Ledger for Windows to find updates."
+          gh release upload win-feed dist/*.nupkg dist/releases.win.json --clobber
+          for old in $(gh release view win-feed --json assets --jq '.assets[].name' | grep '\.nupkg$'); do
+            [ -e "dist/$old" ] || gh release delete-asset win-feed "$old" --yes
+          done

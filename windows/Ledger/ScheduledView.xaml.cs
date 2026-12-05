@@ -189,8 +189,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
     }
 
     /// The row an event came from: the row itself when it came from the keyboard, something inside it from the mouse.
-    static ScheduleItem? RowOf(object source) =>
-        source is ListViewItem { Content: ScheduleItem i } ? i : (source as FrameworkElement)?.DataContext as ScheduleItem;
+    static ScheduleItem? RowOf(object source) => RowMenus.RowOf<ScheduleItem>(source);
 
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
@@ -273,8 +272,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(delete);
         }
-        if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
-        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+        menu.ShowFor(list, e);
     }
 
     MenuFlyoutItem GoItem(string text, Txn t)
@@ -301,7 +299,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
     {
         var input = s.Input with { Active = active };
         var today = Format.Iso(Format.Today);
-        if (active && LedgerCoreMethods.ScheduleCatchUpCount(input, today) is var count and > 1)
+        if (active && Entries.MissedEntries(input, today) is { } count)
         {
             var resumed = input with { NextDue = LedgerCoreMethods.ScheduleDueFrom(input, today) };
             var q = ScheduleEditor.CatchUp(input, resumed, count);

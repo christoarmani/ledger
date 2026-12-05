@@ -106,32 +106,18 @@ sealed partial class ManageWindow : Window
 
     // ---- Size and place ----
 
-    Windows.Graphics.RectInt32 _normal;
+    WindowPlacer _place = null!;
 
     /// Where it was last closed; the first time 1100 × 640 (wide enough for Scheduled's columns), and Windows chooses where.
     void Place(double scale)
     {
-        if (Prefs.ManageWindow is { Width: > 0, Height: > 0 } w)
-        {
-            var rect = new Windows.Graphics.RectInt32(w.X, w.Y, w.Width, w.Height);
-            if (DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not null) AppWindow.MoveAndResize(rect);
-            else AppWindow.Resize(new Windows.Graphics.SizeInt32(w.Width, w.Height));
-            if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
-        }
-        else AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1100 * scale), (int)(640 * scale)));
+        _place = new WindowPlacer(AppWindow, Prefs.ManageWindow, new Windows.Graphics.SizeInt32((int)(1100 * scale), (int)(640 * scale)));
         if (AppWindow.Presenter is OverlappedPresenter o) { o.PreferredMinimumWidth = (int)(640 * scale); o.PreferredMinimumHeight = (int)(420 * scale); }
-        _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        AppWindow.Changed += (_, e) =>
-        {
-            if ((e.DidPositionChange || e.DidSizeChange) && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-                _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        };
     }
 
     void SavePlace()
     {
-        Prefs.ManageWindow = new WindowPlace(_normal.X, _normal.Y, _normal.Width, _normal.Height,
-            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized });
+        Prefs.ManageWindow = _place.Place;
         Prefs.Save();
     }
 }

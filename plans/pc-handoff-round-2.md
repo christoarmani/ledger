@@ -73,3 +73,17 @@ the Windows halves. One commit per step. Pull and rebuild first: the bindings ch
 | N18-W | `windows/Ledger/EditRow.xaml(.cs)` (`ClrButton`, `SplitButton`), `AccountView.xaml(.cs)` (`FilterBox`, `TransferButton`, Reconcile, New Entry, `List_ContextRequested`) | Approved by Chris (2026-12-05). `KeyboardAccelerator`s, shown in each control's tooltip: in the edit row, **Ctrl+S** opens Split… and **Ctrl+K** steps Clr (Uncleared → Cleared → Uncleared; a reconciled entry asks first, as the Clr button does). In the account page: **Ctrl+N** New Entry, **Ctrl+F** puts the cursor in the filter box, **Ctrl+T** Transfer Money… (off when the button is), **Ctrl+R** Reconcile, **Ctrl+Shift+V** Void/Unvoid the selected row, and the **Delete** key on a selected row runs the row menu's Delete (with the same question or undo notice as the menu). Add the keys to the row menu's items too (`KeyboardAcceleratorTextOverride`). | Each key once with an entry open and once with a row selected. Delete while typing in a field deletes text, not the entry. Ctrl+Z still undoes. |
 
 Not for Windows: N4 (Mac ⌘Z), N8 (left as platform differences), N10's panel (Mac only), N11 to N16 (Mac looks), N17, N19 to N24.
+
+## 3. Done on the PC (2026-12-05, branch `win/round2-and-dashboard`)
+
+Every step above, one commit each. Notes:
+
+- **R2-W5**: `Prefs.Save` itself skips a failed save and returns false, so no caller can be stopped by it.
+- **R2-W8**: Velopack 1.2.161's `GithubSource` reads `releases?per_page=10&page=1` only. The release job now also fills a
+  fixed `win-feed` release, and the app reads it with `SimpleWebSource`. Check with the first tag after merging: the
+  `win-feed` release has the package and `releases.win.json`. Copies already installed find that release the old way.
+- **R2-W10**: helpers in `windows/Ledger/Shared.cs` (`RowMenus`, `WindowPlacer`, `Updater`, and `Keys` for N18).
+- **N18-W**: Ctrl+N goes to the register's new row (there is no New Entry button on Windows).
+- **Dashboard** (`windows/Ledger/DashboardView.cs`, rules in `windows/LedgerKit/Dashboard.cs`): the Windows artboards of
+  the "Ledger Dashboard Home" design, with the Mac's cards, periods and file keys (`dashboard.accounts.<card>`). The
+  empty states' "Import transactions" button says "Import from Quicken…", since on Windows it makes a new file.

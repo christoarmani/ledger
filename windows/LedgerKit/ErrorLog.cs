@@ -38,8 +38,9 @@ public static partial class ErrorLog
     static string Message(Exception e) => e is LedgerException ? "(core message left out)" : Private().Replace(e.Message, "…");
 
     // An apostrophe inside a word (wasn't) doesn't open a quote. A quote runs to the last closing one, so a name with an apostrophe
-    // in it (Joe's) goes whole.
-    [GeneratedRegex("""(?<!\w)'.*'|".*"|“.*”|‘.*’|[A-Za-z]:\\.*|\d[\d.,/]*""", RegexOptions.Singleline)]
+    // in it (Joe's) goes whole. A path, on a drive or a network share (\\nas\share), runs to the end, as names have spaces. A Rust
+    // panic's own text can hold anything, so all of it after "panicked at" goes (R2-W9).
+    [GeneratedRegex("""(?<!\w)'.*'|".*"|“.*”|‘.*’|[A-Za-z]:\\.*|\\\\.*|(?<=panicked at).*|\d[\d.,/]*""", RegexOptions.Singleline)]
     private static partial Regex Private();
 }
 
