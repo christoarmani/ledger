@@ -16,6 +16,7 @@ pub fn core_version() -> String {
 // Calls are serialized by a mutex: the apps call from one thread at a time anyway.
 
 use crate::categories::{CategoryFilter, CategoryRow};
+use crate::dashboard::{BalancePoint, CategorySpend, DashTxn, MonthFlow, PayeeSpend};
 use crate::import::ImportReport;
 use crate::payees::Payee;
 use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
@@ -112,6 +113,23 @@ impl LedgerFile {
     pub fn register_lines(&self, account_id: i64) -> Result<Vec<RegisterLine>, Error> {
         self.l().register_lines(account_id)
     }
+    // dashboard (see dashboard.rs); an empty `accounts` means every account
+    pub fn spending_by_category(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<Vec<CategorySpend>, Error> {
+        self.l().spending_by_category(from, to, &accounts)
+    }
+    pub fn income_expense_by_month(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<Vec<MonthFlow>, Error> {
+        self.l().income_expense_by_month(from, to, &accounts)
+    }
+    pub fn balance_history(&self, dates: Vec<NaiveDate>, accounts: Vec<i64>) -> Result<Vec<BalancePoint>, Error> {
+        self.l().balance_history(&dates, &accounts)
+    }
+    pub fn top_payees(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>, limit: u32) -> Result<Vec<PayeeSpend>, Error> {
+        self.l().top_payees(from, to, &accounts, limit)
+    }
+    pub fn dashboard_transactions(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>, uncategorized_only: bool) -> Result<Vec<DashTxn>, Error> {
+        self.l().dashboard_transactions(from, to, &accounts, uncategorized_only)
+    }
+
     pub fn next_check_number(&self, account_id: i64) -> Result<Option<String>, Error> {
         self.l().next_check_number(account_id)
     }

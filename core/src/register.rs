@@ -540,27 +540,33 @@ impl Ledger {
         Ok(out)
     }
 
-    /// The register as flat display rows: what the apps draw, without split lines (about 5x faster to cross the
-    /// bindings than `register`). Fetch `transaction(id)` for the row being edited.
-    pub fn register_lines(&self, account_id: i64) -> Result<Vec<RegisterLine>> {
+    /// Names a transaction's category the way the register does: "Auto:Fuel", "[Savings]", "--Split--", or "".
+    pub(crate) fn category_labels(&self) -> Result<impl Fn(&[Split]) -> String> {
         let mut names = std::collections::HashMap::new();
         let mut transfers = std::collections::HashMap::new();
         for c in self.categories("", crate::categories::CategoryFilter::All)? {
             if c.kind == "transfer" { transfers.insert(c.id, c.full_name) } else { names.insert(c.id, c.full_name) };
         }
+        Ok(move |splits: &[Split]| match splits {
+            [s] => match (s.transfer_account_id, s.category_id) {
+                (Some(a), _) => transfers.get(&a).cloned().unwrap_or_else(|| "[?]".into()),
+                (None, Some(c)) => names.get(&c).cloned().unwrap_or_default(),
+                _ => String::new(),
+            },
+            [] => String::new(),
+            _ => "--Split--".into(),
+        })
+    }
+
+    /// The register as flat display rows: what the apps draw, without split lines (about 5x faster to cross the
+    /// bindings than `register`). Fetch `transaction(id)` for the row being edited.
+    pub fn register_lines(&self, account_id: i64) -> Result<Vec<RegisterLine>> {
+        let label = self.category_labels()?;
         Ok(self.register(account_id)?
             .into_iter()
             .map(|r| {
                 let t = r.txn;
-                let category = match t.splits.as_slice() {
-                    [s] => match (s.transfer_account_id, s.category_id) {
-                        (Some(a), _) => transfers.get(&a).cloned().unwrap_or_else(|| "[?]".into()),
-                        (None, Some(c)) => names.get(&c).cloned().unwrap_or_default(),
-                        _ => String::new(),
-                    },
-                    [] => String::new(),
-                    _ => "--Split--".into(),
-                };
+                let category = label(&t.splits);
                 RegisterLine {
                     id: t.id, date: t.date, chk_no: t.chk_no, payee: t.payee, memo: t.memo, cleared: t.cleared,
                     is_void: t.is_void, amount_cents: t.amount_cents, balance_cents: r.balance_cents, category,

@@ -24,6 +24,7 @@
 		A64BBF5A0EDF4018AC474BE2 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20EBB6A589E025D080A0A6EB /* AppModel.swift */; };
 		AF5A181D39F62AC9237B0646 /* PayeesCategories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05E10E80D7965AD6F03E83D1 /* PayeesCategories.swift */; };
 		B5FD1F103D69759D3F269A49 /* FirstRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */; };
+		BDE4BB08B4E6257CDD6DBA93 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1687B73DB5CC1BA7A7EEC4D8 /* Dashboard.swift */; };
 		C6556EADF34ADDAB0DF02C62 /* SplitEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20092E8219E6CF43C6B72837 /* SplitEditor.swift */; };
 		DE0BEDCD5B0759395454A687 /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0881F38AAC8AC805C2DEBC5D /* Backup.swift */; };
 		F1135C6D32B720E4F1238690 /* Scheduled.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35B3D1FC2B42E75D8606D529 /* Scheduled.swift */; };
@@ -32,6 +33,7 @@
 /* Begin PBXFileReference section */
 		05E10E80D7965AD6F03E83D1 /* PayeesCategories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayeesCategories.swift; sourceTree = "<group>"; };
 		0881F38AAC8AC805C2DEBC5D /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
+		1687B73DB5CC1BA7A7EEC4D8 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		20092E8219E6CF43C6B72837 /* SplitEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitEditor.swift; sourceTree = "<group>"; };
 		20EBB6A589E025D080A0A6EB /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		25584A1DA50740E5D69FB3A5 /* RegisterState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterState.swift; sourceTree = "<group>"; };
@@ -70,6 +72,7 @@
 				45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */,
 				20EBB6A589E025D080A0A6EB /* AppModel.swift */,
 				0881F38AAC8AC805C2DEBC5D /* Backup.swift */,
+				1687B73DB5CC1BA7A7EEC4D8 /* Dashboard.swift */,
 				F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */,
 				80F89527701EDD5F4FE99945 /* Format.swift */,
 				E52CCD766E564773A2A9602B /* LedgerApp.swift */,
@@ -215,6 +218,7 @@
 			files = (
 				A64BBF5A0EDF4018AC474BE2 /* AppModel.swift in Sources */,
 				DE0BEDCD5B0759395454A687 /* Backup.swift in Sources */,
+				BDE4BB08B4E6257CDD6DBA93 /* Dashboard.swift in Sources */,
 				B5FD1F103D69759D3F269A49 /* FirstRunView.swift in Sources */,
 				3D524C667B329177E864963A /* Format.swift in Sources */,
 				5C8BD5026E8359BFBBF9C626 /* LedgerApp.swift in Sources */,

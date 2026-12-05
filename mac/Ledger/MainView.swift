@@ -19,10 +19,10 @@ let greenDepositsKey = "greenDeposits"
 struct MainView: View {
     @Bindable var model: AppModel
     @AppStorage(showClosedKey) private var showClosed = false
-    /// The page on screen.
-    @State private var selection: Int64?
+    /// The page on screen: an account id, or `dashboardTag`.
+    @State private var selection: Int64? = dashboardTag
     /// The sidebar's highlight; goes back to `selection` when leaving is canceled.
-    @State private var highlighted: Int64?
+    @State private var highlighted: Int64? = dashboardTag
     @State private var transfer = false
     @State private var renaming: Account?
     /// Shown at the bottom of the sidebar only when backups have a problem (Chris, 2026-12-02: stock Label).
@@ -55,6 +55,7 @@ struct MainView: View {
             // The backup warning sits below the list, not over it, so rows never scroll under it (as in Relabel's sidebar footer).
             VStack(spacing: 0) {
                 List(selection: Binding(get: { highlighted }, set: go)) {
+                    Label("Dashboard", systemImage: "square.grid.2x2").tag(dashboardTag)
                     ForEach(Self.groups, id: \.0) { title, kinds in
                         let rows = model.accounts.filter { kinds.contains($0.kind) && (showClosed || !$0.closed) }
                         if !rows.isEmpty {
@@ -102,7 +103,9 @@ struct MainView: View {
             }
         } detail: {
             Group {
-                if let a = model.accounts.first(where: { $0.id == selection }) {
+                if selection == dashboardTag, model.file != nil {
+                    DashboardView(model: model).navigationTitle("Dashboard")
+                } else if let a = model.accounts.first(where: { $0.id == selection }) {
                     RegisterView(model: model, reg: RegisterState(accountId: a.id, showsChk: a.kind.hasChecks), canTransfer: canTransfer) { transfer = true }
                         .id("\(a.id) \(a.kind.hasChecks)")  // a new type in Edit Account can add or take away Chk #
                         .navigationTitle(a.name)
