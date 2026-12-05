@@ -503,6 +503,19 @@ public class CoreTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// A Group with 2 lines due today is one date's worth, so saving it asks nothing; due 3 months ago it asks (R2-W7).
+    [Fact]
+    public void MissedEntriesCountsDatesNotLines()
+    {
+        var lines = new[] { new ScheduleLine(1, "Rent", "", "", [new SplitInput(null, 2, -1000, "")]), new ScheduleLine(1, "Gym", "", "", [new SplitInput(null, 2, -500, "")]) };
+        var group = new ScheduleInput("Monthly", "group", Frequency.Monthly, 4, "2026-12-04", true, lines);
+        Assert.Null(Entries.MissedEntries(group, "2026-12-04"));
+        Assert.Equal(8u, Entries.MissedEntries(group with { NextDue = "2026-09-04" }, "2026-12-04"));
+        var one = group with { Lines = lines[..1] };
+        Assert.Null(Entries.MissedEntries(one, "2026-12-04"));
+        Assert.Equal(2u, Entries.MissedEntries(one with { NextDue = "2026-11-04" }, "2026-12-04"));
+    }
+
     /// Step 5: a monthly group of 13 transfers, entered and caught up, in This Month and in both registers.
     [Fact]
     public void ScheduledGroup()

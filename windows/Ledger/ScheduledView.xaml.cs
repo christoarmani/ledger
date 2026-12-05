@@ -301,7 +301,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
     {
         var input = s.Input with { Active = active };
         var today = Format.Iso(Format.Today);
-        if (active && LedgerCoreMethods.ScheduleCatchUpCount(input, today) is var count and > 1)
+        if (active && Entries.MissedEntries(input, today) is { } count)
         {
             var resumed = input with { NextDue = LedgerCoreMethods.ScheduleDueFrom(input, today) };
             var q = ScheduleEditor.CatchUp(input, resumed, count);

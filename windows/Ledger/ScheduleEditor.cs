@@ -198,7 +198,7 @@ sealed partial class ScheduleEditor : Dialog
         // Resuming a paused schedule, or a next due date long ago, would enter several entries in one go: ask first
         // (Chris, 2026-12-04). Entering at launch doesn't ask.
         var today = Format.Iso(Format.Today);
-        if (LedgerCoreMethods.ScheduleCatchUpCount(input, today) is var count and > 1)
+        if (Entries.MissedEntries(input, today) is { } count)
         {
             Ask(input, input with { NextDue = LedgerCoreMethods.ScheduleDueFrom(input, today) }, count);
             return;
