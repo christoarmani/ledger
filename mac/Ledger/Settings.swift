@@ -56,6 +56,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle(tab.title)
+            .id(model.file.map(ObjectIdentifier.init))  // a newly opened file's folder and counts, not the last file's
         }
         .frame(width: 720, height: 520)  // the same as Relabel and Lumenor
     }

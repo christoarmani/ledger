@@ -235,7 +235,8 @@ struct ReconcileWindow: View {
         .frame(minWidth: 920, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
-        .onChange(of: model.file == nil) { _, closed in if closed { dismiss() } }
+        // Closed or another file opened: this window's account and ticks belong to the old file.
+        .onChange(of: model.file.map(ObjectIdentifier.init)) { dismiss() }
         .sheet(item: $details) { s in
             ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
         }
