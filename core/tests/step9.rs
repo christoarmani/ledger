@@ -154,6 +154,30 @@ fn merge_keeps_transaction_counts() {
 }
 
 #[test]
+fn merge_carries_the_newer_defaults_to_the_kept_payee() {
+    let (_d, mut l, chk, _) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    let fuel = l.create_category(None, "Fuel", false, "").unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Shell", vec![SplitInput { category_id: Some(food), amount_cents: -100, ..Default::default() }])).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 3, 1), "SHELL OIL", vec![SplitInput { category_id: Some(fuel), amount_cents: -4_200, ..Default::default() }])).unwrap();
+    let src = l.payee_defaults("SHELL OIL").unwrap().unwrap().id;
+    l.merge_payee(src, "Shell").unwrap();
+    let p = l.payee_defaults("Shell").unwrap().unwrap();
+    assert_eq!((p.last_used_on, p.amount_cents, p.category_id), (Some(ymd(2026, 3, 1)), Some(-4_200), Some(fuel)));
+    // Merging an older payee into a newer one keeps the newer defaults.
+    l.add_transaction(&entry(chk, ymd(2025, 1, 1), "Old Shell", vec![amt(-7)])).unwrap();
+    let old = l.payee_defaults("Old Shell").unwrap().unwrap().id;
+    l.merge_payee(old, "Shell").unwrap();
+    let p = l.payee_defaults("Shell").unwrap().unwrap();
+    assert_eq!((p.last_used_on, p.amount_cents, p.category_id), (Some(ymd(2026, 3, 1)), Some(-4_200), Some(fuel)));
+    for _ in 0..3 {
+        l.undo().unwrap(); // second merge, the Old Shell entry, first merge
+    }
+    let p = l.payee_defaults("Shell").unwrap().unwrap();
+    assert_eq!((p.last_used_on, p.amount_cents), (Some(ymd(2026, 1, 1)), Some(-100)), "Undo puts it back");
+}
+
+#[test]
 fn auto_delete_respects_window_and_keeps_transaction_text() {
     let (_d, mut l, chk, _) = setup();
     l.add_transaction(&entry(chk, ymd(2024, 1, 5), "Old Shop", vec![amt(-100)])).unwrap();

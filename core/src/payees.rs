@@ -106,7 +106,18 @@ impl Ledger {
             }
             let target: Option<i64> = t.conn().query_row("SELECT id FROM payees WHERE name = ?1", [&new_name], |r| r.get(0)).optional()?;
             match target {
-                Some(_) => t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id]),
+                Some(keep) => {
+                    // The kept payee takes the merged one's defaults when those are newer.
+                    t.change(
+                        "payees",
+                        keep,
+                        "UPDATE payees SET (memo_amount_cents, memo_category_id, memo_is_split, last_used_on, memo_transfer_account_id) =
+                             (SELECT memo_amount_cents, memo_category_id, memo_is_split, last_used_on, memo_transfer_account_id FROM payees WHERE id = ?2)
+                         WHERE id = ?1 AND ifnull(last_used_on, '') < (SELECT ifnull(last_used_on, '') FROM payees WHERE id = ?2)",
+                        params![keep, id],
+                    )?;
+                    t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id])
+                }
                 None => t.change("payees", id, "UPDATE payees SET name = ?2 WHERE id = ?1", params![id, new_name]),
             }
         })
