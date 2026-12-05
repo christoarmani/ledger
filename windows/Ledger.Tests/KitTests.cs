@@ -138,6 +138,17 @@ public class SyncedFolderTests
     [InlineData(@"C:\Users\sam\Ledger\Sam.ldg", null)]
     public void ServiceFor(string path, string? service) => Assert.Equal(service, SyncedFolders.ServiceFor(path, Roots));
 
+    /// Google Drive and Box are among this user's roots; a root Windows can't read is skipped (R2-W6).
+    [Fact]
+    public void GoogleDriveBoxAndBadRoots()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal("Box", SyncedFolders.ServiceFor(Path.Combine(home, "Box", "Sam.ldg")));
+        Assert.Equal("Google Drive", SyncedFolders.ServiceFor(Path.Combine(home, "My Drive", "Sam.ldg")));
+        Assert.Equal("Google Drive", SyncedFolders.ServiceFor(@"G:\My Drive\Ledger\Sam.ldg"));
+        Assert.Equal("Dropbox", SyncedFolders.ServiceFor(@"D:\Dropbox\Sam.ldg", [("Bad", "C:\\a\0b"), ("Dropbox", @"D:\Dropbox")]));
+    }
+
     [Theory]
     [InlineData("""{"personal": {"path": "D:/Dropbox"}, "business": {"path": "E:/Work Dropbox"}}""", "D:/Dropbox|E:/Work Dropbox")]
     [InlineData("""[1, 2]""", "")]

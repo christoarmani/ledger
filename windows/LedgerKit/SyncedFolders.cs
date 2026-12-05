@@ -5,16 +5,21 @@ namespace LedgerKit;
 /// Finds whether a path is inside a folder that a sync service manages (syncing can damage an open SQLite file).
 public static class SyncedFolders
 {
-    /// The service name ("OneDrive", "iCloud Drive", "Dropbox") if `path` is inside one of `roots`, else null.
+    /// The service name ("OneDrive", "iCloud Drive", "Dropbox", "Google Drive", "Box") if `path` is inside one of `roots`, else null.
     public static string? ServiceFor(string path, IEnumerable<(string Service, string Root)>? roots = null)
     {
-        var full = Normalize(path);
+        if (Normalize(path) is not { } full) return null;
         foreach (var (service, root) in roots ?? Roots())
-            if (full.StartsWith(Normalize(root), StringComparison.OrdinalIgnoreCase)) return service;
+            if (Normalize(root) is { } r && full.StartsWith(r, StringComparison.OrdinalIgnoreCase)) return service;
         return null;
     }
 
-    static string Normalize(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)) + Path.DirectorySeparatorChar;
+    /// Null for a path Windows can't read (a bad one from Dropbox's info.json): it is skipped, not thrown (R2-W6).
+    static string? Normalize(string p)
+    {
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)) + Path.DirectorySeparatorChar; }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return null; }
+    }
 
     /// This user's sync roots. Only roots that are set are returned.
     public static IEnumerable<(string, string)> Roots()
@@ -24,6 +29,10 @@ public static class SyncedFolders
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         yield return ("iCloud Drive", Path.Combine(home, "iCloudDrive"));
         yield return ("Dropbox", Path.Combine(home, "Dropbox"));
+        yield return ("Google Drive", Path.Combine(home, "Google Drive"));
+        yield return ("Google Drive", Path.Combine(home, "My Drive"));
+        yield return ("Google Drive", @"G:\My Drive"); // Drive for desktop's own drive letter
+        yield return ("Box", Path.Combine(home, "Box"));
         // Dropbox can live elsewhere; its info.json says where.
         foreach (var dir in new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData })
             foreach (var p in DropboxPaths(Path.Combine(Environment.GetFolderPath(dir), "Dropbox", "info.json")))
