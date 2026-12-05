@@ -77,12 +77,19 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         c.parent = self
         guard let table = c.table, c.shownVersion != version else { return }
         c.shownVersion = version
+        let before = (index: c.editingIndex, opened: c.shownOpened, rows: table.numberOfRows)
         c.editingIndex = c.findEditingIndex()
+        c.shownOpened = reg.opened
         #if DEBUG
         let t = Date()
         defer { print(String(format: "table: %d rows shown in %.0f ms", table.numberOfRows, Date().timeIntervalSince(t) * 1000)) }
         #endif
-        table.reloadData()
+        // The same open row in the same place: reload the others only. Reloading it too rebuilds it, and the cursor jumps to Date.
+        if let i = c.editingIndex, i == before.index, reg.opened == before.opened, c.numberOfRows(in: table) == before.rows {
+            table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<before.rows).subtracting([i]), columnIndexes: [0])
+        } else {
+            table.reloadData()
+        }
         if let id = reg.jumpTo, let i = reg.shown.firstIndex(where: { $0.id == id }) {
             reg.jumpTo = nil
             table.selectRowIndexes([i], byExtendingSelection: false)
@@ -109,6 +116,8 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         var isNew: Bool { reg.editing == RegisterState.newRow }
         /// As of the last reload. Kept, not looked up: the table asks for every row's height.
         var editingIndex: Int?
+        /// reg.opened as of the last reload.
+        var shownOpened = -1
         func findEditingIndex() -> Int? {
             guard let id = reg.editing else { return nil }
             return isNew ? reg.shown.count : reg.shown.firstIndex { $0.id == id }

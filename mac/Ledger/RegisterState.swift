@@ -96,6 +96,7 @@ final class RegisterState {
         draft = Draft(t, category: line.category)
         original = draft
         editing = id
+        opened += 1
         version += 1
     }
 
@@ -109,8 +110,12 @@ final class RegisterState {
         draft.date = Self.lastNewDate.map(Format.date) ?? Format.today()
         original = draft
         editing = Self.newRow
+        opened += 1
         version += 1
     }
+
+    /// Counts each time a row is opened, so the table can tell the same open row from one opened again (R2-6).
+    private(set) var opened = 0
 
     func endEdit() { editing = nil; fieldError = nil; version += 1 }
 
