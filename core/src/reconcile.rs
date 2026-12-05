@@ -22,6 +22,12 @@ pub struct StatementLine {
 /// The payees of the entries made from the statement details.
 const SERVICE_CHARGE: &str = "Service Charge";
 const INTEREST: &str = "Interest Earned";
+const INTEREST_CHARGED: &str = "Interest Charged";
+
+/// A credit card's interest is a charge (Chris, N2): its payee and sign; other accounts' interest is money in.
+fn interest_kind(kind: AccountKind) -> (&'static str, i64) {
+    if kind == AccountKind::Credit { (INTEREST_CHARGED, -1) } else { (INTEREST, 1) }
+}
 
 /// The categories last used for interest and service charges.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -182,7 +188,8 @@ impl Ledger {
                 )
                 .optional()?)
         };
-        Ok(StatementCategories { interest: last(INTEREST)?, service_charge: last(SERVICE_CHARGE)? })
+        let (interest, _) = interest_kind(self.account(account)?.kind);
+        Ok(StatementCategories { interest: last(interest)?, service_charge: last(SERVICE_CHARGE)? })
     }
 
     /// Step 1 of reconcile. `prior` defaults to the sum of reconciled entries.
@@ -195,6 +202,7 @@ impl Ledger {
         service_charge: Option<StatementLine>,
         interest: Option<StatementLine>,
     ) -> Result<()> {
+        let (int_payee, int_sign) = interest_kind(self.account(account)?.kind);
         self.mutate("Start Reconcile", |t| {
             if session_in(t.conn(), account)?.is_some() {
                 return invalid("A reconcile is already in progress for this account");
@@ -204,7 +212,7 @@ impl Ledger {
                 None => reconciled_sum(t.conn(), account)?,
             };
             let sc = service_charge.as_ref().map(|l| statement_txn(t, account, l, SERVICE_CHARGE, -1)).transpose()?;
-            let int = interest.as_ref().map(|l| statement_txn(t, account, l, INTEREST, 1)).transpose()?;
+            let int = interest.as_ref().map(|l| statement_txn(t, account, l, int_payee, int_sign)).transpose()?;
             t.insert(
                 "reconcile_sessions",
                 "INSERT INTO reconcile_sessions (account_id, statement_date, prior_balance, ending_balance, service_charge_txn_id, interest_txn_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -255,6 +263,7 @@ impl Ledger {
         service_charge: Option<StatementLine>,
         interest: Option<StatementLine>,
     ) -> Result<()> {
+        let (int_payee, int_sign) = interest_kind(self.account(account)?.kind);
         self.mutate("Edit Statement", |t| {
             let (_, sc, int, _) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             let prior = match prior {
@@ -262,7 +271,7 @@ impl Ledger {
                 None => reconciled_sum(t.conn(), account)?,
             };
             let sc = update_statement_txn(t, account, sc, service_charge.as_ref(), SERVICE_CHARGE, -1)?;
-            let int = update_statement_txn(t, account, int, interest.as_ref(), INTEREST, 1)?;
+            let int = update_statement_txn(t, account, int, interest.as_ref(), int_payee, int_sign)?;
             t.change(
                 "reconcile_sessions",
                 account,

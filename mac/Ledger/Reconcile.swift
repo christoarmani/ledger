@@ -40,7 +40,9 @@ struct ReconcileStartSheet: View {
                 TextField("Prior balance", text: $prior).moneyField($prior)
                 TextField("Ending balance", text: $ending).moneyField($ending)
                 Section("Optional") {
-                    lineFields("Interest earned", $intAmount, $intDate, $intCategory)
+                    // A credit card's interest is a charge; the core subtracts it there (N2).
+                    lineFields(model.accounts.first { $0.id == accountId }?.kind == .credit ? "Interest charged" : "Interest earned",
+                               $intAmount, $intDate, $intCategory)
                     lineFields("Service charge", $scAmount, $scDate, $scCategory)
                 }
             }
