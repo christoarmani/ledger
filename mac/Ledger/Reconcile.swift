@@ -235,6 +235,7 @@ struct ReconcileWindow: View {
             .monospacedDigit()
             .padding(20)
         }
+        .textControlSize()  // View > Text Size, like every other window (N11)
         .frame(minWidth: 920, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
@@ -242,6 +243,7 @@ struct ReconcileWindow: View {
         .onChange(of: model.file.map(ObjectIdentifier.init)) { dismiss() }
         .sheet(item: $details) { s in
             ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
+                .textControlSize()
         }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
         .confirmationDialog("The difference isn't 0.00", isPresented: $offerAdjustment) {

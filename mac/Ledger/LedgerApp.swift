@@ -156,7 +156,7 @@ struct LedgerApp: App {
         .commandsRemoved()  // opens from the Manage menu, not the Window menu
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
-            if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle).modelAlert(model, window: "reconcile") }
+            if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle).font(TextSize.body(textSize)).modelAlert(model, window: "reconcile") }
         }
         .restorationBehavior(.disabled)
 
