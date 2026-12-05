@@ -34,5 +34,6 @@ No exported signatures changed. Two behaviours did, and Windows gets them withou
 | W3-12 | `windows/Ledger/ReconcileView.xaml(.cs)` | Tab and Shift-Tab go from one list to the other, selecting its first entry if none is selected, so Space can tick it. | Click a payment, Tab: Deposits has the focus with its first entry selected; Space ticks it. |
 | W3-13 | `windows/Ledger/SplitEditor.cs` (`TransferMoneyDialog`) | Date starts as a new register entry's (last new entry or transfer saved, else today) and takes + / − / T; a transfer sets that date for the next new entry too. From and To start as the last transfer's until the app quits. | Make a transfer dated last month, open Transfer Money again: same From, To and date. T gives today. |
 | W3-14 | `windows/Ledger/Typeahead.cs` | Check: clicking the name already in the box (typed "Tech", click "Tech") closes the list. On the Mac it stayed open. | Type a full category name, click it in the list: the list closes. |
+| W3-15 | any text box, check only | Mac Home and End only scrolled; now they move the cursor to the start and end of the box, Shift selecting. Windows text boxes do this already. | In the Date box press End, then Home, type 9: it lands before the date. |
 
 Spec: `docs/SPEC.md` (Keyboard, Transfer Money dialog, Reconcile) has the rules, dated 2026-12-05.
