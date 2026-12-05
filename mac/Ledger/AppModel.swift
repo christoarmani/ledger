@@ -228,7 +228,7 @@ final class AppModel {
 
     /// The same for a sheet, which shows the returned error itself and stays open.
     func tried(_ change: (LedgerFile) throws -> Void) -> String? {
-        guard let file else { return nil }
+        guard let file else { return "No file is open." }  // Settings' wording for the same state
         defer { changed() }
         do { try change(file); return nil } catch { return Self.message(error) }
     }

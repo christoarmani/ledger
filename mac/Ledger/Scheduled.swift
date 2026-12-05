@@ -444,9 +444,13 @@ struct ScheduleEditor: View {
 
     private func load() {
         if let file = model.file {
-            maps = (try? RegisterState.categoryMaps(file)) ?? maps
-            payeeNames = (try? file.payees(search: "").map(\.name)) ?? []
-            for a in model.accounts { boxNames[a.id] = try? BoxNames(file, account: a.id) }
+            do {
+                maps = try RegisterState.categoryMaps(file)
+                payeeNames = try file.payees(search: "").map(\.name)
+                for a in model.accounts { boxNames[a.id] = try BoxNames(file, account: a.id) }
+            } catch {
+                self.error = AppModel.message(error)
+            }
         }
         guard let s = schedule else { lines = [Line(account: open.first?.id ?? 0)]; return }
         name = s.input.name; frequency = s.input.frequency

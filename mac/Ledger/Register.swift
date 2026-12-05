@@ -391,7 +391,7 @@ struct RegisterView: View {
     /// Opens a saved entry in place of the row being edited.
     private func open(_ id: Int64) {
         guard id != reg.editing else { return }
-        close { reg.beginEdit(id) }
+        close { do { try reg.beginEdit(id) } catch { model.alert = AppModel.message(error) } }
     }
 
     /// Filtering closes the row being edited; Cancel puts the old filter back. Asked after the view update, because the

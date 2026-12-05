@@ -109,12 +109,12 @@ check(Format.time("noon") == nil, "refuses a non-time")
 
     // An unchanged entry closes without asking; a reconciled one takes a memo, but a new amount only when allowed.
     guard let id = reg.rows.first?.id else { return }
-    reg.beginEdit(id)
+    try reg.beginEdit(id)
     check(!reg.isChanged, "opened unchanged")
     reg.draft.cleared = .reconciled
     check(reg.isChanged && reg.saveBlocked == nil, "marked reconciled")
     try save()
-    reg.beginEdit(id)
+    try reg.beginEdit(id)
     reg.draft.memo = "changed"
     check(reg.saveBlocked?.hasPrefix("This entry is reconciled.") == true, "reconciled blocked")
     try save()
@@ -124,7 +124,7 @@ check(Format.time("noon") == nil, "refuses a non-time")
     try save(allow: true)
     check(reg.rows.first?.amountCents == -1300, "reconciled amount saved when allowed")
     // Clr away from Reconciled in the edit row asks too, like the row's Clr menu.
-    reg.beginEdit(id)
+    try reg.beginEdit(id)
     reg.draft.cleared = .cleared
     do { try save(); check(false, "leaving Reconciled needs a yes") } catch LedgerError.Reconciled {}
     check(reg.rows.first?.cleared == .reconciled, "still reconciled")
@@ -132,7 +132,7 @@ check(Format.time("noon") == nil, "refuses a non-time")
     check(reg.rows.first?.cleared == .cleared, "Clr changed when allowed")
 
     // An open, untouched entry follows a change made in another window (a tick in Reconcile), so Enter can't save the old state.
-    reg.beginEdit(id)
+    try reg.beginEdit(id)
     try file.toggleCleared(txnId: id)
     try reg.load(file)
     check(reg.editing == id && reg.draft.cleared == .none && !reg.isChanged, "untouched row re-read")

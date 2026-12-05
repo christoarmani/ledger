@@ -82,9 +82,9 @@ final class RegisterState {
         version += 1
     }
 
-    func beginEdit(_ id: Int64) {
+    func beginEdit(_ id: Int64) throws {
         // Rows carry no split lines; the full entry is fetched for the one row being edited.
-        guard let line = rows.first(where: { $0.id == id }), let t = try? file?.transaction(id: id) else { return }
+        guard let line = rows.first(where: { $0.id == id }), let t = try file?.transaction(id: id) else { return }
         draft = Draft(t, category: line.category)
         original = draft
         editing = id
