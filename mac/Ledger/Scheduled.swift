@@ -134,8 +134,8 @@ struct ScheduledView: View {
 
     @ViewBuilder private func goItem(_ title: String, _ t: Txn) -> some View {
         Button(title) {
-            model.jump = .init(accountId: t.accountId, txnId: t.id)
             openWindow(id: "main")  // the register is in the main window
+            model.leaving { model.jump = .init(accountId: t.accountId, txnId: t.id) }  // asks about a half-typed entry first, as Reconcile does
         }
     }
 
