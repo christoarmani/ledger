@@ -402,3 +402,62 @@ fn a_bad_schedule_can_be_paused_but_not_turned_on() {
     s.active = true;
     assert!(matches!(l.edit_schedule(id, &s), Err(Error::Invalid(_))));
 }
+
+/// Every table but the undo log, row by row, from a backup copy (the open file is locked to its one connection).
+fn snapshot(l: &Ledger, dir: &std::path::Path) -> String {
+    let copy = dir.join("snapshot.ldg");
+    let _ = std::fs::remove_file(&copy);
+    l.backup_to(&copy).unwrap();
+    let c = rusqlite::Connection::open(&copy).unwrap();
+    let tables: Vec<String> = c
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('undo_log', 'sqlite_sequence') ORDER BY name")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let mut out = String::new();
+    for t in tables {
+        let mut st = c.prepare(&format!("SELECT * FROM {t} ORDER BY rowid")).unwrap();
+        let n = st.column_count();
+        let rows = st
+            .query_map([], |r| (0..n).map(|i| r.get::<_, rusqlite::types::Value>(i).map(|v| format!("{v:?}"))).collect::<rusqlite::Result<Vec<_>>>())
+            .unwrap();
+        for row in rows {
+            out += &format!("{t}: {}\n", row.unwrap().join(" | "));
+        }
+    }
+    out
+}
+
+#[test]
+fn undo_puts_every_table_back_exactly() {
+    let (d, mut l, chk, sav) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    for (i, p) in ["Shell", "SHELL OIL", "Grocer"].iter().enumerate() {
+        l.add_transaction(&entry(chk, ymd(2026, 1, i as u32 + 1), p, vec![SplitInput { category_id: Some(food), amount_cents: -100 * (i as i64 + 1), ..Default::default() }])).unwrap();
+    }
+    l.add_transaction(&entry(chk, ymd(2026, 1, 9), "To savings", vec![SplitInput { transfer_account_id: Some(sav), amount_cents: -500, ..Default::default() }])).unwrap();
+    let sched = l.create_schedule(&bill(chk, ymd(2026, 2, 1), 1)).unwrap();
+    l.start_reconcile(chk, ymd(2026, 1, 31), None, -1_100, None, None).unwrap();
+
+    let shell_oil = l.payee_defaults("SHELL OIL").unwrap().unwrap().id;
+    let grocer = l.payee_defaults("Grocer").unwrap().unwrap().id;
+    let mut edited = bill(chk, ymd(2026, 3, 1), 1);
+    edited.name = "Rent, moved".into();
+    type Op = Box<dyn Fn(&mut Ledger)>;
+    let ops: Vec<(&str, Op)> = vec![
+        ("merge payee", Box::new(move |l| l.merge_payee(shell_oil, "Shell").unwrap())),
+        ("edit schedule", Box::new(move |l| l.edit_schedule(sched, &edited).unwrap())),
+        ("delete schedule", Box::new(move |l| l.delete_schedule(sched).unwrap())),
+        ("mark all", Box::new(move |l| l.mark_all(chk).unwrap())),
+        ("edit payee", Box::new(move |l| l.edit_payee(grocer, Some(-999), None, Some(sav)).unwrap())),
+    ];
+    for (what, op) in ops {
+        let before = snapshot(&l, d.path());
+        op(&mut l);
+        assert_ne!(snapshot(&l, d.path()), before, "{what} changed something");
+        l.undo().unwrap();
+        assert_eq!(snapshot(&l, d.path()), before, "{what}: undo puts every table back");
+    }
+}
