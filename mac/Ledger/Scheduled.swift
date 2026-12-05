@@ -20,6 +20,12 @@ struct ScheduledView: View {
     /// Row highlight on each tab, like Payees.
     @State private var selectedEntry: Int64?
     @State private var selectedSchedule: Int64?
+    /// False until the first load, so an empty file's zero state doesn't flash on a full one.
+    @State private var loaded = false
+    /// The Paused section at the bottom of All; remembered.
+    @AppStorage("scheduled.pausedExpanded") private var pausedExpanded = true
+    /// Resuming would enter more than one missed entry at once: ask first, as the editor does.
+    @State private var catchUp: (schedule: Schedule, count: UInt64, today: String)?
 
     private var monthTitle: String {
         "\(Format.calendar.monthSymbols[(month.month ?? 1) - 1]) \(String(month.year ?? 0))"
@@ -28,9 +34,33 @@ struct ScheduledView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if tab == .month { monthTable } else { allTable }
+            if loaded && schedules.isEmpty {
+                ContentUnavailableView {
+                    Label("No Schedules", systemImage: "calendar")
+                } description: {
+                    Text("Set up a bill, paycheck or transfer that repeats, and it will be listed here with its next due date.")
+                } actions: {
+                    Button("New Schedule…") { creating = true }.controlSize(.large)
+                }
+            } else if tab == .month { monthTable } else { allTable }
         }
         .task(id: "\(model.revision) \(month.year ?? 0) \(month.month ?? 0)") { reload() }
+        .confirmationDialog("Enter \(catchUp?.count ?? 0) missed entries?", isPresented: Binding(get: { catchUp != nil }, set: { if !$0 { catchUp = nil } })) {
+            if let c = catchUp {
+                Button("Resume From Today") {
+                    var input = c.schedule.input
+                    input.active = true
+                    input.nextDue = scheduleDueFrom(s: input, today: c.today)
+                    resume(c.schedule, input)
+                }
+                Button("Enter All \(c.count)") { var input = c.schedule.input; input.active = true; resume(c.schedule, input) }
+                Button("Cancel", role: .cancel) {}
+            }
+        } message: {
+            if let c = catchUp {
+                Text("This schedule was due on \(Format.date(c.schedule.input.nextDue)) and hasn't been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.schedule.input, today: c.today))).")
+            }
+        }
         .sheet(isPresented: $creating) { ScheduleEditor(model: model, schedule: nil) }
         .sheet(item: $editing) { ScheduleEditor(model: model, schedule: $0) }
         .confirmationDialog("Delete “\(deleting?.input.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -41,13 +71,16 @@ struct ScheduledView: View {
         }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Show", selection: $tab) {
-                    Text("This Month").tag(Tab.month)
-                    Text("All").tag(Tab.all)
+            // Nothing to switch between in a file with no schedules.
+            if !(loaded && schedules.isEmpty) {
+                ToolbarItem(placement: .principal) {
+                    Picker("Show", selection: $tab) {
+                        Text("This Month").tag(Tab.month)
+                        Text("All").tag(Tab.all)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
             }
             ToolbarGap()
             ToolbarItem(placement: .primaryAction) {
@@ -119,7 +152,29 @@ struct ScheduledView: View {
         } else {
             Button("Go to Transaction") {}.disabled(true)
         }
+        if s.input.active {
+            Button("Pause") { var input = s.input; input.active = false; model.run { try $0.editSchedule(id: s.id, input: input) } }
+        } else {
+            Button("Resume") {
+                var input = s.input
+                input.active = true
+                if let today = Format.iso(Format.today()), case let count = scheduleCatchUpCount(s: input, today: today), count > 1 {
+                    catchUp = (s, count, today)
+                } else {
+                    resume(s, input)
+                }
+            }
+        }
+        Divider()
         Button("Delete", role: .destructive) { deleting = s }
+    }
+
+    /// Saves a resumed schedule; one due today or earlier is entered right away, as the editor does.
+    private func resume(_ s: Schedule, _ input: ScheduleInput) {
+        if let e = model.tried({ try $0.editSchedule(id: s.id, input: input) }) { model.alert = e; return }
+        // runDueSchedules doesn't refresh the screen itself; changed() after it shows what it entered (as the editor does).
+        model.runDueSchedules()
+        model.changed()
     }
 
     private var monthTable: some View {
@@ -135,46 +190,84 @@ struct ScheduledView: View {
                 Spacer()
             }
             .padding(12)
-            Table(entered?.transactions ?? [], selection: $selectedEntry) {
-                TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
-                TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
-                TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
-                TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(56)
-                TableColumn("Method") { t in Text(Self.method(makers[t.id]?.input.kind ?? "")) }.width(80)
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
-                TableColumn("Payment") { t in MoneyCell(t.amountCents < 0 ? -t.amountCents : nil) }.width(90)
-                TableColumn("Deposit") { t in MoneyCell(t.amountCents > 0 ? t.amountCents : nil) }.width(90)
-            }
-            .contextMenu(forSelectionType: Txn.ID.self) { ids in
-                if let t = entered?.transactions.first(where: { ids.contains($0.id) }) {
-                    Button("Edit") { editing = makers[t.id] }.disabled(makers[t.id] == nil)
-                    goItem("Go to Transaction", t)
+            if loaded && entered?.transactions.isEmpty ?? true {
+                // The month arrows stay above it, so another month is one click away.
+                let now = Format.calendar.dateComponents([.year, .month], from: Date())
+                ContentUnavailableView {
+                    // Year and month only: the picker's DateComponents lack the calendar's other fields.
+                    Label(now.year == month.year && now.month == month.month ? "Nothing Entered This Month" : "Nothing Entered in \(monthTitle)", systemImage: "calendar")
+                } description: {
+                    Text("Schedules due later are under All.")
+                } actions: {
+                    Button("Show All") { tab = .all }.controlSize(.large)
                 }
-            } primaryAction: { ids in
-                if let id = ids.first { editing = makers[id] }
+                .frame(maxHeight: .infinity)  // keeps the month arrows at the top
+            } else {
+                Table(entered?.transactions ?? [], selection: $selectedEntry) {
+                    TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
+                    TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
+                    TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
+                    TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(56)
+                    TableColumn("Method") { t in Text(Self.method(makers[t.id]?.input.kind ?? "")) }.width(80)
+                    TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
+                    TableColumn("Payment") { t in MoneyCell(t.amountCents < 0 ? -t.amountCents : nil) }.width(90)
+                    TableColumn("Deposit") { t in MoneyCell(t.amountCents > 0 ? t.amountCents : nil) }.width(90)
+                }
+                .contextMenu(forSelectionType: Txn.ID.self) { ids in
+                    if let t = entered?.transactions.first(where: { ids.contains($0.id) }) {
+                        Button("Edit") { editing = makers[t.id] }.disabled(makers[t.id] == nil)
+                        goItem("Go to Transaction", t)
+                    }
+                } primaryAction: { ids in
+                    if let id = ids.first { editing = makers[id] }
+                }
+                Divider()
+                HStack(spacing: 24) {
+                    Spacer()
+                    LabeledContent("Payments", value: Format.money(-(entered?.paymentsCents ?? 0)))
+                    LabeledContent("Deposits", value: Format.money(entered?.depositsCents ?? 0))
+                }
+                .padding(12)
             }
-            Divider()
-            HStack(spacing: 24) {
-                Spacer()
-                LabeledContent("Payments", value: Format.money(-(entered?.paymentsCents ?? 0)))
-                LabeledContent("Deposits", value: Format.money(entered?.depositsCents ?? 0))
-            }
-            .padding(12)
         }
         .monospacedDigit()
     }
 
+    /// A schedule, or (schedule nil) the Paused section's header row.
+    struct Row: Identifiable {
+        let schedule: Schedule?
+        var id: Int64 { schedule?.id ?? -1 }
+    }
+
+    /// Active schedules by next due, then the Paused section when there are any.
     private var allTable: some View {
-        Table(schedules, selection: $selectedSchedule) {
-            TableColumn("Status") { s in cell(s.input.active ? "Active" : "Paused", s) }.width(56)
-            TableColumn("Name") { s in cell(s.input.name, s) }
-            TableColumn("Pay To/Receive From") { s in cell(Self.payee(s.input), s) }
-            TableColumn("Type") { s in cell(s.input.kind.capitalized, s) }.width(56)
-            TableColumn("Method") { s in cell(Self.method(s.input.kind), s) }.width(80)
-            TableColumn("Frequency") { s in cell(ScheduleEditor.frequencyName(s.input.frequency), s) }.width(96)
-            TableColumn("Next Due") { s in cell(Format.date(s.input.nextDue), s) }.width(80).alignment(.trailing)
-            TableColumn("Payment") { s in MoneyCell(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
-            TableColumn("Deposit") { s in MoneyCell(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) }.width(90)
+        let paused = schedules.filter { !$0.input.active }.map { Row(schedule: $0) }
+        return Table(of: Row.self, selection: $selectedSchedule) {
+            TableColumn("Name") { r in
+                if let s = r.schedule {
+                    cell(s.input.name, s)
+                } else {
+                    // A symbol, so the header reads as the paused group, not a schedule.
+                    // Same spacing as Categories' Hidden header: plain-size symbol, 4 pt from the disclosure arrow.
+                    Label { Text("Paused \(Text("\(paused.count)").foregroundStyle(.secondary))").font(.headline) } icon: { Image(systemName: "pause.circle") }
+                        .padding(.leading, 4)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Paused, \(paused.count) \(paused.count == 1 ? "schedule" : "schedules")")
+                }
+            }
+            TableColumn("Pay To/Receive From") { r in if let s = r.schedule { cell(Self.payee(s.input), s) } }
+            TableColumn("Type") { r in if let s = r.schedule { cell(s.input.kind.capitalized, s) } }.width(56)
+            TableColumn("Frequency") { r in if let s = r.schedule { cell(ScheduleEditor.frequencyName(s.input.frequency), s) } }.width(96)
+            TableColumn("Next Due") { r in if let s = r.schedule { cell(Format.date(s.input.nextDue), s) } }.width(80).alignment(.trailing)
+            TableColumn("Payment") { r in if let s = r.schedule { MoneyCell(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(90)
+            TableColumn("Deposit") { r in if let s = r.schedule { MoneyCell(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(90)
+        } rows: {
+            ForEach(schedules.filter(\.input.active).map { Row(schedule: $0) }) { TableRow($0) }
+            if !paused.isEmpty {
+                DisclosureTableRow(Row(schedule: nil), isExpanded: $pausedExpanded) {
+                    ForEach(paused) { TableRow($0) }
+                }
+            }
         }
         .monospacedDigit()
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -204,6 +297,7 @@ struct ScheduledView: View {
             for t in entered?.transactions ?? [] {
                 if let id = try file.scheduleOf(txn: t.id) { makers[t.id] = byId[id] }
             }
+            loaded = true
         } catch {
             model.alert = AppModel.message(error)
         }

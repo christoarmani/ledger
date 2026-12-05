@@ -19,28 +19,38 @@ struct PayeesView: View {
     /// Payees that look like the same one written twice, whatever the search.
     @State private var merges: [(from: Payee, into: String)] = []
     @State private var boxNames = BoxNames()
+    /// How many payees the file has, whatever the search; nil until loaded.
+    @State private var total: Int?
 
     var body: some View {
         VStack(spacing: 0) {
-            Table(payees, selection: $selection) {
-                TableColumn("Name", value: \.name)
-                // Text left, numbers right, money at the edge like the register (Chris, 2026-12-04).
-                TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
-                TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
-                TableColumn("Last Amount") { p in
-                    MoneyCell(p.amountCents)
+            if total == 0 {
+                // No action: payees are added from the register.
+                ContentUnavailableView("No Payees", systemImage: "person.2",
+                                       description: Text("Payees are added as you enter transactions."))
+            } else if payees.isEmpty && !search.isEmpty && total != nil {
+                ContentUnavailableView.search(text: search)
+            } else {
+                Table(payees, selection: $selection) {
+                    TableColumn("Name", value: \.name)
+                    // Text left, numbers right, money at the edge like the register (Chris, 2026-12-04).
+                    TableColumn("Category") { p in Text(p.isSplit ? "--Split--" : p.categoryId.flatMap { categoryNames[$0] } ?? p.transferAccountId.flatMap { transferNames[$0] } ?? "") }
+                    TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
+                    TableColumn("Last Amount") { p in
+                        MoneyCell(p.amountCents)
+                    }
+                    .width(110)
                 }
-                .width(110)
-            }
-            .monospacedDigit()
-            .contextMenu(forSelectionType: Int64.self) { ids in
-                if let p = payees.first(where: { ids.contains($0.id) }) {
-                    Button("Edit") { editing = p }
-                    Button("Merge/Rename") { merging = Merging(payee: p, into: nil) }
-                    Button("Delete", role: .destructive) { deleting = p }
+                .monospacedDigit()
+                .contextMenu(forSelectionType: Int64.self) { ids in
+                    if let p = payees.first(where: { ids.contains($0.id) }) {
+                        Button("Edit") { editing = p }
+                        Button("Merge/Rename") { merging = Merging(payee: p, into: nil) }
+                        Button("Delete", role: .destructive) { deleting = p }
+                    }
+                } primaryAction: { ids in
+                    editing = payees.first { ids.contains($0.id) }
                 }
-            } primaryAction: { ids in
-                editing = payees.first { ids.contains($0.id) }
             }
         }
         .task(id: model.revision) { await reload() }
@@ -60,8 +70,12 @@ struct PayeesView: View {
         }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
-            ToolbarGap()
-            ToolbarItem { FilterField(text: $search, prompt: "Filter Payees") }
+            // Nothing to filter in a file with no payees. Possible Merges stays, or the toolbar loses its last
+            // item and the title bar gets shorter than on the other pages.
+            if total != 0 {
+                ToolbarGap()
+                ToolbarItem { FilterField(text: $search, prompt: "Filter Payees") }
+            }
             ToolbarGap()
             ToolbarItem {
                 Menu("Possible Merges", systemImage: "arrow.triangle.merge") {
@@ -86,6 +100,7 @@ struct PayeesView: View {
             transferNames = maps.1
             // The one used last is kept. Compares every payee with every other, so off the main thread.
             let all = try file.payees(search: "").sorted { ($0.lastUsedOn ?? "") > ($1.lastUsedOn ?? "") }
+            total = all.count
             let found = await Task.detached { similarPayees(names: all.map(\.name)) }.value
             guard !Task.isCancelled else { return }
             merges = found.compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
@@ -200,17 +215,26 @@ struct CategoriesView: View {
     @State private var editing: CategoryRow?
     @State private var creating = false
     @State private var deleting: CategoryRow?
+    /// False until the first load, so an empty file's zero state doesn't flash on a full one.
+    @State private var loaded = false
+    /// The Hidden section at the bottom: open until closed, then remembered (Chris, 2026-12-04).
+    @AppStorage("categories.hiddenExpanded") private var hiddenExpanded = true
+    /// A category, or (row nil) the Hidden section's header row.
     struct Node: Identifiable {
-        let row: CategoryRow
+        let row: CategoryRow?
         var children: [Node]?
-        var id: Int64 { row.id }
+        var id: Int64 { row?.id ?? -1 }
     }
 
-    /// Searching shows a flat list; otherwise the outline.
+    private var shown: [CategoryRow] { rows.filter { !$0.hidden } }
+    private var hiddenRows: [Node] { rows.filter(\.hidden).map { Node(row: $0) } }
+
+    /// Searching shows a flat list; otherwise the outline. A shown category under a hidden one moves to the top level.
     private var nodes: [Node] {
-        if !search.isEmpty { return rows.map { Node(row: $0) } }
+        if !search.isEmpty { return shown.map { Node(row: $0) } }
+        let ids = Set(shown.map(\.id))
         func kids(_ parent: Int64?) -> [Node] {
-            rows.filter { $0.parentId == parent }.map { r in
+            shown.filter { parent == nil ? $0.parentId.map { !ids.contains($0) } ?? true : $0.parentId == parent }.map { r in
                 let k = kids(r.id)
                 return Node(row: r, children: k.isEmpty ? nil : k)
             }
@@ -218,31 +242,52 @@ struct CategoriesView: View {
         return kids(nil)
     }
 
-    /// Hidden categories are greyed out, all but the tick box.
+    /// Hidden categories are greyed out.
     private func cell(_ text: String, _ n: Node) -> some View {
-        Text(text).foregroundStyle(n.row.hidden ? .secondary : .primary)
+        Text(text).foregroundStyle(n.row?.hidden == true ? .secondary : .primary)
+    }
+
+    @ViewBuilder private func nameCell(_ n: Node) -> some View {
+        if let r = n.row, r.hidden {
+            // Full path: it's no longer under its parent.
+            Label(r.fullName, systemImage: "eye.slash").foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore).accessibilityLabel("\(r.fullName), hidden")
+        } else if let r = n.row {
+            // Full path when searching, or when its parent is hidden and it sits at the top level.
+            let underParent = r.parentId.map { p in shown.contains { $0.id == p } } ?? true
+            cell(search.isEmpty && underParent ? r.name : r.fullName, n)
+        } else {
+            let count = rows.filter(\.hidden).count
+            // The same eye.slash as its rows, so the header reads as the hidden group, not a category.
+            // Only the words are bold: the symbol stays the size of its rows' eye.slash. The leading 4 pt makes the gap
+            // from the disclosure arrow match the Label's own gap to the words (measured, 2026-12-04).
+            Label { Text("Hidden \(Text("\(count)").foregroundStyle(.secondary))").font(.headline) } icon: { Image(systemName: "eye.slash") }
+                .padding(.leading, 4)
+                .accessibilityElement(children: .ignore).accessibilityLabel("Hidden, \(count) \(count == 1 ? "category" : "categories")")
+        }
     }
 
     var body: some View {
-        Table(nodes, children: \.children, selection: $selection) {
-            TableColumn("Name") { n in cell(search.isEmpty ? n.row.name : n.row.fullName, n) }
-            TableColumn("Type") { n in cell(n.row.kind.capitalized, n) }.width(80)
-            TableColumn("Description") { n in cell(n.row.description, n) }
-            TableColumn("Hide") { n in
-                Toggle("Hide", isOn: Binding(get: { n.row.hidden }, set: { h in
-                    model.run { try $0.editCategory(id: n.row.id, name: n.row.name, income: n.row.kind == "income", description: n.row.description, hidden: h) }
-                }))
-                .labelsHidden()
+        Group {
+            if loaded && all.isEmpty {
+                ContentUnavailableView {
+                    Label("No Categories", systemImage: "folder")
+                } description: {
+                    Text("Categories group your entries so reports can total them.")
+                } actions: {
+                    newButton
+                }
+            } else if loaded && rows.isEmpty && !search.isEmpty {
+                ContentUnavailableView.search(text: search)
+            } else if loaded && rows.isEmpty {
+                ContentUnavailableView {
+                    Label(filter == .income ? "No Income Categories" : "No Expense Categories", systemImage: "folder")
+                } actions: {
+                    newButton
+                }
+            } else {
+                table
             }
-            .width(40)
-        }
-        .contextMenu(forSelectionType: Int64.self) { ids in
-            if let c = rows.first(where: { ids.contains($0.id) }) {
-                Button("Edit") { editing = c }
-                Button("Delete", role: .destructive) { deleting = c }
-            }
-        } primaryAction: { ids in
-            editing = rows.first { ids.contains($0.id) }
         }
         .task(id: "\(model.revision) \(search) \(String(describing: filter))") { reload() }
         .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: all.filter { $0.depth < 3 }, parentId: selection) }
@@ -250,21 +295,57 @@ struct CategoriesView: View {
         .sheet(item: $deleting) { c in CategoryDeleteSheet(model: model, category: c, others: all.filter { $0.id != c.id }) }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Show", selection: $filter) {
-                    Text("All").tag(CategoryFilter.all)
-                    Text("Income").tag(CategoryFilter.income)
-                    Text("Expense").tag(CategoryFilter.expense)
+            // Nothing to filter in a file with no categories.
+            if !(loaded && all.isEmpty) {
+                ToolbarItem(placement: .principal) {
+                    Picker("Show", selection: $filter) {
+                        Text("All").tag(CategoryFilter.all)
+                        Text("Income").tag(CategoryFilter.income)
+                        Text("Expense").tag(CategoryFilter.expense)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                ToolbarGap()
+                ToolbarItem { FilterField(text: $search, prompt: "Filter Categories") }
             }
-            ToolbarGap()
-            ToolbarItem { FilterField(text: $search, prompt: "Filter Categories") }
             ToolbarGap()
             ToolbarItem(placement: .primaryAction) {
                 Button("New Category…", systemImage: "plus") { creating = true }.help("New Category")
             }
+        }
+    }
+
+    /// The zero states' button: the same as the toolbar's +.
+    private var newButton: some View {
+        Button("New Category…") { creating = true }.controlSize(.large)
+    }
+
+    /// Shown categories as an outline, then the Hidden section (with the same type and filter) when it has any.
+    private var table: some View {
+        Table(of: Node.self, selection: $selection) {
+            TableColumn("Name") { n in nameCell(n) }
+            TableColumn("Type") { n in cell(n.row?.kind.capitalized ?? "", n) }.width(80)
+            TableColumn("Description") { n in cell(n.row?.description ?? "", n) }
+        } rows: {
+            OutlineGroup(nodes, children: \.children) { TableRow($0) }
+            if !hiddenRows.isEmpty {
+                DisclosureTableRow(Node(row: nil), isExpanded: $hiddenExpanded) {
+                    ForEach(hiddenRows) { TableRow($0) }
+                }
+            }
+        }
+        .contextMenu(forSelectionType: Int64.self) { ids in
+            if let c = rows.first(where: { ids.contains($0.id) }) {
+                Button("Edit") { editing = c }
+                Button(c.hidden ? "Unhide" : "Hide") {
+                    model.run { try $0.editCategory(id: c.id, name: c.name, income: c.kind == "income", description: c.description, hidden: !c.hidden) }
+                }
+                Divider()
+                Button("Delete", role: .destructive) { deleting = c }
+            }
+        } primaryAction: { ids in
+            editing = rows.first { ids.contains($0.id) }
         }
     }
 
@@ -273,6 +354,7 @@ struct CategoriesView: View {
         do {
             rows = try file.categories(search: search, filter: filter).filter { $0.kind != "transfer" }
             all = try file.categories(search: "", filter: .all).filter { $0.kind != "transfer" }
+            loaded = true
         } catch {
             model.alert = AppModel.message(error)
         }
@@ -292,6 +374,7 @@ struct CategorySheet: View {
     @State private var parentId: Int64?
     @State private var income = false
     @State private var description = ""
+    @State private var hidden = false
     @State private var error: String?
 
     init(model: AppModel, category: CategoryRow?, parents: [CategoryRow], parentId: Int64?) {
@@ -303,22 +386,29 @@ struct CategorySheet: View {
 
     var body: some View {
         FormSheet(title: category == nil ? "New Category" : "Edit Category", error: error, main: category == nil ? "Create" : "Save", disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: save) {
-            TextField("Name", text: $name)
-            if category == nil {
-                Picker("Subcategory of", selection: $parentId) {
-                    Text("None").tag(Int64?.none)
-                    ForEach(parents, id: \.id) { Text($0.fullName).tag(Int64?.some($0.id)) }
+            Section {
+                TextField("Name", text: $name)
+                if category == nil {
+                    Picker("Subcategory of", selection: $parentId) {
+                        Text("None").tag(Int64?.none)
+                        ForEach(parents, id: \.id) { Text($0.fullName).tag(Int64?.some($0.id)) }
+                    }
                 }
+                Picker("Type", selection: $income) {
+                    Text("Expense").tag(false)
+                    Text("Income").tag(true)
+                }
+                .pickerStyle(.segmented)
+                TextField("Description", text: $description)
             }
-            Picker("Type", selection: $income) {
-                Text("Expense").tag(false)
-                Text("Income").tag(true)
+            Section {
+                Toggle("Hidden", isOn: $hidden).toggleStyle(.switch)
+            } footer: {
+                Text("Left out of category boxes. Entries that use it keep it.")
             }
-            .pickerStyle(.segmented)
-            TextField("Description", text: $description)
         }
         .onAppear {
-            if let c = category { name = c.name; income = c.kind == "income"; description = c.description }
+            if let c = category { name = c.name; income = c.kind == "income"; description = c.description; hidden = c.hidden }
             else if let p = parents.first(where: { $0.id == parentId }) { income = p.kind == "income" }
         }
     }
@@ -327,9 +417,10 @@ struct CategorySheet: View {
         guard let file = model.file else { return }
         do {
             if let c = category {
-                try file.editCategory(id: c.id, name: name, income: income, description: description, hidden: c.hidden)
+                try file.editCategory(id: c.id, name: name, income: income, description: description, hidden: hidden)
             } else {
-                _ = try file.createCategory(parentId: parentId, name: name, income: income, description: description)
+                let id = try file.createCategory(parentId: parentId, name: name, income: income, description: description)
+                if hidden { try file.editCategory(id: id, name: name, income: income, description: description, hidden: true) }
             }
             model.changed()
             dismiss()
