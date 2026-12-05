@@ -18,6 +18,8 @@ struct PayeesView: View {
     @State private var deleting: Payee?
     /// Payees that look like the same one written twice, whatever the search.
     @State private var merges: [(from: Payee, into: String)] = []
+    /// The names the look-alike scan last ran on, in order, and what it found: a change elsewhere (a tick) doesn't rerun it.
+    @State private var scanned: (names: [String], found: [MergeSuggestion]) = ([], [])
     @State private var boxNames = BoxNames()
     /// How many payees the file has, whatever the search; nil until loaded.
     @State private var total: Int?
@@ -101,9 +103,16 @@ struct PayeesView: View {
             // The one used last is kept. Compares every payee with every other, so off the main thread.
             let all = try file.payees(search: "").sorted { ($0.lastUsedOn ?? "") > ($1.lastUsedOn ?? "") }
             total = all.count
-            let found = await Task.detached { similarPayees(names: all.map(\.name)) }.value
-            guard !Task.isCancelled else { return }
-            merges = found.compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
+            let names = all.map(\.name)
+            if names != scanned.names {
+                #if DEBUG
+                print("payees: look-alike scan of \(names.count) names")
+                #endif
+                let found = await Task.detached { similarPayees(names: names) }.value
+                guard !Task.isCancelled else { return }
+                scanned = (names, found)
+            }
+            merges = scanned.found.compactMap { m in all.first { $0.name == m.from }.map { ($0, m.into) } }
         } catch {
             model.alert = AppModel.message(error)
         }
