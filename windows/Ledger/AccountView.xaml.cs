@@ -346,28 +346,23 @@ public sealed partial class AccountView : UserControl
         row.Loaded += Once;
     }
 
-    /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: fill its amount
-    /// and category, but only on an entry with no amount yet so an old entry is never overwritten. A saved payee that
-    /// wasn't retyped stays as it is.
+    /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: its name, and what the core's
+    /// rule fills (N5): the amount and category only on an entry with no amount yet, so an old entry is never overwritten,
+    /// and never over a category already typed. A saved payee that wasn't retyped stays as it is.
     void PayeeDone(EditRow row)
     {
         if (row.PayeePick is null && row.PayeeUntouched) return;
         var typed = row.PayeePick ?? row.PayeeBox.Text.Trim();
         if (typed.Length == 0) return;
-        // The box has already put a whole name in its own capitals ("shell oil" → "SHELL OIL"), so the core's exact match is enough.
         Payee? match;
         try { match = _file.PayeeDefaults(typed); }
         catch (LedgerException) { return; }
         if (match is null) return;
         row.PayeeBox.Text = match.Name;
-        if (row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled) return;
-        if (match.AmountCents is { } a and not 0)
-        {
-            (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
-        }
-        // A transfer payee fills its account ([Savings]); never this register's own account.
-        if (!match.IsSplit && match.TransferAccountId != AccountId && row.CategoryBox.Text.Length == 0)
-            row.CategoryBox.Text = _names?.Of(match.CategoryId, match.TransferAccountId) ?? "";
+        var hasAmount = row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled; // disabled: a split
+        var fill = LedgerCoreMethods.PayeeFill(match, AccountId, hasAmount, row.CategoryBox.Text.Trim().Length > 0);
+        if (fill.AmountCents is { } a) (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
+        if (fill.CategoryId is not null || fill.TransferAccountId is not null) row.CategoryBox.Text = _names?.Of(fill.CategoryId, fill.TransferAccountId) ?? "";
     }
 
     // ---- Saving ----
