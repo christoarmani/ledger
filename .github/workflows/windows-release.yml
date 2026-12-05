@@ -6,9 +6,9 @@ on:
     tags: ['win-v*']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  release:
+  build:
     runs-on: windows-latest
     defaults:
       run:
@@ -43,8 +43,24 @@ jobs:
           # Start menu only. The default also puts an icon on the desktop.
           vpk-tool/vpk pack --packId LedgerApp --packTitle Ledger --packAuthors christoarmani --packVersion "$VERSION" --packDir "$APP" --mainExe Ledger.exe --icon windows/Ledger/Assets/Ledger.ico --shortcuts StartMenuRoot --outputDir dist
           ls -l dist
-      - name: Publish
-        if: github.ref_type == 'tag' && github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" dist/*.nupkg dist/*.exe dist/releases.win.json --latest=false --title "Ledger for Windows $VERSION" --generate-notes
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+  # Only this job can write releases; it runs none of the build's code.
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist
+      - run: VERSION="${TAG#win-v}" && gh release create "$TAG" dist/*.nupkg dist/*.exe dist/releases.win.json --latest=false --title "Ledger for Windows $VERSION" --generate-notes
