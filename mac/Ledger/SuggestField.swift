@@ -30,6 +30,8 @@ struct SuggestField: View {
     /// For categories: leaving also takes a subcategory or account that starts with the text.
     var parts = false
     var prompt: Text?
+    /// A name picked from the list with the mouse; the register moves on to Payment, which fills the memorized amount and category.
+    var onPick: (() -> Void)?
 
     @State private var selection: TextSelection?
     @FocusState private var focused: Bool
@@ -51,6 +53,11 @@ struct SuggestField: View {
                 .onChange(of: text) { _, new in changed(new) }
                 .onChange(of: focused) { _, now in
                     if now { entered = text; typed = text; filled = nil; escaped = false } else { finish() }
+                }
+                .onKeyPress(.tab) {
+                    // Tab takes the name highlighted with the arrow keys, as Return does (Chris, 2026-12-05).
+                    if let n = highlighted() { typed = n; filled = nil; text = n }
+                    return .ignored
                 }
                 .onKeyPress(.return) { finish(); return .ignored }  // before a row or a sheet's main button reads it
                 .onKeyPress(.escape) {
@@ -75,6 +82,12 @@ struct SuggestField: View {
 
     private func changed(_ new: String) {
         guard new != filled else { return }
+        // A click in the list: take the name and close the list (Chris, 2026-12-05).
+        if focused, names.contains(new), let e = NSApp.currentEvent, e.type == .leftMouseDown || e.type == .leftMouseUp {
+            typed = new; filled = nil; entered = new
+            onPick?()
+            return
+        }
         let was = filled
         filled = nil
         // The capitals the user typed come back when the name they were changed for no longer fits.
@@ -101,5 +114,23 @@ struct SuggestField: View {
         guard complete, !escaped, text != entered, let name = completeName(names: names, typed: text, parts: parts), name != text else { return }
         filled = name
         text = name
+    }
+}
+
+extension SuggestField {
+    /// The suggestion list's highlighted row, read from its table: SwiftUI doesn't expose it.
+    /// shortcut: relies on SwiftUI's suggestions window holding an NSTableView in list order; if an OS update changes that, Tab
+    /// just falls back to completing what was typed.
+    private func highlighted() -> String? {
+        guard let w = NSApp.windows.first(where: { $0.isVisible && String(describing: type(of: $0)).contains("Suggestions") }),
+              let table = w.contentView.flatMap(Self.table(in:)), table.selectedRow >= 0 else { return nil }
+        let list = suggestions(names: names, typed: typed)
+        return table.selectedRow < list.count ? list[table.selectedRow] : nil
+    }
+
+    private static func table(in v: NSView) -> NSTableView? {
+        if let t = v as? NSTableView { return t }
+        for s in v.subviews { if let t = table(in: s) { return t } }
+        return nil
     }
 }

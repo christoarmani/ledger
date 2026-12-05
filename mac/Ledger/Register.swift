@@ -172,7 +172,7 @@ struct EditRow: View {
                 if reg.showsChk {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
                 }
-                SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames).focused($focus, equals: .payee)
+                SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames, onPick: { focus = .payment }).focused($focus, equals: .payee)
                 TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .payment).disabled(split).fieldError(reg, .payment)
                 ClrMenu(selection: $reg.draft.cleared, bordered: true)
