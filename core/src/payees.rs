@@ -131,8 +131,9 @@ impl Ledger {
         self.mutate("Delete Unused Payees", |t| {
             let ids = ids(
                 t.conn(),
+                // NOT IN reads the recent entries once; a per-payee NOT EXISTS read them once per old payee.
                 "SELECT p.id FROM payees p WHERE ifnull(p.last_used_on, '') < ?1
-                     AND NOT EXISTS (SELECT 1 FROM transactions x WHERE x.payee = p.name AND x.date >= ?1)",
+                     AND p.name NOT IN (SELECT x.payee FROM transactions x WHERE x.date >= ?1)",
                 [cutoff],
             )?;
             for id in &ids {
