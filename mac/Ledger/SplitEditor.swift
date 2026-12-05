@@ -99,39 +99,63 @@ struct SplitEditor: View {
     }
 }
 
-/// Wireframe 4. From is always the account on screen. To starts as the account last used from there (kept in the file).
+/// Wireframe 4. From starts as the account on screen and can be changed, so money can come in too (Chris, 2026-12-05).
+/// To starts as the account last used from there (kept in the file). With `payCents` it is Pay Credit Card after a
+/// card's reconcile: the card is To, the statement balance the amount, From the account last used to pay it.
 struct TransferMoneySheet: View {
     let model: AppModel
-    let from: Account
+    let account: Account
+    var payCents: Int64?
     @Environment(\.dismiss) private var dismiss
+    @State private var from: Int64 = 0
     @State private var to: Int64 = 0
     @State private var amount = ""
     @State private var date = Format.today()
     @State private var memo = ""
     @State private var error: String?
 
-    private var others: [Account] { model.accounts.filter { !$0.closed && $0.id != from.id } }
-    private var key: String { "transfer.to.\(from.id)" }
+    /// Open accounts, and the one on screen even if it is closed, as before.
+    private var open: [Account] { model.accounts.filter { !$0.closed || $0.id == account.id } }
+    private var payFromKey: String { "transfer.payFrom.\(account.id)" }
 
     var body: some View {
-        FormSheet(title: "Transfer Money", error: error, main: "Transfer", disabled: to == 0 || (parseMoney(text: amount) ?? 0) <= 0 || Format.iso(date) == nil, action: {
+        FormSheet(title: payCents == nil ? "Transfer Money" : "Pay \(account.name)", error: error, main: payCents == nil ? "Transfer" : "Record Payment",
+                  disabled: from == 0 || to == 0 || from == to || (parseMoney(text: amount) ?? 0) <= 0 || Format.iso(date) == nil, action: {
             guard let cents = parseMoney(text: amount), let iso = Format.iso(date) else { return }
             error = model.tried {
-                try $0.setSetting(key: key, value: String(to))
-                _ = try $0.transferMoney(from: from.id, to: to, amountCents: cents, date: iso, memo: memo)
+                try $0.setSetting(key: payCents == nil ? "transfer.to.\(from)" : payFromKey, value: String(payCents == nil ? to : from))
+                _ = try $0.transferMoney(from: from, to: to, amountCents: cents, date: iso, memo: memo)
             }
             if error == nil { dismiss() }
         }) {
-            LabeledContent("From", value: from.name)
-            Picker("To", selection: $to) { ForEach(others, id: \.id) { Text($0.name).tag($0.id) } }
+            Picker("From", selection: $from) { ForEach(open, id: \.id) { Text($0.name).tag($0.id) } }
+            Picker("To", selection: $to) { ForEach(open, id: \.id) { Text($0.name).tag($0.id) } }
             TextField("Amount", text: $amount).moneyField($amount)
             TextField("Date", text: $date)
             TextField("Memo", text: $memo)
         }
         .onAppear {
-            // The last one may have been closed since; then it's the first in the list.
-            let last = (try? model.file?.setting(key: key)).flatMap { Int64($0) }
-            to = (others.first { $0.id == last } ?? others.first)?.id ?? 0
+            if let p = payCents {
+                to = account.id
+                from = setting(payFromKey) ?? open.first { $0.id != account.id && $0.kind.hasChecks }?.id ?? 0
+                amount = Format.money(p)
+            } else {
+                from = account.id
+                to = lastTo(from)
+            }
         }
+        // A new From starts with the account last sent to from there, unless To is already set to another one.
+        .onChange(of: from) { if payCents == nil, to == from { to = lastTo(from) } }
+    }
+
+    /// A saved account id, if that account is still open.
+    private func setting(_ key: String) -> Int64? {
+        let id = (try? model.file?.setting(key: key)).flatMap { Int64($0) }
+        return open.first { $0.id == id }?.id
+    }
+
+    /// The last one may have been closed since; then it's the first in the list.
+    private func lastTo(_ from: Int64) -> Int64 {
+        setting("transfer.to.\(from)").flatMap { $0 == from ? nil : $0 } ?? open.first { $0.id != from }?.id ?? 0
     }
 }

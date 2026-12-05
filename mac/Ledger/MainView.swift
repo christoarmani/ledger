@@ -121,7 +121,10 @@ struct MainView: View {
         }
         .sheet(isPresented: $model.movingAccounts) { MoveAccountsSheet(model: model, accounts: model.accounts.filter { showClosed || !$0.closed }).textControlSize() }
         .sheet(isPresented: $transfer) {
-            if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, from: from).textControlSize() }
+            if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, account: from).textControlSize() }
+        }
+        .sheet(item: $model.payingCard) { p in
+            if let card = model.accounts.first(where: { $0.id == p.id }) { TransferMoneySheet(model: model, account: card, payCents: p.cents).textControlSize() }
         }
     }
 }

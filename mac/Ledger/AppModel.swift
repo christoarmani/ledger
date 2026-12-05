@@ -16,6 +16,8 @@ final class AppModel {
     /// File > New Account shows its sheet on the main window.
     var creatingAccount = false
     var movingAccounts = false
+    /// Pay Credit Card, asked after a card's reconcile (Chris, 2026-12-05).
+    var payingCard: CardPayment?
     /// Sidebar data, reloaded after every change.
     private(set) var accounts: [Account] = []
     private(set) var balances: [Int64: Int64] = [:]
@@ -324,3 +326,6 @@ final class AppModel {
         }
     }
 }
+
+/// The card just reconciled and what its statement says is owed.
+struct CardPayment: Identifiable { let id: Int64; let cents: Int64 }

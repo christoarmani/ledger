@@ -222,10 +222,11 @@ final class RegisterState {
 
     /// Leaving Payee with the whole name of a memorized payee (the box completes it while typing): fill its amount and category,
     /// by the core's rule (N5). A saved payee that wasn't retyped stays as it is.
-    func payeeDone() {
-        guard let file else { return }
+    /// Returns the amount field it filled, if any.
+    @discardableResult func payeeDone() -> Field? {
+        guard let file else { return nil }
         let typed = draft.payee.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty, draft.payee != original.payee, let match = try? file.payeeDefaults(name: typed) else { return }
+        guard !typed.isEmpty, draft.payee != original.payee, let match = try? file.payeeDefaults(name: typed) else { return nil }
         draft.payee = match.name
         let fill = payeeFill(payee: match, accountId: accountId, hasAmount: !draft.payment.isEmpty || !draft.deposit.isEmpty || draft.keptSplits != nil,
                              hasCategory: !draft.category.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -237,6 +238,7 @@ final class RegisterState {
         } else if let a = fill.transferAccountId {
             draft.category = transferNames[a] ?? draft.category
         }
+        return fill.amountCents.map { $0 < 0 ? .payment : .deposit }
     }
 }
 

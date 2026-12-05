@@ -27,6 +27,8 @@ struct ReconcileStartSheet: View {
     /// Statement prior balance minus Ledger's reconciled total, while asking about an adjustment.
     @State private var openingOff: Int64?
     @State private var error: String?
+    /// A card's balances are what is owed, typed and shown without a minus (Chris, 2026-12-05).
+    private var sign: Int64 { model.accounts.first { $0.id == accountId }?.kind == .credit ? -1 : 1 }
 
     var body: some View {
         FormSheet(title: "\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)",
@@ -78,7 +80,7 @@ struct ReconcileStartSheet: View {
     private func load() {
         guard let file = model.file else { return }
         // Prior balance comes from the last reconcile: the sum of reconciled entries.
-        prior = Format.money(priorCents)
+        prior = Format.money(priorCents * sign)
         do {
             maps = try RegisterState.categoryMaps(file)
             names = try BoxNames(file, transfers: false)
@@ -86,7 +88,7 @@ struct ReconcileStartSheet: View {
             let last = try file.statementCategories(accountId: accountId)
             if let s = session {
                 statementDate = Format.date(s.statementDate)
-                ending = Format.money(s.endingBalanceCents)
+                ending = Format.money(s.endingBalanceCents * sign)
             } else {
                 suggested = Format.date(try file.suggestedStatementDate(accountId: accountId, today: Format.todayIso()))
                 statementDate = suggested
@@ -111,7 +113,7 @@ struct ReconcileStartSheet: View {
         let priorCents: Int64?
         if prior.isEmpty { priorCents = nil } else {
             guard let p = parseMoney(text: prior) else { error = "Enter the prior balance as a number."; return }
-            priorCents = p
+            priorCents = p * sign
         }
         guard case .ok(let sc) = line(scAmount, scDate, scCategory, date), case .ok(let int) = line(intAmount, intDate, intCategory, date) else { return }
         guard let file = model.file else { return }
@@ -124,10 +126,10 @@ struct ReconcileStartSheet: View {
                 if adjustOpening == true { _ = try file.addOpeningAdjustment(accountId: accountId, priorCents: p, date: date) }
             }
             if session == nil {
-                try file.startReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end,
+                try file.startReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end * sign,
                                         serviceCharge: sc, interest: int)
             } else {
-                try file.updateReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end,
+                try file.updateReconcile(accountId: accountId, statementDate: date, priorCents: priorCents, endingCents: end * sign,
                                          serviceCharge: sc, interest: int)
             }
             model.changed()
@@ -159,7 +161,7 @@ struct ReconcileStartSheet: View {
     private func updateBalance() {
         guard let date = Format.iso(statementDate) else { error = "Enter the date as \(DateStyle.current.hint)."; return }
         guard let target = parseMoney(text: ending) else { error = "Enter the balance."; return }
-        error = model.tried { _ = try $0.updateBalance(accountId: accountId, date: date, targetCents: target) }
+        error = model.tried { _ = try $0.updateBalance(accountId: accountId, date: date, targetCents: target * sign) }
         if error == nil { dismiss() }
     }
 }
@@ -189,6 +191,9 @@ struct ReconcileWindow: View {
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
     private var accountName: String { model.accounts.first { $0.id == accountId }?.name ?? "" }
     private var showsChk: Bool { model.accounts.first { $0.id == accountId }?.kind.hasChecks ?? true }
+    private var isCredit: Bool { model.accounts.first { $0.id == accountId }?.kind == .credit }
+    /// A card's balances are what is owed, shown without a minus, as in Statement Details.
+    private var sign: Int64 { isCredit ? -1 : 1 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -217,10 +222,10 @@ struct ReconcileWindow: View {
             }) {
                 HStack(spacing: 24) {
                 if let s = status {
-                    LabeledContent("Cleared Balance", value: Format.money(s.clearedBalanceCents)).fixedSize()
-                    LabeledContent("Statement Ending Balance", value: Format.money(s.endingBalanceCents)).fixedSize()
+                    LabeledContent("Cleared Balance", value: Format.money(s.clearedBalanceCents * sign)).fixedSize()
+                    LabeledContent("Statement Ending Balance", value: Format.money(s.endingBalanceCents * sign)).fixedSize()
                     LabeledContent("Difference") {
-                        Text(Format.money(s.differenceCents)).foregroundStyle(s.differenceCents == 0 ? Color.primary : Color.red)
+                        Text(Format.money(s.differenceCents * sign)).foregroundStyle(s.differenceCents == 0 ? Color.primary : Color.red)
                     }
                     .fixedSize()  // like the two beside it, or a long difference wraps
                 }
@@ -279,6 +284,16 @@ struct ReconcileWindow: View {
                 }
             }
             .monospacedDigit()
+            // What's ticked, to check against the statement's count and total (Chris, 2026-12-05).
+            let ticked = rows.filter { $0.cleared != .none }
+            // The total lines up under Amount (measured: its figures end 16 pt inside the table with no scroller).
+            HStack {
+                Text("\(ticked.count) of \(rows.count) cleared")
+                Spacer()
+                Text(Format.money(abs(ticked.reduce(0) { $0 + $1.amountCents })))
+            }
+            .padding(.trailing, 16)
+            .monospacedDigit()
             // Space ticks or unticks the selected entries, as clicking their boxes does (N18).
             .onKeyPress(.space) {
                 guard !selection.wrappedValue.isEmpty else { return .ignored }
@@ -310,8 +325,15 @@ struct ReconcileWindow: View {
     private func markAll() { model.run { try $0.markAll(accountId: accountId) } }
 
     private func finish(adjust: Bool) {
+        let owed = isCredit ? -(session?.endingBalanceCents ?? 0) : 0
         error = model.tried { try $0.finishReconcile(accountId: accountId, createAdjustment: adjust) }
-        if error == nil { dismiss() }
+        guard error == nil else { return }
+        dismiss()
+        // A card: ask which account paid the statement, and when (Chris, 2026-12-05).
+        if owed > 0 {
+            openWindow(id: "main")
+            model.payingCard = CardPayment(id: accountId, cents: owed)
+        }
     }
 }
 

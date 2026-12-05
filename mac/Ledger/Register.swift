@@ -160,8 +160,10 @@ struct EditRow: View {
     @FocusState.Binding var focus: Field?
     let onSave: () -> Void
     let onCancel: () -> Void
-    let onPayeeDone: () -> Void
+    let onPayeeDone: () -> Field?
     let onSplit: () -> Void
+    @State private var paymentSelection: TextSelection?
+    @State private var depositSelection: TextSelection?
 
     var body: some View {
         let split = reg.draft.keptSplits != nil
@@ -173,10 +175,10 @@ struct EditRow: View {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
                 }
                 SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames, onPick: { focus = .payment }).focused($focus, equals: .payee)
-                TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                TextField("Payment", text: $reg.draft.payment, selection: $paymentSelection).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .payment).disabled(split).fieldError(reg, .payment)
                 ClrMenu(selection: $reg.draft.cleared, bordered: true)
-                TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                TextField("Deposit", text: $reg.draft.deposit, selection: $depositSelection).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .deposit).disabled(split).fieldError(reg, .deposit)
                 Button("Save", action: onSave).frame(width: Col.balance, alignment: .trailing)
             }
@@ -195,8 +197,13 @@ struct EditRow: View {
         // Only from the keyboard: a click on a field in a selected table row also sends the field's action, which would save.
         .onSubmit { if NSApp.currentEvent?.type == .keyDown { onSave() } }
         .onExitCommand(perform: onCancel)
-        .onChange(of: focus) { old, _ in
-            if old == .payee { onPayeeDone() }
+        .onChange(of: focus) { old, new in
+            // Moving on to the amount: go to the one the payee filled, selected so typing replaces it, as the date is (Chris, 2026-12-05).
+            if old == .payee, let f = onPayeeDone(), new == .payment || new == .deposit {
+                focus = f
+                let all = { (t: String) in TextSelection(range: t.startIndex..<t.endIndex) }
+                if f == .payment { paymentSelection = all(reg.draft.payment) } else { depositSelection = all(reg.draft.deposit) }
+            }
             // Amounts are shown as money once left, "0" as 0.00, like every other amount field (moneyField).
             if old == .payment { reg.draft.payment = Format.tidyMoney(reg.draft.payment) }
             if old == .deposit { reg.draft.deposit = Format.tidyMoney(reg.draft.deposit) }
@@ -510,7 +517,7 @@ struct EditHost: View {
     let reg: RegisterState
     let onSave: () -> Void
     let onCancel: () -> Void
-    let onPayeeDone: () -> Void
+    let onPayeeDone: () -> Field?
     let onSplit: () -> Void
     @FocusState private var focus: Field?
 
