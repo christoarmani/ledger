@@ -154,21 +154,27 @@ private struct DisplaySettings: View {
     }
 }
 
-/// How many payees the open file has (edited in Manage > Payees), and their cleanup. Was "Lists" with a categories count (Chris, 2026-12-04).
+/// How many payees the open file has, a way to Manage > Payees, and their cleanup. Was "Lists" with a categories count (Chris, 2026-12-04).
 private struct ListsSettings: View {
     let model: AppModel
     @State private var payees = 0
     @State private var confirmUnused = false
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage(ManagePage.key) private var managePage = ManagePage.scheduled
 
     var body: some View {
         Form {
             if model.file == nil {
                 Text("Open a file to see its payees.").foregroundStyle(.secondary)
             } else {
+                // Opens Manage > Payees, laid out like the Delete Unused Payees row (Chris, 2026-12-04).
                 Section {
-                    LabeledContent("Payees") { Text("^[\(payees) payee](inflect: true) remembered for autofill") }
-                } footer: {
-                    Text("Manage > Payees edits them.")
+                    LabeledContent {
+                        Button("Open Payees") { managePage = .payees; openWindow(id: "manage") }
+                    } label: {
+                        Text("Payees")
+                        Text("^[\(payees) payee](inflect: true) remembered for autofill")
+                    }
                 }
                 // Moved here from under the Payees list (Chris, 2026-12-04); a row like Settings > Backup's Back up now.
                 // Runs once, when picked; nothing deletes payees in the background.
