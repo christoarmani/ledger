@@ -197,32 +197,25 @@ public sealed partial class MainWindow : Window
         Nav.IsPaneVisible = true;
         _today = Format.Today;
         await RunDailyTasks();
-        Refresh(); // nothing is selected yet, so it shows the first account
+        Refresh(); // nothing is selected yet, so it shows the Dashboard
     }
 
-    /// The first account in the sidebar, or, with none to show, a way to make one rather than a blank page (review step 18).
-    void SelectFirstAccount()
+    /// The page a file opens on, and where the app goes when the page on screen is gone (Chris, 2026-12-05, as on the Mac).
+    void SelectDashboard() => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => Equals(i.Tag, DashboardTag));
+
+    const string DashboardTag = "dashboard";
+
+    /// The Dashboard's Add transaction and Ctrl+N: the first account's new row, or a new account when there is none.
+    internal void AddTransaction()
     {
-        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) { Nav.SelectedItem = first; return; }
-        var create = new Button { Content = "New Account…", Style = (Style)Application.Current.Resources["AccentButtonStyle"], HorizontalAlignment = HorizontalAlignment.Center };
-        create.Click += (_, _) => NewAccount_Click(create, new RoutedEventArgs());
-        Main.Content = new StackPanel
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 12,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = _file?.Accounts().Length > 0 ? "No open accounts" : "No accounts yet",
-                    Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                },
-                create,
-            },
-        };
+        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag is long) is { } first) Nav.SelectedItem = first;
+        else NewAccount();
     }
+
+    internal void NewAccount() => NewAccount_Click(this, new RoutedEventArgs());
+
+    /// A Dashboard row: the entry in its register.
+    internal void GoToEntry(long accountId, long txnId) => GoTo(accountId, txnId);
 
     async void NewFile_Click(object sender, RoutedEventArgs e)
     {
@@ -484,6 +477,7 @@ public sealed partial class MainWindow : Window
         _sidebarFile = _file;
         _balances.Clear();
         Nav.MenuItems.Clear();
+        Nav.MenuItems.Add(new NavigationViewItem { Content = "Dashboard", Tag = DashboardTag, Icon = new FontIcon { Glyph = "\uF0E2" } });
         foreach (var (title, kinds) in new[] { ("Spending", new[] { AccountKind.Checking, AccountKind.Cash }), ("Savings", [AccountKind.Savings]), ("Credit", [AccountKind.Credit]) })
         {
             var group = accounts.Where(a => kinds.Contains(a.Kind)).ToList();
@@ -502,7 +496,7 @@ public sealed partial class MainWindow : Window
         if (keep is not null) Nav.SelectedItem = keep;
         _reselecting = false;
         // The page on screen is gone (its account was closed or deleted) or nothing was shown yet.
-        if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectFirstAccount(); }
+        if (keep is null) { Main.Content = null; _shown = null; _pageIsOld = false; SelectDashboard(); }
         else if (reloadView) ShowPage(keep.Tag, force: true, focus: focus);
     }
 
@@ -681,6 +675,7 @@ public sealed partial class MainWindow : Window
                 ? Kept(v, a.Name, focus)
                 : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
             "settings" => Keep(file, () => new SettingsView(file, this)),
+            DashboardTag => Keep(file, () => new DashboardView(file, this)),
             _ => null,
         };
     }

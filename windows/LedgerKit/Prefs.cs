@@ -30,6 +30,11 @@ public sealed class Prefs
     /// Manage: the Hidden section of Categories and the Paused section of Scheduled are open (Chris, 2026-12-04).
     public bool HiddenCategoriesOpen { get; set; } = true;
     public bool PausedSchedulesOpen { get; set; } = true;
+    /// The Dashboard: each card's period by its key ("category": "Last12Months"), the cards' order, and the hidden ones.
+    /// Per computer, as on the Mac; the accounts a card follows are in the file.
+    public Dictionary<string, Period> DashboardPeriods { get; set; } = [];
+    public List<string> DashboardOrder { get; set; } = [];
+    public List<string> DashboardHidden { get; set; } = [];
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ledger", "settings.json");
