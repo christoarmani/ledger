@@ -208,7 +208,7 @@ private struct ListsSettings: View {
 extension ListsSettings {
     private func deleteUnused(_ months: Int) {
         model.run {
-            if let today = Format.iso(Format.today()) { _ = try $0.deleteUnusedPayees(months: UInt32(months), today: today) }
+            _ = try $0.deleteUnusedPayees(months: UInt32(months), today: Format.todayIso())
         }
     }
 }

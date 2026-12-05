@@ -67,7 +67,7 @@ struct MainView: View {
                 }
                 .listStyle(.sidebar)
                 .task(id: model.revision) {
-                    guard let file = model.file, let today = Format.iso(Format.today()) else { backupProblem = nil; return }
+                    guard let file = model.file, case let today = Format.todayIso() else { backupProblem = nil; return }
                     let s: BackupStatus
                     do { s = try file.backupStatus(today: today) } catch { backupProblem = AppModel.message(error); return }
                     if (try? file.setting(key: "backup.folder")) == nil { backupProblem = "Backup not set up"; return }

@@ -29,7 +29,7 @@ for (style, s, iso) in [(DateStyle.short, "1/4/99", "1999-01-04"), (.yearFirst, 
     check(Format.iso(s) == iso, "\(s) in \(style)")
 }
 UserDefaults.standard.removeObject(forKey: DateStyle.key)
-check(Format.iso(Format.today()) != nil && Format.day("3/7/2026") == Format.calendar.date(from: DateComponents(year: 2026, month: 3, day: 7)), "today and day()")
+check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") == Format.calendar.date(from: DateComponents(year: 2026, month: 3, day: 7)), "today and day()")
 for (t, s) in [("00:05", "12:05 AM"), ("09:30", "9:30 AM"), ("12:00", "12:00 PM"), ("23:59", "11:59 PM")] { check(Format.time(t) == s, "time \(t)") }
 check(Format.time("noon") == nil, "refuses a non-time")
 

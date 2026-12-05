@@ -66,7 +66,7 @@ struct BackupSettings: View {
     }
 
     private func reload() {
-        guard let file = model.file, let today = Format.iso(Format.today()) else { return }
+        guard let file = model.file, case let today = Format.todayIso() else { return }
         status = try? file.backupStatus(today: today)
         folder = try? file.setting(key: "backup.folder")
     }

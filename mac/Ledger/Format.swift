@@ -41,6 +41,12 @@ enum Format {
 
     static func today() -> String { date(Date()) }
 
+    /// Today as the core's YYYY-MM-DD, without going through the display format.
+    static func todayIso() -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: Date())
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
     /// The core's 24-hour "15:42" → "3:42 PM", the US style the dates use.
     static func time(_ hhmm: String) -> String? {
         let p = hhmm.split(separator: ":").compactMap { Int($0) }
@@ -50,8 +56,7 @@ enum Format {
 
     /// A typed date → the core's YYYY-MM-DD, by the core's rules (the same on Windows). Nil if it isn't a date.
     static func iso(_ s: String) -> String? {
-        let c = calendar.dateComponents([.year, .month, .day], from: Date())
-        return parseDate(text: s, today: String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!), yearFirst: DateStyle.current == .yearFirst)
+        parseDate(text: s, today: todayIso(), yearFirst: DateStyle.current == .yearFirst)
     }
 
     /// A typed date as a day, for the date keys (+, −, T).

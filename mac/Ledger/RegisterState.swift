@@ -158,7 +158,7 @@ final class RegisterState {
         }
         return { _ in
             _ = try file.addTransaction(input: input)
-            Self.lastNewDate = input.date == Format.iso(Format.today()) ? nil : input.date
+            Self.lastNewDate = input.date == Format.todayIso() ? nil : input.date
         }
     }
 

@@ -85,8 +85,8 @@ struct ReconcileStartSheet: View {
             if let s = session {
                 statementDate = Format.date(s.statementDate)
                 ending = Format.money(s.endingBalanceCents)
-            } else if let today = Format.iso(Format.today()) {
-                suggested = Format.date(try file.suggestedStatementDate(accountId: accountId, today: today))
+            } else {
+                suggested = Format.date(try file.suggestedStatementDate(accountId: accountId, today: Format.todayIso()))
                 statementDate = suggested
             }
             (intAmount, intDate, intCategory) = fields(session?.interest, last.interest)

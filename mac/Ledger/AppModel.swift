@@ -66,7 +66,7 @@ final class AppModel {
 
     /// Enters every schedule due up to today (catching up missed days). Runs on open and when the day changes.
     func runDueSchedules() {
-        guard let file, let today = Format.iso(Format.today()) else { return }
+        guard let file, case let today = Format.todayIso() else { return }
         do { _ = try file.runDueSchedules(today: today) } catch { alert = Self.message(error) }
     }
 
@@ -125,7 +125,7 @@ final class AppModel {
     /// The daily automatic backup, when a folder is set. A failure is kept in the file and shown in Settings.
     /// A sleeping NAS can take a minute to answer, so it is woken off the main thread first; the file's own lock is free meanwhile.
     func backupIfDue() {
-        guard let file, let today = Format.iso(Format.today()), let folder = try? file.setting(key: "backup.folder") else { return }
+        guard let file, case let today = Format.todayIso(), let folder = try? file.setting(key: "backup.folder") else { return }
         Task { [weak file] in  // or a file closed meanwhile would stay open until the NAS answers
             await Task.detached { _ = FileManager.default.fileExists(atPath: folder) }.value
             guard let file, self.file === file else { return }
@@ -152,7 +152,7 @@ final class AppModel {
 
     /// A large export takes seconds, so it runs off the main thread and the window stays responsive.
     func importFromQuicken(_ qifPath: String, to out: String) {
-        guard !importing, let today = Format.iso(Format.today()) else { return }
+        guard !importing, case let today = Format.todayIso() else { return }
         importing = true
         Task {
             defer { importing = false }
@@ -189,7 +189,7 @@ final class AppModel {
         let panel = NSSavePanel()
         panel.title = "Back Up Now"
         // Not the automatic backup's name: those are cleaned up after 30.
-        panel.nameFieldStringValue = "Backup \(Format.iso(Format.today()) ?? "")"
+        panel.nameFieldStringValue = "Backup \(Format.todayIso())"
         panel.allowedContentTypes = [Self.ldgType]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try file.backupTo(path: url.path) } catch { alert = Self.message(error) }
