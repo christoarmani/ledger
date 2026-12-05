@@ -55,12 +55,12 @@ struct ReconcileStartSheet: View {
             }
         }
         .onAppear(perform: load)
-        .confirmationDialog("The prior balance doesn't match", isPresented: Binding(isSet: $openingOff)) {
+        .confirmationDialog("The prior balance doesn’t match", isPresented: Binding(isSet: $openingOff)) {
             Button("Add Adjustment") { start(adjustOpening: true) }
             Button("Continue Without") { start(adjustOpening: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Ledger's reconciled entries are \(Format.money(openingOff ?? 0)) off the statement's prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.")
+            Text("Ledger’s reconciled entries are \(Format.money(openingOff ?? 0)) off the statement’s prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.")
         }
     }
 
@@ -149,7 +149,7 @@ struct ReconcileStartSheet: View {
         var cat: Int64?
         if !category.isEmpty {
             guard let c = maps.2[category.trimmingCharacters(in: .whitespaces).lowercased()] else {
-                error = "There's no category named \(category)."; return .bad
+                error = "There’s no category named \(category)."; return .bad
             }
             cat = c
         }
@@ -178,6 +178,8 @@ struct ReconcileWindow: View {
     @State private var offerAdjustment = false
     /// The open session, while its details are being corrected.
     @State private var details: ReconcileSession?
+    /// The entry the delete question is about (N14).
+    @State private var deletingEntry: Txn?
     @State private var error: String?
     /// Each table's selection; the right-click menu needs one.
     @State private var selectedPayments = Set<Int64>()
@@ -237,7 +239,11 @@ struct ReconcileWindow: View {
                 .textControlSize()
         }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
-        .confirmationDialog("The difference isn't 0.00", isPresented: $offerAdjustment) {
+        .deleteDialog(deletingEntry?.payee ?? "", isPresented: Binding(isSet: $deletingEntry), presenting: deletingEntry,
+                      message: "Edit > Undo brings it back.") { t in
+            model.run { try $0.deleteTransaction(id: t.id, allowReconciled: false) }
+        }
+        .confirmationDialog("The difference isn’t 0.00", isPresented: $offerAdjustment) {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}
         } message: {
@@ -266,7 +272,7 @@ struct ReconcileWindow: View {
                     // The statement's interest and service charge are changed in Statement Details, not here.
                     if id != session?.interestTxnId, id != session?.serviceChargeTxnId {
                         Button("Edit…") { show(id, edit: true) }
-                        Button("Delete") { model.run { try $0.deleteTransaction(id: id, allowReconciled: false) } }
+                        Button("Delete") { deletingEntry = items.first { $0.id == id } }
                     }
                 }
             }

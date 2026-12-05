@@ -66,7 +66,7 @@ struct LedgerApp: App {
                 Button(s.goAhead, action: s.then)
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("Syncing can damage a Ledger file. A folder that isn't synced, like Ledger in your home folder, is safer.")
+                Text("Syncing can damage a Ledger file. A folder that isn’t synced, like Ledger in your home folder, is safer.")
             }
             .modelAlert(model, window: "main")
         }

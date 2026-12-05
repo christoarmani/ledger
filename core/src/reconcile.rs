@@ -359,7 +359,7 @@ impl Ledger {
     pub fn finish_reconcile(&mut self, account: i64, create_adjustment: bool) -> Result<()> {
         let status = self.reconcile_status(account)?;
         if status.difference_cents != 0 && !create_adjustment {
-            return invalid("The difference isn't zero");
+            return invalid("The difference isn’t zero");
         }
         let old_day: Option<u32> = self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok());
         self.mutate("Reconcile", |t| {

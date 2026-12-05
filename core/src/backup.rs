@@ -46,12 +46,12 @@ impl Ledger {
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
         // After a failed restore the file may be closed; a backup of that would be empty.
         if self.conn.path().is_none_or(str::is_empty) {
-            return invalid("No file is open, so there's nothing to back up.");
+            return invalid("No file is open, so there’s nothing to back up.");
         }
         // Compared without capitals: Windows and Mac treat sam.ldg and Sam.ldg as one file.
         let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
         if real(dest).is_some_and(|d| Some(d) == real(&self.path)) {
-            return invalid("That's the file you have open. A backup needs its own name or folder.");
+            return invalid("That’s the file you have open. A backup needs its own name or folder.");
         }
         // Write to a temp name first so a failed copy never leaves a half-written backup under the real name.
         let tmp = dest.with_extension("ldg-partial");
@@ -145,7 +145,7 @@ impl Ledger {
         let version = Connection::open(&staged).and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)));
         if !matches!(version, Ok(v) if v > 0) {
             let _ = std::fs::remove_file(&staged);
-            return invalid("That file isn't a Ledger backup.");
+            return invalid("That file isn’t a Ledger backup.");
         }
         // The backup's Undo history belongs to the backup: after a restore, Undo would reverse a change made before it.
         let valid = Ledger::open(&staged).and_then(|l| {
@@ -157,7 +157,7 @@ impl Ledger {
         if let Err(e) = valid {
             // Nothing was closed or changed yet.
             let _ = std::fs::remove_file(&staged);
-            return Err(Error::Invalid(format!("That backup can't be used: {e}")));
+            return Err(Error::Invalid(format!("That backup can’t be used: {e}")));
         }
         // 2. Close the current file (Windows can't replace an open file).
         let owner = self.owner();
@@ -207,7 +207,7 @@ fn stuck(path: &Path, aside: Option<&Path>, e: Error) -> Error {
     let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let copy = aside.map(|a| format!(", and a copy is in \"{}\"", name(a))).unwrap_or_default();
     Error::Invalid(format!(
-        "The restore didn't work, and Ledger couldn't open \"{}\" again ({e}). Your data is still in that file{copy}. Close Ledger and open the file again.",
+        "The restore didn’t work, and Ledger couldn’t open \"{}\" again ({e}). Your data is still in that file{copy}. Close Ledger and open the file again.",
         name(path)
     ))
 }

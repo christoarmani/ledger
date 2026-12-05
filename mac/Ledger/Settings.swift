@@ -190,7 +190,7 @@ private struct ListsSettings: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog("Delete payees you haven't used in…", isPresented: $confirmUnused) {
+        .confirmationDialog("Delete payees you haven’t used in…", isPresented: $confirmUnused) {
             ForEach([12, 18, 24], id: \.self) { months in
                 Button("\(months) Months") { deleteUnused(months) }
             }

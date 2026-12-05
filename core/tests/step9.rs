@@ -211,6 +211,7 @@ fn categories_nest_three_levels_and_delete_with_replacement() {
     let misc = l.create_category(None, "Misc", false, "").unwrap();
     let pay = l.create_category(None, "Salary", true, "").unwrap();
     l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Gas", vec![SplitInput { category_id: Some(prem), amount_cents: -3_000, ..Default::default() }])).unwrap();
+    assert!(l.category_in_use(prem).unwrap() && !l.category_in_use(misc).unwrap());
     assert!(l.delete_category(prem, None).is_err(), "in use needs a replacement");
     assert!(l.delete_category(fuel, Some(misc)).is_err(), "has subcategories");
     l.delete_category(prem, Some(misc)).unwrap();

@@ -244,10 +244,10 @@ extension SplitInput {
         let name = text.trimmingCharacters(in: .whitespaces)
         categoryId = nil; transferAccountId = nil
         if name.hasPrefix("[") {
-            guard let a = transferIds[name.lowercased()] else { throw DraftError("There's no account named \(name).") }
+            guard let a = transferIds[name.lowercased()] else { throw DraftError("There’s no account named \(name).") }
             transferAccountId = a
         } else if !name.isEmpty {
-            guard let c = categoryIds[name.lowercased()] else { throw DraftError("There's no category named \(name).") }
+            guard let c = categoryIds[name.lowercased()] else { throw DraftError("There’s no category named \(name).") }
             categoryId = c
         }
     }

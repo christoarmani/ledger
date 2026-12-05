@@ -123,7 +123,7 @@ struct ScheduledView: View {
     /// On All, Go to Transaction means what the schedule made last; a Group made several.
     @ViewBuilder private func allMenu(_ s: Schedule) -> some View {
         let made = (try? model.file?.scheduleLastEntries(id: s.id)) ?? []
-        Button("Edit") { editing = s }
+        Button("Edit…") { editing = s }
         if made.count > 1 {
             Menu("Go to Transaction") {
                 ForEach(made) { t in goItem("\(t.payee)  \(Format.money(t.amountCents))", t) }
@@ -196,7 +196,7 @@ struct ScheduledView: View {
                 }
                 .contextMenu(forSelectionType: Txn.ID.self) { ids in
                     if let t = entered?.transactions.first(where: { ids.contains($0.id) }) {
-                        Button("Edit") { editing = makers[t.id] }.disabled(makers[t.id] == nil)
+                        Button("Edit…") { editing = makers[t.id] }.disabled(makers[t.id] == nil)
                         goItem("Go to Transaction", t)
                     }
                 } primaryAction: { ids in
@@ -335,7 +335,7 @@ struct ScheduleEditor: View {
     private var open: [Account] { model.accounts.filter { !$0.closed } }
 
     var body: some View {
-        FormSheet(title: schedule == nil ? "New Schedule" : "Edit Schedule", width: 640, error: error, main: "Save", action: save) {
+        FormSheet(title: schedule == nil ? "New Schedule" : "Edit Schedule", width: 640, error: error, main: schedule == nil ? "Create" : "Save", action: save) {
             TextField("Name", text: $name)
             Picker("Type", selection: $kind) {
                 Text("Bill").tag("bill")
@@ -511,17 +511,13 @@ extension View {
             }
         } message: {
             if let c = ask.wrappedValue {
-                Text("This schedule was due on \(Format.date(c.input.nextDue)) and hasn't been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.input, today: c.today))).")
+                Text("This schedule was due on \(Format.date(c.input.nextDue)) and hasn’t been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.input, today: c.today))).")
             }
         }
     }
 
     /// "Delete “Rent”?" for a schedule, from the list's menu and from the editor.
     func deleteScheduleDialog<T>(name: String, isPresented: Binding<Bool>, presenting: T?, delete: @escaping (T) -> Void) -> some View {
-        confirmationDialog("Delete “\(name)”?", isPresented: isPresented, presenting: presenting) { d in
-            Button("Delete Schedule", role: .destructive) { delete(d) }
-        } message: { _ in
-            Text("Entries it already made stay in the registers.")
-        }
+        deleteDialog(name, isPresented: isPresented, presenting: presenting, message: "Entries it already made stay in the registers.", delete: delete)
     }
 }

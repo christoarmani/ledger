@@ -60,9 +60,9 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     reg.draft.payment = "12.5x"
     check(message(reg.input())?.hasPrefix("Enter the amount as a number") == true, "bad amount")
     reg.draft.payment = "12.50"; reg.draft.category = "nope"
-    check(message(reg.input()) == "There's no category named nope.", "no category")
+    check(message(reg.input()) == "There’s no category named nope.", "no category")
     reg.draft.category = "[nope]"
-    check(message(reg.input()) == "There's no account named [nope].", "no account")
+    check(message(reg.input()) == "There’s no account named [nope].", "no account")
     check(reg.saveBlocked?.hasPrefix("It can’t be saved yet.") == true, "save blocked")
 
     // Cancel keeps the row and its draft; a save that fails keeps it too.

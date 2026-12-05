@@ -278,6 +278,17 @@ struct GreyedText: View {
     var body: some View { Text(text).foregroundStyle(greyed ? .secondary : .primary) }
 }
 
+extension View {
+    /// The one delete question (N14): "Delete “Rent”?" (or "Delete this entry?" with no name), Delete, and what happens.
+    func deleteDialog<T>(_ name: String, isPresented: Binding<Bool>, presenting: T?, message: String, delete: @escaping (T) -> Void) -> some View {
+        confirmationDialog(name.isEmpty ? "Delete this entry?" : "Delete “\(name)”?", isPresented: isPresented, presenting: presenting) { d in
+            Button("Delete", role: .destructive) { delete(d) }
+        } message: { _ in
+            Text(message)
+        }
+    }
+}
+
 extension Binding where Value == Bool {
     /// True while `item` holds something; set to false, it clears it. For a dialog or sheet shown while a value is set.
     init<T: Sendable>(isSet item: Binding<T?>) {

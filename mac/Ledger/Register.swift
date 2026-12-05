@@ -221,6 +221,8 @@ struct RegisterView: View {
     let transfer: () -> Void
     /// A change the core refused because the entry is reconciled; retried with allowReconciled on confirm.
     @State private var guarded: Guarded?
+    /// The entry the delete question is about (N14).
+    @State private var deletingEntry: RegisterLine?
     @State private var splitting = false
     @State private var reconciling = false
     /// Relabel's Filter: a magnifier in the toolbar opens the field in a popover (Chris, 2026-12-04), so it can sit left of the actions.
@@ -268,7 +270,12 @@ struct RegisterView: View {
                     openWindow(id: "reconcile", value: reg.accountId)
                 }
             }
-            .confirmationDialog("This entry is reconciled.", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
+            .deleteDialog(deletingEntry?.payee ?? "", isPresented: Binding(isSet: $deletingEntry), presenting: deletingEntry,
+                          message: "Edit > Undo brings it back.") { t in
+                guard let file = model.file else { return }
+                change(t) { try file.deleteTransaction(id: t.id, allowReconciled: $0) }
+            }
+            .confirmationDialog("This entry is reconciled", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
                 Button("Change It Anyway") { if let g = guarded { guarded = nil; attempt(g.change, allow: true, then: g.then) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -427,7 +434,7 @@ struct RegisterView: View {
         return [
             ("Edit", { open(t.id) }),
             (t.isVoid ? "Unvoid" : "Void", { change { try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) } }),
-            ("Delete", { change { try file.deleteTransaction(id: t.id, allowReconciled: $0) } }),
+            ("Delete", { deletingEntry = t }),
         ]
     }
 }

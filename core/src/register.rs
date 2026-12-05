@@ -258,11 +258,11 @@ pub(crate) fn validate(c: &Connection, input: &TxnInput) -> Result<()> {
     }
     for s in &input.splits {
         if s.category_id.is_some() && s.transfer_account_id.is_some() {
-            return invalid("a split can't have both a category and a transfer");
+            return invalid("a split can’t have both a category and a transfer");
         }
         if let Some(a) = s.transfer_account_id {
             if a == input.account_id {
-                return invalid("a transfer can't go to its own account");
+                return invalid("a transfer can’t go to its own account");
             }
             account_exists(c, a)?;
         }
