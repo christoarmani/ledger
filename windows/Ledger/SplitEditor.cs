@@ -32,7 +32,9 @@ sealed partial class SplitEditor : Dialog
         var deposit = row.DepositBox.Text.Trim();
         var typed = deposit.Length > 0 ? deposit : row.PaymentBox.Text.Trim();
         _sign = deposit.Length > 0 ? 1 : -1;
-        _total = typed.Length == 0 ? null : LedgerCoreMethods.ParseMoney(typed);
+        // An entry that is already split takes the total of its lines, whatever they add up to; a new split must add up to
+        // the amount typed (N1).
+        _total = row.KeptSplits is not null || typed.Length == 0 ? null : LedgerCoreMethods.ParseMoney(typed);
 
         Resources["ContentDialogMaxWidth"] = 760d;
         PrimaryButtonClick += Done;
