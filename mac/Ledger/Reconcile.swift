@@ -259,12 +259,14 @@ struct ReconcileWindow: View {
                     Toggle("Cleared", isOn: Binding(get: { t.cleared != .none }, set: { _ in toggle(t.id) }))
                         .labelsHidden()
                 }
-                .width(16)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(Col.date).alignment(.trailing)
-                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(Col.chk) }
-                TableColumn("Payee") { t in Text(t.payee) }.width(min: 60, ideal: 60)  // grows into what the fixed columns leave, so Amount fits at the minimum width
+                .width(14)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
+                // Narrower than the shared Col widths, so Payee has room at the window's minimum width (Chris, 2026-12-05).
+                // Measured at Medium: 12/31/2026 and 999,999.99 are 73 pt, Chk # 44 as before, so its header shows whole (TXFR, EFT, DEP fit).
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(74 * TextSize.scale).alignment(.trailing)
+                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(44 * TextSize.scale) }
+                TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
-                    .width(Col.amount)
+                    .width(74 * TextSize.scale)
             }
             .contextMenu(forSelectionType: Txn.ID.self) { ids in
                 if let id = ids.first {
