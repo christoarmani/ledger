@@ -142,7 +142,7 @@ struct LedgerApp: App {
                 if let file = model.file {
                     ManageView(model: model).id(ObjectIdentifier(file))
                 } else {
-                    ContentUnavailableView("No File Open", systemImage: "doc")
+                    ContentUnavailableView("No File Open", systemImage: "doc", description: Text("Open a file in the main window."))
                 }
             }
             .id(dateStyle)  // rebuilt so every date follows Settings > Date format

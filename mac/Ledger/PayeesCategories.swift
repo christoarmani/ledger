@@ -284,6 +284,8 @@ struct CategoriesView: View {
             } else if loaded && rows.isEmpty {
                 ContentUnavailableView {
                     Label(filter == .income ? "No Income Categories" : "No Expense Categories", systemImage: "folder")
+                } description: {
+                    Text(filter == .income ? "Income categories you add are listed here." : "Expense categories you add are listed here.")
                 } actions: {
                     newButton
                 }

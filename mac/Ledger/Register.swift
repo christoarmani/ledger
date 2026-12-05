@@ -240,6 +240,11 @@ struct RegisterView: View {
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: reg.payeeDone, onSplit: { splitting = true }) },
                               open: open, cancel: cancel, menu: menu, setCleared: setCleared)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
+                    // A filter that matches nothing says so, as Search and the Manage pages do (N15).
+                    .overlay {
+                        let f = reg.appliedFilter.trimmingCharacters(in: .whitespaces)
+                        if reg.shown.isEmpty, reg.editing == nil, !f.isEmpty { ContentUnavailableView.search(text: f) }
+                    }
                     // Runs up under the toolbar, so macOS 26 draws its scroll edge over the rows and the header, like Relabel.
                     .ignoresSafeArea(.container, edges: .top)
             }
