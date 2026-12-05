@@ -31,6 +31,8 @@ public sealed partial class MainWindow : Window
     long? _dragId;
     /// The date changed, and the page on screen hasn't been read again since.
     bool _pageIsOld;
+    /// This window is the one in front.
+    bool _isActive;
     Prefs Prefs => App.Current!.Prefs;
     XamlRoot Root => Content.XamlRoot;
 
@@ -90,9 +92,11 @@ public sealed partial class MainWindow : Window
                 Refresh(reloadView: false);
             }
             // Nobody asked to leave the page, so a half-typed entry or an open dialog isn't disturbed: the page is read again after it.
-            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
+            // Without the cursor unless this window is in front: taking it would bring the window over Manage (R2-W4).
+            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh(focus: _isActive);
         };
         _dateTimer.Start();
+        Activated += (_, e) => _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
         Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); SavePlace(); };
