@@ -26,6 +26,9 @@ public class ErrorLogTests
     [InlineData("No account “Zebra”")]
     [InlineData(@"Can't read C:\Users\Zebra\Zebra.ldg")]
     [InlineData("It wasn't 'Zebra' here")]
+    [InlineData(@"Can't read \\nas\share\Zebra Jones.ldg")]
+    [InlineData("thread 'main' panicked at core/src/file.rs:12:5:\nno payee Zebra")]
+    [InlineData("panicked at src/lib.rs: Zebra")]
     public void LeavesOutQuotedText(string message) => Assert.DoesNotContain("Zebra", ErrorLog.Describe(new Exception(message)));
 
     [Fact]
