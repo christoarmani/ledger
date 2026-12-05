@@ -109,9 +109,14 @@ struct LedgerApp: App {
             CommandGroup(replacing: .undoRedo) {
                 // Named after the change in the file, greyed when there is none. While typing it may undo the typing, so it is plain "Undo".
                 Button(model.typing || model.undoLabel?.isEmpty != false ? "Undo" : "Undo \(model.undoLabel ?? "")") {
-                    // Typing in a field undoes there first; otherwise undo the last saved change in the file.
-                    if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
-                        um.undo()
+                    // While a field is being typed in, Undo stays in the field and stops there (N4); otherwise it undoes
+                    // the last saved change in the file.
+                    if model.typing {
+                        if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
+                            um.undo()
+                        } else {
+                            NSSound.beep()
+                        }
                     } else {
                         let undo = {
                             model.run { file in
