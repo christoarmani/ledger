@@ -830,8 +830,11 @@ public sealed partial class MainWindow : Window
     async void Undo_Click(object sender, RoutedEventArgs e)
     {
         if (Dialog.IsOpen || _file?.CanUndo() != true) return;
-        if (Main.Content is AccountView { IsChanged: true } view
-            && !await Dialogs.Confirm(Root, "Undo and lose this entry?", "The entry you're typing hasn't been saved.", "Undo")) { view.FocusEdit(); return; }
+        if (Main.Content is AccountView { IsChanged: true } view)
+        {
+            BringToFront(); // Ctrl+Z in Manage: the question is in this window
+            if (!await Dialogs.Confirm(Root, "Undo and lose this entry?", "The entry you're typing hasn't been saved.", "Undo")) { view.FocusEdit(); return; }
+        }
         Mutate("Couldn't undo", f => f.Undo(), ask: false);
     }
 
