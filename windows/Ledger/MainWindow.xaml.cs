@@ -535,11 +535,10 @@ public sealed partial class MainWindow : Window
     void ShowBackupStatus(bool settings = true)
     {
         if (_file is null) return;
-        var status = _file.BackupStatus(Format.Iso(_today));
-        var notSetUp = _file.Setting("backup.folder") is null;
-        BackupItem.Visibility = notSetUp || status.Warning || status.LastError is not null ? Visibility.Visible : Visibility.Collapsed;
-        BackupText.Text = notSetUp ? "Backup not set up"
-            : (status.LastSuccess is { } d ? $"Last backup {Format.Date(d)}" : "Not backed up yet") + (status.LastError is { } why ? $"\n{why}" : "");
+        // The core's one sentence, the same as Settings' (N9).
+        var problem = _file.BackupStatus(Format.Iso(_today)).Problem;
+        BackupItem.Visibility = problem is not null ? Visibility.Visible : Visibility.Collapsed;
+        BackupText.Text = problem ?? "";
         AutomationProperties.SetName(BackupItem, BackupText.Text);
         if (settings && Main.Content is SettingsView page) page.Reload();
     }

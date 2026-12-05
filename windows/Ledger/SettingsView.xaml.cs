@@ -129,16 +129,16 @@ public sealed partial class SettingsView : UserControl, IFilePage
         {
             var status = _file.BackupStatus(Today);
             var folder = _file.Setting("backup.folder");
-            BackupRow.Description = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.";
+            var last = status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}{(status.LastSuccessTimeText is { } t ? $" at {t}" : "")}" : "No automatic backup yet";
+            BackupRow.Description = $"{last}. {status.KeptNote}.";
             FolderRow.Description = folder ?? "None chosen";
             PayeesText.Text = $"{Format.Count(_file.Payees("").Length, "payee", "payees")} remembered for autofill";
             _loading = true;
             Daily.IsOn = folder is not null;
             _loading = false;
-            var problem = folder is null ? null
-                : status.LastError ?? (status.Warning ? status.DaysSince is { } n ? $"No backup for {n} days" : "Not backed up yet" : null);
-            Problem.Message = problem ?? "";
-            Problem.IsOpen = problem is not null;
+            // The core's one sentence, the same as the sidebar's (N9).
+            Problem.Message = status.Problem ?? "";
+            Problem.IsOpen = status.Problem is not null;
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't read the settings", e); }
     }
