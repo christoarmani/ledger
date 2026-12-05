@@ -40,7 +40,7 @@ struct ReconcileStartSheet: View {
             } else {
                 TextField("Ending statement date", text: $statementDate)
                 TextField("Prior balance", text: $prior).moneyField($prior)
-                TextField("Ending balance", text: $ending).moneyField($ending)
+                TextField("Ending balance", text: $ending, prompt: Text("Amount")).moneyField($ending)
                 Section("Optional") {
                     // A credit card's interest is a charge; the core subtracts it there (N2).
                     lineFields(model.accounts.first { $0.id == accountId }?.kind == .credit ? "Interest charged" : "Interest earned",
@@ -68,12 +68,16 @@ struct ReconcileStartSheet: View {
 
     private func lineFields(_ label: String, _ amount: Binding<String>, _ date: Binding<String>, _ category: Binding<String>) -> some View {
         LabeledContent(label) {
-            HStack {
-                SuggestField(title: "Category", text: category, names: names.all, pick: names.pick, parts: true, prompt: Text("Category")).labelsHidden()
-                // An empty date means the statement date, so that is what it shows.
-                TextField("Date", text: date, prompt: Text(statementDate.isEmpty ? "Date" : statementDate)).labelsHidden()
-                // Last, so amounts line up on the right like the balances above (Chris, 2026-12-05).
+            VStack(alignment: .trailing) {
+                // First, so Tab from Ending balance lands on it; on the label's line, so amounts
+                // line up on the right like the balances above (Chris, 2026-12-05).
                 TextField("Amount", text: amount, prompt: Text("Amount")).labelsHidden().moneyField(amount)
+                HStack {
+                    SuggestField(title: "Category", text: category, names: names.all, pick: names.pick, parts: true, prompt: Text("Category")).labelsHidden()
+                    // An empty date means the statement date, so that is what it shows.
+                    // Only as wide as a date, so the category sits next to it (Chris, 2026-12-05).
+                    TextField("Date", text: date, prompt: Text(statementDate.isEmpty ? "Date" : statementDate)).labelsHidden().fixedSize()
+                }
             }
         }
     }
