@@ -21,7 +21,10 @@ fn create_open_roundtrip_and_migration_idempotent() {
     drop(l);
     let l = Ledger::open(&p).unwrap();
     assert_eq!(l.schema_version().unwrap(), 4);
-    assert!(Ledger::create(&p).is_err(), "create must not overwrite");
+    match Ledger::create(&p) {
+        Err(Error::Invalid(m)) => assert_eq!(m, "Choose a name that isn’t used yet.", "no path in the message"),
+        other => panic!("create must not overwrite: {:?}", other.map(|_| ())),
+    }
 }
 
 #[test]

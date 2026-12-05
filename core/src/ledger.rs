@@ -68,7 +68,7 @@ impl Ledger {
     pub fn create(path: impl AsRef<Path>) -> Result<Ledger> {
         let path = path.as_ref();
         if path.exists() {
-            return invalid(format!("{} already exists", path.display()));
+            return invalid("Choose a name that isn’t used yet.");
         }
         Self::open_inner(path, true)
     }
