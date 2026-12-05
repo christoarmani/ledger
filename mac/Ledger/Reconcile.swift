@@ -69,10 +69,11 @@ struct ReconcileStartSheet: View {
     private func lineFields(_ label: String, _ amount: Binding<String>, _ date: Binding<String>, _ category: Binding<String>) -> some View {
         LabeledContent(label) {
             HStack {
-                TextField("Amount", text: amount, prompt: Text("Amount")).labelsHidden().moneyField(amount)
+                SuggestField(title: "Category", text: category, names: names.all, pick: names.pick, parts: true, prompt: Text("Category")).labelsHidden()
                 // An empty date means the statement date, so that is what it shows.
                 TextField("Date", text: date, prompt: Text(statementDate.isEmpty ? "Date" : statementDate)).labelsHidden()
-                SuggestField(title: "Category", text: category, names: names.all, pick: names.pick, parts: true, prompt: Text("Category")).labelsHidden()
+                // Last, so amounts line up on the right like the balances above (Chris, 2026-12-05).
+                TextField("Amount", text: amount, prompt: Text("Amount")).labelsHidden().moneyField(amount)
             }
         }
     }
