@@ -385,6 +385,10 @@ fn csv_export_keeps_to_its_dates_and_account() {
     assert_eq!(dates, ["1/2/2026", "1/3/2026", "1/4/2026"]);
     assert_eq!(l.export_csv(&path, None, ymd(2026, 1, 3), ymd(2026, 1, 3)).unwrap(), 2);
     assert_eq!(l.export_csv(&path, None, ymd(2026, 2, 1), ymd(2026, 2, 28)).unwrap(), 0);
+    // From after To is refused and writes nothing.
+    let none = d.path().join("backwards.csv");
+    assert!(matches!(l.export_csv(&none, None, ymd(2026, 2, 1), ymd(2026, 1, 1)), Err(Error::Invalid(m)) if m == "The From date is after the To date."));
+    assert!(!none.exists());
 }
 
 #[test]

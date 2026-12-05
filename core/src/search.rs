@@ -1,7 +1,7 @@
 //! Search across accounts (payee, memo, amount, Chk #) and CSV export.
 
 use crate::categories::full_names;
-use crate::ledger::{Ledger, Result};
+use crate::ledger::{invalid, Ledger, Result};
 use crate::money::Money;
 use crate::register::{load_txn, Txn, REGISTER_ORDER};
 use chrono::NaiveDate;
@@ -65,6 +65,9 @@ impl Ledger {
 
     /// File → Export → CSV: one row per split line in [from, to]. Returns the number of data rows.
     pub fn export_csv(&self, path: &Path, account: Option<i64>, from: NaiveDate, to: NaiveDate) -> Result<usize> {
+        if from > to {
+            return invalid("The From date is after the To date.");
+        }
         let cats = full_names(&self.conn)?;
         let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
         let mut st = self.conn.prepare(&format!(
