@@ -28,6 +28,13 @@ fn create_open_roundtrip_and_migration_idempotent() {
 }
 
 #[test]
+fn core_version_follows_the_file_format() {
+    let (_d, p) = tmp();
+    let v = Ledger::create(&p).unwrap().schema_version().unwrap();
+    assert!(ledger_core::ffi::core_version().starts_with(&format!("0.{v}.")), "a new migration bumps the core version in core/Cargo.toml (N23)");
+}
+
+#[test]
 fn second_open_is_already_open() {
     let (_d, p) = tmp();
     let _l = Ledger::create(&p).unwrap();
