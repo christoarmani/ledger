@@ -42,3 +42,34 @@ What changed underneath the Windows app:
 | R2-W9 | `windows/LedgerKit/ErrorLog.cs:42` | Add `\\\\[^\s]*` (UNC paths) to the regex, and drop text after "panicked at" for Rust panics. | Unit test: a message with `\\nas\share\Sam.ldg` and a panic line comes out with neither. |
 | R2-W10 | several | Next check number from `NextCheckNumber` (core, `ffi.rs:115`); drop the duplicate backup pre-check; one helper each for "which row", "menu at pointer" and window placement; updates code out of `MainWindow`; fix the stale Clr comment. No visible change. | `dotnet test`, then click through New Entry (check no.), Back Up Now, row menus and a window reopen. |
 | R2-W11 | `windows/Ledger.Tests` | Tests for R2-W7's question, the Google Drive/Box roots, a prefs save that fails, and account reorder. | `dotnet test` passes. |
+
+## 2. Decisions (section 4 of the plan, N1 to N24), 2026-12-05
+
+Built on the Mac and in the core on branch `claude/r2-decisions-92195f` (on top of `claude/nice-raman-45ef26`). These are
+the Windows halves. One commit per step. Pull and rebuild first: the bindings change (see "Core changes" below).
+
+### Core changes the Windows app gets for free (check, don't build)
+
+- **N3** `RunDueSchedules` now clears the undo history: entering scheduled entries is never offered for Undo, and Undo
+  can't go back past it. Ctrl+Z after launch with nothing else done does nothing.
+- **N2** Reconcile on a credit card: the core makes the interest entry a charge named "Interest Charged" (it was money in).
+- **N7** `Search` now finds what the register filter finds (category, part of a Chk #, part of an amount as shown) and
+  ignores accented capitals ("CAFÉ" finds "Café").
+- **N10** `LedgerFile.Create` on an existing path says "Choose a name that isn’t used yet." (Windows' picker never offers an
+  existing file, so this shows only by accident.)
+- **N14** The core's messages use curly apostrophes (’). Nothing asserts them on Windows; `EntriesTests` checks the Windows
+  app's own text, which is unchanged.
+- **N23** `CoreVersion()` is now 0.4.0 (the middle number is the file version). Settings > About shows it.
+
+### Steps
+
+| # | Where | Change | Check on the PC |
+|---|---|---|---|
+| N1-W | `windows/Ledger/SplitEditor.cs:35` | For an entry that is already split, the total follows the lines: set `_total = null` when `row.KeptSplits` is not null (line 49 already reads it). Done is then allowed whatever the lines add up to, and the entry takes their total. | Open a split entry, change one line's amount, Done: the entry's amount changes. A new entry with an amount typed still needs the lines to add up. |
+| N2-W | `windows/Ledger/ReconcileStart.cs:65` | On a credit card account the row says "Interest charged (optional)" instead of "Interest earned (optional)". | Reconcile a credit card with 2.50 interest: the label says charged, the entry is −2.50, the Difference is 0 when the statement agrees. |
+| N5-W | `windows/Ledger/AccountView.xaml.cs:354` (`PayeeDone`) | Use the core's rule: `_file.PayeeDefaults(typed)` (now ignores capitals, accents too), then `LedgerCoreMethods.PayeeFill(match, AccountId, hasAmount, hasCategory)` with `hasAmount` = a payment or deposit typed or the boxes disabled (split), `hasCategory` = the Category box not empty. Fill the amount from `AmountCents` and the box from `CategoryId` or `TransferAccountId`. The comment about the box's own capitals can go. | Type "shell oil" for a memorized "SHELL OIL": name, amount and category fill. Type a category first, then the payee: the category stays. |
+| N6-W | `windows/Ledger/MainWindow.xaml.cs:541` (`ShowNetWorth`) | `var cents = _file!.NetWorth();` (new core call). Closed accounts never count, shown or not. Update the doc comment. | View > Show Closed Accounts on, a closed account with money: Net Worth doesn't change when it is shown, or after jumping to it. |
+| N9-W | `windows/Ledger/SettingsView.xaml.cs:132-139`, `MainWindow.xaml.cs:554-557` | `BackupStatus` has `Problem` (the one sentence: "Backup not set up", the error, "No backup for N days", "Not backed up yet"), `LastSuccessTimeText` ("1:05 PM") and `KeptNote` ("The last 30 backups are kept"). Show `Problem` where the app builds its own sentence (sidebar and Settings), `KeptNote` instead of "The last 30 are kept", and add the time: "Last automatic backup 12/4/2026 at 1:05 PM". | Fresh file: the sidebar and Settings both say "Backup not set up". Set a folder: Settings shows the date and time. Point the folder at an unplugged drive: both show "Backup folder not reachable". |
+| N18-W | Clr, Split…, shortcuts | **Wait for Chris's OK on the key list** (proposed in the round-2 decisions report): Clr and Split… reachable from the keyboard in the edit row, and more shortcuts than Ctrl+Z. | After the OK. |
+
+Not for Windows: N4 (Mac ⌘Z), N8 (left as platform differences), N10's panel (Mac only), N11 to N16 (Mac looks), N17, N19 to N24.
