@@ -359,3 +359,18 @@ fn undoing_a_delete_gives_the_charge_back_to_the_reconcile() {
     l.cancel_reconcile(a).unwrap();
     assert!(l.register(a).unwrap().is_empty());
 }
+
+#[test]
+fn mark_all_then_cancel_puts_every_tick_back() {
+    let (_d, mut l, a) = setup();
+    let was_cleared = txn(&mut l, a, 1, 1_000);
+    let fresh = txn(&mut l, a, 2, -300);
+    l.set_cleared(was_cleared, Cleared::Cleared).unwrap();
+    l.start_reconcile(a, d(20), None, 700, None, None).unwrap();
+    l.toggle_cleared(was_cleared).unwrap(); // unticked in this session, then ticked back by Mark All
+    l.mark_all(a).unwrap();
+    assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::Cleared);
+    l.cancel_reconcile(a).unwrap();
+    assert_eq!(l.transaction(was_cleared).unwrap().cleared, Cleared::Cleared, "was cleared before the session");
+    assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None, "ticked by Mark All, so unticked by Cancel");
+}

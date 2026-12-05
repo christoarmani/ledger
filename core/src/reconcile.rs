@@ -9,6 +9,7 @@ use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, Acco
 use crate::schedules::{advance, Frequency};
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, OptionalExtension};
+use std::collections::HashSet;
 
 /// A service charge or interest line entered with the statement details. `amount_cents` is positive.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -299,12 +300,21 @@ impl Ledger {
     /// Mark All: ticks every unreconciled entry dated on or before the statement date.
     pub fn mark_all(&mut self, account: i64) -> Result<()> {
         self.mutate("Mark All Cleared", |t| {
-            let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            let (s, _, _, mut ticks) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2", params![account, s.statement_date])?;
+            // As tick() for each entry, with the tick list written once: one this session unticked is forgotten, the rest recorded.
+            let unticked: HashSet<i64> = ticks.iter().filter(|x| **x < 0).map(|x| -x).collect();
+            let mut forget = HashSet::new();
             for id in ids {
-                tick(t, account, id, Cleared::Cleared)?;
+                set_cleared_in(t, id, Cleared::Cleared)?;
+                if unticked.contains(&id) {
+                    forget.insert(-id);
+                } else {
+                    ticks.push(id);
+                }
             }
-            Ok(())
+            ticks.retain(|x| !forget.contains(x));
+            write_ticks(t, account, &ticks)
         })
     }
 
@@ -433,8 +443,12 @@ fn tick(t: &mut Tx, account: i64, txn: i64, to: Cleared) -> Result<()> {
         if ticks.len() == before {
             ticks.push(-undone);
         }
-        let json = serde_json::to_string(&ticks).map_err(|e| Error::Invalid(e.to_string()))?;
-        t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])?;
+        write_ticks(t, account, &ticks)?;
     }
     Ok(())
+}
+
+fn write_ticks(t: &mut Tx, account: i64, ticks: &[i64]) -> Result<()> {
+    let json = serde_json::to_string(ticks).map_err(|e| Error::Invalid(e.to_string()))?;
+    t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])
 }
