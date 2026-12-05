@@ -99,7 +99,7 @@ struct SplitEditor: View {
     }
 }
 
-/// Wireframe 4. From starts as the account on screen and can be changed, so money can come in too (Chris, 2026-12-05).
+/// Wireframe 4. From and To start as the last transfer's until Ledger quits, else From is the account on screen; both can be changed (Chris, 2026-12-05).
 /// To starts as the account last used from there (kept in the file). With `payCents` it is Pay Credit Card after a
 /// card's reconcile: the card is To, the statement balance the amount, From the account last used to pay it.
 struct TransferMoneySheet: View {
@@ -110,9 +110,12 @@ struct TransferMoneySheet: View {
     @State private var from: Int64 = 0
     @State private var to: Int64 = 0
     @State private var amount = ""
-    @State private var date = Format.today()
+    /// Like a new register entry: the date of the last new entry or transfer saved, else today (Chris, 2026-12-05).
+    @State private var date = RegisterState.lastNewDate.map(Format.date) ?? Format.today()
     @State private var memo = ""
     @State private var error: String?
+    /// The last transfer's From and To, so a batch of them needs no picking (Chris, 2026-12-05). In memory only: a restart forgets it.
+    private static var lastPair: (from: Int64, to: Int64)?
 
     /// Open accounts, and the one on screen even if it is closed, as before.
     private var open: [Account] { model.accounts.filter { !$0.closed || $0.id == account.id } }
@@ -126,12 +129,16 @@ struct TransferMoneySheet: View {
                 try $0.setSetting(key: payCents == nil ? "transfer.to.\(from)" : payFromKey, value: String(payCents == nil ? to : from))
                 _ = try $0.transferMoney(from: from, to: to, amountCents: cents, date: iso, memo: memo)
             }
-            if error == nil { dismiss() }
+            guard error == nil else { return }
+            RegisterState.lastNewDate = iso == Format.todayIso() ? nil : iso
+            if payCents == nil { Self.lastPair = (from, to) }
+            dismiss()
         }) {
             Picker("From", selection: $from) { ForEach(open, id: \.id) { Text($0.name).tag($0.id) } }
             Picker("To", selection: $to) { ForEach(open, id: \.id) { Text($0.name).tag($0.id) } }
             TextField("Amount", text: $amount).moneyField($amount)
             TextField("Date", text: $date)
+                .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in date = shiftedDate(date, k.characters); return .handled }
             TextField("Memo", text: $memo)
         }
         .onAppear {
@@ -139,6 +146,8 @@ struct TransferMoneySheet: View {
                 to = account.id
                 from = setting(payFromKey) ?? open.first { $0.id != account.id && $0.kind.hasChecks }?.id ?? 0
                 amount = Format.money(p)
+            } else if let p = Self.lastPair, open.contains(where: { $0.id == p.from }), open.contains(where: { $0.id == p.to }) {
+                (from, to) = p
             } else {
                 from = account.id
                 to = lastTo(from)

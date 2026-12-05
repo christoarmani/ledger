@@ -162,23 +162,21 @@ struct EditRow: View {
     let onCancel: () -> Void
     let onPayeeDone: () -> Field?
     let onSplit: () -> Void
-    @State private var paymentSelection: TextSelection?
-    @State private var depositSelection: TextSelection?
 
     var body: some View {
         let split = reg.draft.keptSplits != nil
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 TextField("Date", text: $reg.draft.date).frame(width: Col.date).multilineTextAlignment(.trailing).focused($focus, equals: .date).fieldError(reg, .date)
-                    .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in shiftDate(k.characters); return .handled }
+                    .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in reg.draft.date = shiftedDate(reg.draft.date, k.characters); return .handled }
                 if reg.showsChk {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
                 }
                 SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames, onPick: { focus = .payment }).focused($focus, equals: .payee)
-                TextField("Payment", text: $reg.draft.payment, selection: $paymentSelection).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .payment).disabled(split).fieldError(reg, .payment)
                 ClrMenu(selection: $reg.draft.cleared, bordered: true)
-                TextField("Deposit", text: $reg.draft.deposit, selection: $depositSelection).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .deposit).disabled(split).fieldError(reg, .deposit)
                 Button("Save", action: onSave).frame(width: Col.balance, alignment: .trailing)
             }
@@ -201,8 +199,9 @@ struct EditRow: View {
             // Moving on to the amount: go to the one the payee filled, selected so typing replaces it, as the date is (Chris, 2026-12-05).
             if old == .payee, let f = onPayeeDone(), new == .payment || new == .deposit {
                 focus = f
-                let all = { (t: String) in TextSelection(range: t.startIndex..<t.endIndex) }
-                if f == .payment { paymentSelection = all(reg.draft.payment) } else { depositSelection = all(reg.draft.deposit) }
+                // Select All once the box has the new text. Not a TextSelection binding: in these right-aligned boxes it drew
+                // short highlights and cut the placeholder ("Payn") (Chris, 2026-12-05).
+                DispatchQueue.main.async { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
             }
             // Amounts are shown as money once left, "0" as 0.00, like every other amount field (moneyField).
             if old == .payment { reg.draft.payment = Format.tidyMoney(reg.draft.payment) }
@@ -215,15 +214,17 @@ struct EditRow: View {
         .onChange(of: reg.draft.deposit) { _, v in if focus == .deposit, !v.isEmpty { reg.draft.payment = "" } }
     }
 
-    func shiftDate(_ k: String) {
-        let base = Format.day(reg.draft.date) ?? Date()
-        let new: Date = switch k {
-        case "+", "=": Format.calendar.date(byAdding: .day, value: 1, to: base)!
-        case "-": Format.calendar.date(byAdding: .day, value: -1, to: base)!
-        default: Date()
-        }
-        reg.draft.date = Format.date(new)
+}
+
+/// A date box's keys, as in Quicken: + or = a day later, − a day earlier, T today. Register and Transfer Money.
+func shiftedDate(_ text: String, _ k: String) -> String {
+    let base = Format.day(text) ?? Date()
+    let new: Date = switch k {
+    case "+", "=": Format.calendar.date(byAdding: .day, value: 1, to: base)!
+    case "-": Format.calendar.date(byAdding: .day, value: -1, to: base)!
+    default: Date()
     }
+    return Format.date(new)
 }
 
 struct RegisterView: View {

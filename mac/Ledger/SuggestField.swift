@@ -40,6 +40,8 @@ struct SuggestField: View {
     @State private var filled: String?
     @State private var entered = ""
     @State private var escaped = false
+    /// Watches for clicks in the suggestion list while the box has focus.
+    @State private var clickMonitor: Any?
 
     var body: some View {
         HStack(spacing: 2) {
@@ -53,7 +55,9 @@ struct SuggestField: View {
                 .onChange(of: text) { _, new in changed(new) }
                 .onChange(of: focused) { _, now in
                     if now { entered = text; typed = text; filled = nil; escaped = false } else { finish() }
+                    watchClicks(now)
                 }
+                .onDisappear { watchClicks(false) }
                 .onKeyPress(.tab) {
                     // Tab takes the name highlighted with the arrow keys, as Return does (Chris, 2026-12-05).
                     if let n = highlighted() { typed = n; filled = nil; text = n }
@@ -122,10 +126,30 @@ extension SuggestField {
     /// shortcut: relies on SwiftUI's suggestions window holding an NSTableView in list order; if an OS update changes that, Tab
     /// just falls back to completing what was typed.
     private func highlighted() -> String? {
-        guard let w = NSApp.windows.first(where: { $0.isVisible && String(describing: type(of: $0)).contains("Suggestions") }),
+        guard let w = NSApp.windows.first(where: { $0.isVisible && Self.isSuggestions($0) }),
               let table = w.contentView.flatMap(Self.table(in:)), table.selectedRow >= 0 else { return nil }
         let list = suggestions(names: names, typed: typed)
         return table.selectedRow < list.count ? list[table.selectedRow] : nil
+    }
+
+    private static func isSuggestions(_ w: NSWindow) -> Bool { String(describing: type(of: w)).contains("Suggestions") }
+
+    /// A click on the name already in the box changes no text, so `changed` never closes the list; this does (Chris, 2026-12-05).
+    /// shortcut: knows the list by its window's class name, as `highlighted` does.
+    private func watchClicks(_ on: Bool) {
+        if let m = clickMonitor { NSEvent.removeMonitor(m); clickMonitor = nil }
+        guard on else { return }
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { e in
+            if let w = e.window, Self.isSuggestions(w) {
+                // After the click is handled: a click that changed the text has already been taken by `changed`.
+                DispatchQueue.main.async {
+                    guard focused, text != entered, names.contains(text) else { return }
+                    typed = text; filled = nil; entered = text
+                    onPick?()
+                }
+            }
+            return e
+        }
     }
 
     private static func table(in v: NSView) -> NSTableView? {

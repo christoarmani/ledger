@@ -32,5 +32,7 @@ No exported signatures changed. Two behaviours did, and Windows gets them withou
 | W3-10 | core (`transfer_money`), check only | Transfer Money and Pay <card> now save the account paid as payee ("Capital One" over [Capital One]), not "Transfer Money". | In Checking, pay the card: the row shows the card's name as payee. |
 | W3-11 | `windows/Ledger/MainWindow.xaml(.cs)` (account list) | Tab and Shift-Tab move down and up the account list, as the arrow keys do. | Select Dashboard, Tab twice: the second account opens; Shift-Tab goes back one. |
 | W3-12 | `windows/Ledger/ReconcileView.xaml(.cs)` | Tab and Shift-Tab go from one list to the other, selecting its first entry if none is selected, so Space can tick it. | Click a payment, Tab: Deposits has the focus with its first entry selected; Space ticks it. |
+| W3-13 | `windows/Ledger/SplitEditor.cs` (`TransferMoneyDialog`) | Date starts as a new register entry's (last new entry or transfer saved, else today) and takes + / − / T; a transfer sets that date for the next new entry too. From and To start as the last transfer's until the app quits. | Make a transfer dated last month, open Transfer Money again: same From, To and date. T gives today. |
+| W3-14 | `windows/Ledger/Typeahead.cs` | Check: clicking the name already in the box (typed "Tech", click "Tech") closes the list. On the Mac it stayed open. | Type a full category name, click it in the list: the list closes. |
 
 Spec: `docs/SPEC.md` (Keyboard, Transfer Money dialog, Reconcile) has the rules, dated 2026-12-05.
