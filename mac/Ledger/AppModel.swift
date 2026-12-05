@@ -163,10 +163,14 @@ final class AppModel {
         }
     }
 
-    func finishImport() {
-        guard let p = pendingImport else { return }
-        pendingImport = nil
-        use(p.file, p.path)
+    /// Asks about a half-typed entry in the old file first, as New and Open do; `then` runs once the new file is open.
+    func finishImport(then: @escaping () -> Void) {
+        leaving { [self] in
+            guard let p = pendingImport else { return }
+            pendingImport = nil
+            use(p.file, p.path)
+            then()
+        }
     }
 
     /// Closes and deletes the file the import just created (never any other file).

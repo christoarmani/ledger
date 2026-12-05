@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A save that asks about a reconciled entry finishes later; quitting then takes a second Quit.
         return ok || model == nil ? .terminateNow : .terminateCancel
     }
+    /// Quitting during the balance check after an import removes the unfinished file, as Cancel does.
+    func applicationWillTerminate(_ notification: Notification) { model?.cancelImport() }
 }
 
 @main

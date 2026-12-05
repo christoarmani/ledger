@@ -292,8 +292,9 @@ struct ImportCheckView: View {
             cancelButton
             Button("Done") {
                 let ids = closed
-                model.finishImport()
-                if !ids.isEmpty { model.run { f in for id in ids { try f.setAccountClosed(id: id, closed: true) } } }
+                model.finishImport {
+                    if !ids.isEmpty { model.run { f in for id in ids { try f.setAccountClosed(id: id, closed: true) } } }
+                }
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.borderedProminent)
