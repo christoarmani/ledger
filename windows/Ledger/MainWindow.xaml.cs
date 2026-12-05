@@ -243,7 +243,8 @@ public sealed partial class MainWindow : Window
 
     async void NewFile_Click(object sender, RoutedEventArgs e)
     {
-        if (!await MayLeave() || await PickNewFile("Create New File", "Create") is not { } path) return;
+        // A dialog open in Manage would be cancelled by this one's (Dialog.ShowAsync), so nothing happens until it's closed.
+        if (Dialog.IsOpen || !await MayLeave() || await PickNewFile("Create New File", "Create") is not { } path) return;
         try { await Use(LedgerFile.Create(path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't create the file", ex); }
     }
@@ -289,7 +290,7 @@ public sealed partial class MainWindow : Window
     /// The new file replaces the open one only after the balance check. Cancel deletes it.
     internal async void Import_Click(object sender, RoutedEventArgs e)
     {
-        if (_importing || !await MayLeave()) return;
+        if (_importing || Dialog.IsOpen || !await MayLeave()) return;
         _importing = true;
         try { await Import(); }
         finally { _importing = false; }
@@ -321,7 +322,7 @@ public sealed partial class MainWindow : Window
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
-        if (!await MayLeave()) return;
+        if (Dialog.IsOpen || !await MayLeave()) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
