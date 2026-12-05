@@ -103,7 +103,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Backup
 - Back Up Now: save dialog. Saving over the open file is refused. Suggested name: `Backup 2026-11-27.ldg`, which the automatic clean-up never deletes.
 - Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Sam 2026-11-27.ldg` for `Sam.ldg`. If the app stays open overnight, the backup also runs when the date changes.
-- The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date of the last one is in the backup settings. Clicking the warning opens the backup settings. (Chris, 2026-12-02)
+- The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date of the last one is in the backup settings (on the Mac with its time, "12/4/2026 at 3:42 PM"; Windows shows the date only). Clicking the warning opens the backup settings. (Chris, 2026-12-02)
 - Restore: pick a backup; current file is copied aside first so the restore can be undone. Each restore makes its own copy and never overwrites an earlier one (`Sam before-restore 2026-11-27 141530.ldg`).
 
 ### Export
@@ -112,19 +112,27 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Text size
 - View → Text Size: Small / Medium / Large. Applies to the register and lists. Remembered per computer.
 - Show ending balance (Windows: in Settings): shows or hides the bar under the register. On by default; remembered per computer.
-- Show reconciled dates (Windows: in Settings; Mac: View menu): shows or hides the last reconcile date under each account in the sidebar. On by default; remembered per computer (Chris, 2026-12-02).
+- Show reconciled dates (both apps: the View menu and Settings > Display): shows or hides the last reconcile date under each account in the sidebar. On by default; remembered per computer (Chris, 2026-12-02).
 
 ### Date format
-- Date format (Windows: in Settings; Mac: View menu): M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02); on Windows, going to Settings already asks.
+- Date format (both apps: Settings > Display only): M/D/YYYY (the default), MM/DD/YYYY or YYYY/MM/DD. Applies everywhere the app shows a date; the CSV export stays M/D/YYYY. Remembered per computer. Changing it with a half-typed entry asks Save / Don't Save / Cancel first (Chris, 2026-12-02); on Windows, going to Settings already asks.
 - Date fields take M/D/YYYY, M/D and YYYY/M/D in every format. A two-digit year goes where the chosen format has the year. M/D with no year takes the year that puts it nearest today (on 2 January, 12/30 is last week; in July, 12/31 is last December). A two-digit year is 20YY unless that is more than 10 years ahead, then 19YY (1/4/99 is 1999) (Chris, 2026-12-04). The core does this for both apps.
 
 ### Settings (Windows; Chris, 2026-12-03)
 One scrolling page of rows like Windows 11 Settings, in five groups:
 - **Display:** Text size, Date format, Show ending balance under the register, Show deposits in green, Clr column (Windows), Show reconciled dates in the sidebar, Show closed accounts. Text size, Show deposits in green, Show reconciled dates and Show closed accounts are also in the View menu (Date format only in Settings, Chris 2026-12-04), and each shows what the other changed (Chris, 2026-12-03).
-- **Lists:** Payees and Categories, each with a count, open those pages. Delete Unused Payees… sits under them (Chris, 2026-12-04).
+- **Payees:** the payee count, which opens Manage > Payees. Delete Unused Payees… sits under it (Chris, 2026-12-04; was Lists, with Categories too).
 - **Backup:** Daily automatic backup (with its folder), Back up now, Restore from a backup. The sidebar's backup warning opens the page here.
 - **This file:** name and folder with Show in Folder, Export to CSV, Import from Quicken.
 - **About:** app and core versions, and Check for updates, which shows its result on the row. Help → About Ledger and Check for Updates open the page here. With no file open, they use the bar instead.
+
+### Settings (Mac)
+The stock Settings window (Ledger > Settings…, ⌘,): a sidebar of sections on the left and the chosen section's grouped form on the right, 720 × 520, laid out like Relabel and Lumenor. The section last open is remembered per computer. Opening another file shows that file's values.
+- **General:** Appearance (System, Light, Dark) and Updates: this build's version with Check for Updates, which shows its result on the row (greyed while an update check is already running), and Check for updates automatically.
+- **Display:** Register: Text size, Date format, Show deposits in green. Sidebar: Show reconciled dates, Show closed accounts. All but Date format are also in the View menu.
+- **Payees:** the payee count with Open Payees, and Delete Unused Payees….
+- **This File:** the file's name and folder, with Show in Finder.
+- **Backup:** last backup (date and time) and any warning, Back up every day with its folder, Back Up Now… and Restore….
 
 ### Messages (Windows; Chris, 2026-12-03)
 - **Inline:** typing mistakes show next to the field, with nothing to dismiss. On the register's edit row the cursor goes to the field.
