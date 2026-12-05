@@ -69,6 +69,10 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         context.coordinator.table = table
+        for (name, action) in [(NSWindow.didResignKeyNotification, #selector(Coordinator.windowResignedKey(_:))),
+                               (NSWindow.didBecomeKeyNotification, #selector(Coordinator.windowBecameKey(_:)))] {
+            NotificationCenter.default.addObserver(context.coordinator, selector: action, name: name, object: nil)
+        }
         return scroll
     }
 
@@ -139,6 +143,23 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
                 ?? { let v = NSHostingView(rootView: AnyView(EmptyView())); v.identifier = id; return v }()
             view.rootView = AnyView(ReadRow(row: r, showsChk: reg.showsChk, setCleared: { [weak self] in self?.parent.setCleared(r, $0) }).padding(.horizontal, 8))
             return view
+        }
+
+        // A text field getting the cursor in another window (a sheet in Manage) takes it from the open row for good.
+        // So the field and caret are kept on leaving the window and put back on return, if nothing else has the cursor.
+        private var typing: (field: NSView, range: NSRange)?
+        @objc func windowResignedKey(_ n: Notification) {
+            guard let table, let w = table.window, n.object as? NSWindow === w else { return }
+            typing = (w.firstResponder as? NSTextView).flatMap { editor in
+                (editor.delegate as? NSView).flatMap { $0.isDescendant(of: table) ? ($0, editor.selectedRange()) : nil }
+            }
+        }
+        @objc func windowBecameKey(_ n: Notification) {
+            guard let w = table?.window, n.object as? NSWindow === w, let (field, range) = typing else { return }
+            typing = nil
+            guard w.firstResponder === w, field.window === w, w.makeFirstResponder(field),
+                  let editor = w.firstResponder as? NSTextView, NSMaxRange(range) <= (editor.string as NSString).length else { return }
+            editor.setSelectedRange(range)
         }
 
         @objc func doubleClicked() {
