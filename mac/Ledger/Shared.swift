@@ -280,8 +280,11 @@ struct GreyedText: View {
 
 extension View {
     /// Every bar along the bottom of a page or the sidebar (Net Worth, the backup warning, Scheduled's totals, Search's
-    /// count): one padding and the system's bar material (N16).
-    func bottomBar() -> some View { padding(.horizontal, 16).padding(.vertical, 10).background(.bar) }
+    /// count): one padding (N16). Pages put it on the system's bar material; the sidebar leaves its own showing through.
+    @ViewBuilder func bottomBar(material: Bool = true) -> some View {
+        let padded = padding(.horizontal, 16).padding(.vertical, 10)
+        if material { padded.background(.bar) } else { padded }
+    }
 }
 
 extension View {

@@ -93,7 +93,7 @@ struct MainView: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .bottomBar()
+                    .bottomBar(material: false)
                     .help("Open Backup Settings")
                 }
             }
@@ -183,8 +183,8 @@ struct ToolbarGap: ToolbarContent {
     }
 }
 
-/// The bottom of the sidebar: every account listed added up (ending balances, so credit cards count against it). Closed
-/// accounts count only while they are shown, so the total is the sum of what is listed (Chris, 2026-12-04).
+/// The bottom of the sidebar: the open accounts added up (ending balances, so credit cards count against it). Closed
+/// accounts never count, shown or not (N6).
 struct NetWorthRow: View {
     let total: Int64
 
@@ -200,7 +200,7 @@ struct NetWorthRow: View {
             }
             .fontWeight(.semibold)
             .textControlSize()
-            .bottomBar()
+            .bottomBar(material: false)
             .accessibilityElement(children: .combine)
         }
     }
