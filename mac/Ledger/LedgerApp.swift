@@ -12,6 +12,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// Quitting during the balance check after an import removes the unfinished file, as Cancel does.
     func applicationWillTerminate(_ notification: Notification) { model?.cancelImport() }
+
+    /// Home and End move the cursor to the start and end of a text box, as on Windows and in Quicken; macOS only scrolls
+    /// (Chris, 2026-12-05). Shift extends the selection. Lists and tables keep their own Home and End.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard let key = e.specialKey, key == .home || key == .end,
+                  e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                  let t = e.window?.firstResponder as? NSTextView, t.isFieldEditor else { return e }
+            let shift = e.modifierFlags.contains(.shift)
+            switch (key == .home, shift) {
+            case (true, false): t.moveToBeginningOfDocument(nil)
+            case (true, true): t.moveToBeginningOfDocumentAndModifySelection(nil)
+            case (false, false): t.moveToEndOfDocument(nil)
+            case (false, true): t.moveToEndOfDocumentAndModifySelection(nil)
+            }
+            return nil
+        }
+    }
 }
 
 @main
