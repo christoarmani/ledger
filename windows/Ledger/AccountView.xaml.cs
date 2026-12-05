@@ -62,6 +62,12 @@ public sealed partial class AccountView : UserControl
             e.Handled = true;
             CancelEdit();
         };
+        // The account page's keys (N18). On the register, so they're off while Reconcile has taken its place.
+        Keys.Add(_register, VirtualKey.N, NewEntry);
+        Keys.Add(_register, VirtualKey.F, () => FilterBox.Focus(FocusState.Keyboard));
+        Keys.Add(_register, VirtualKey.T, () => { if (TransferButton.IsEnabled) Transfer_Click(TransferButton, new RoutedEventArgs()); });
+        Keys.Add(_register, VirtualKey.R, () => Reconcile_Click(this, new RoutedEventArgs()));
+        Keys.Add(_register, VirtualKey.V, () => { if (Target() is { } t) ToggleVoid(t); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
         Rows.Headings(Header);
         Loaded += (_, _) =>
         {
@@ -504,6 +510,8 @@ public sealed partial class AccountView : UserControl
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: ReadItem r }) { e.Handled = true; BeginEdit(r.Id); }
+        // On a selected row only: in a field, Delete deletes text (N18).
+        else if (e.Key == VirtualKey.Delete && e.OriginalSource is ListViewItem { Content: ReadItem d } && Line(d.Id) is { } line) { e.Handled = true; DeleteEntry(line); }
         // On a selected row the list pages by itself and takes the selection along.
         else if (e.OriginalSource is not ListViewItem && Page(e.Key)) e.Handled = true;
     }
@@ -561,18 +569,36 @@ public sealed partial class AccountView : UserControl
         e.Handled = true;
         List.SelectedItem = r;
         var menu = new MenuFlyout();
-        void Add(string text, Action click) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => click(); menu.Items.Add(i); }
-        Add("Edit", () => BeginEdit(t.Id));
-        Add(t.IsVoid ? "Unvoid" : "Void", async () => await Change(t.IsVoid ? "Couldn't unvoid this entry" : "Couldn't void this entry", allow => _file.SetVoid(t.Id, !t.IsVoid, allow), t.Id));
-        Add("Delete", async () =>
-        {
-            if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
-                Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
-        });
+        void Add(string text, Action click, string keys = "") { var i = new MenuFlyoutItem { Text = text, KeyboardAcceleratorTextOverride = keys }; i.Click += (_, _) => click(); menu.Items.Add(i); }
+        Add("Edit", () => BeginEdit(t.Id), "Enter");
+        Add(t.IsVoid ? "Unvoid" : "Void", () => ToggleVoid(t), "Ctrl+Shift+V");
+        Add("Delete", () => DeleteEntry(t), "Delete");
         menu.ShowFor(List, e);
     }
 
     /// The entry shown after `id` is deleted: the one before it, or the one after.
+    RegisterLine? Line(long id) => _rows.FirstOrDefault(r => r.Id == id);
+
+    /// What Ctrl+Shift+V acts on: the selected row, or the saved entry that is open.
+    RegisterLine? Target() => List.SelectedItem is ReadItem r ? Line(r.Id) : _edit is { IsNew: false } e ? Line(e.Id) : null;
+
+    async void ToggleVoid(RegisterLine t) =>
+        await Change(t.IsVoid ? "Couldn't unvoid this entry" : "Couldn't void this entry", allow => _file.SetVoid(t.Id, !t.IsVoid, allow), t.Id);
+
+    /// The row menu's Delete and the Delete key: no question, the bar offers Undo (a reconciled entry asks first).
+    async void DeleteEntry(RegisterLine t)
+    {
+        if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
+            Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
+    }
+
+    /// Ctrl+N: the blank new row at the bottom, asking first about an entry being changed.
+    async void NewEntry()
+    {
+        if (_edit is { IsNew: true } open) { List.ScrollIntoView(open); open.Row.FocusRow(); return; }
+        if (await MayReload()) Show();
+    }
+
     long? Neighbour(long id)
     {
         var ids = _items.OfType<ReadItem>().Select(i => i.Id).ToList();

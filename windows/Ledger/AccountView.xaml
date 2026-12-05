@@ -61,9 +61,10 @@
                     <SelectorBarItem Text="This Account" IsSelected="True" />
                     <SelectorBarItem x:Name="AllTab" Text="All Accounts" />
                 </SelectorBar>
-                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Filter register" AutomationProperties.Name="Filter register" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged" />
-                <Button x:Name="TransferButton" Content="Transfer Money…" Click="Transfer_Click" />
-                <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" Click="Reconcile_Click" />
+                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Filter register" AutomationProperties.Name="Filter register" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged"
+                                ToolTipService.ToolTip="Filter (Ctrl+F)" />
+                <Button x:Name="TransferButton" Content="Transfer Money…" Click="Transfer_Click" ToolTipService.ToolTip="Transfer Money (Ctrl+T)" />
+                <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" Click="Reconcile_Click" ToolTipService.ToolTip="Reconcile (Ctrl+R)" />
             </StackPanel>
         </Grid>
         <Grid x:Name="RegisterPage" Grid.Row="1" RowDefinitions="Auto,*,Auto">

@@ -55,6 +55,18 @@ public sealed partial class EditRow : UserControl
         PaymentBox.Tidy();
         DepositBox.Tidy();
         CategoryBox.TextChanged += (_, e) => { if (e.Reason != AutoSuggestionBoxTextChangeReason.ProgrammaticChange) ClearProblem(); };
+        // Only while the cursor is in this row (N18): Ctrl+S opens Split…, Ctrl+K steps Clr.
+        Keys.Add(this, VirtualKey.S, () => { if (SplitButton.IsEnabled) Split?.Invoke(); }, scope: this);
+        Keys.Add(this, VirtualKey.K, StepClr, scope: this);
+        ToolTipService.SetToolTip(SplitButton, "Split this entry across categories or accounts (Ctrl+S)");
+        ToolTipService.SetToolTip(ClrButton, "Cleared: blank, c (cleared) or R (reconciled). Ctrl+K marks it cleared or not");
+    }
+
+    /// Uncleared → Cleared → Uncleared. Taking the R off an entry saved as reconciled asks first, as the Clr menu does.
+    async void StepClr()
+    {
+        if (Cleared == Cleared.Reconciled && _saved is { Cleared: Cleared.Reconciled } && !await Dialogs.Reconciled(XamlRoot)) return;
+        Cleared = Cleared == Cleared.None ? Cleared.Cleared : Cleared.None;
     }
 
     Control? _problemBox;

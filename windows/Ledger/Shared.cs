@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Velopack;
+using Windows.System;
 using Velopack.Sources;
 
 namespace Ledger;
@@ -20,6 +21,31 @@ static class RowMenus
     {
         if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
         else menu.ShowAt((FrameworkElement)e.OriginalSource);
+    }
+}
+
+/// Keyboard shortcuts that run code rather than click a button (N18).
+static class Keys
+{
+    /// `scope`: only while the cursor is inside it; otherwise the key is left for others.
+    internal static void Add(UIElement on, VirtualKey key, Action run, VirtualKeyModifiers modifiers = VirtualKeyModifiers.Control, UIElement? scope = null)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (_, e) =>
+        {
+            if (scope is not null && !Within(scope)) return;
+            e.Handled = true;
+            run();
+        };
+        on.KeyboardAccelerators.Add(accelerator);
+        on.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden; // tooltips name the keys themselves
+    }
+
+    static bool Within(UIElement scope)
+    {
+        var e = scope.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+        for (; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e)) if (e == scope) return true;
+        return false;
     }
 }
 
