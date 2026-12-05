@@ -69,7 +69,8 @@ struct MainView: View {
                 .task(id: model.revision) {
                     guard let file = model.file, let today = Format.iso(Format.today()), let s = try? file.backupStatus(today: today) else { backupProblem = nil; return }
                     if (try? file.setting(key: "backup.folder")) == nil { backupProblem = "Backup not set up"; return }
-                    backupProblem = s.lastError ?? (s.warning ? s.daysSince.map { "No backup for \($0) days" } ?? "No backup yet" : nil)
+                    // shortcut: "No backup yet" (folder set, never backed up) never showed here; kept that way until Chris decides.
+                    backupProblem = s.lastError ?? (s.warning ? s.daysSince.map { "No backup for \($0) days" } : nil)
                 }
                 .textControlSize()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
