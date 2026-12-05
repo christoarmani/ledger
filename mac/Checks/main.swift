@@ -130,6 +130,18 @@ check(Format.time("noon") == nil, "refuses a non-time")
     check(reg.rows.first?.cleared == .reconciled, "still reconciled")
     try save(allow: true)
     check(reg.rows.first?.cleared == .cleared, "Clr changed when allowed")
+
+    // An open, untouched entry follows a change made in another window (a tick in Reconcile), so Enter can't save the old state.
+    reg.beginEdit(id)
+    try file.toggleCleared(txnId: id)
+    try reg.load(file)
+    check(reg.editing == id && reg.draft.cleared == .none && !reg.isChanged, "untouched row re-read")
+    // A row being typed in keeps what was typed.
+    reg.draft.memo = "typing"
+    try file.toggleCleared(txnId: id)
+    try reg.load(file)
+    check(reg.draft.memo == "typing" && reg.draft.cleared == .none, "typed row kept")
+    reg.endEdit()
 }
 do { try MainActor.assumeIsolated { try registerChecks() } } catch { check(false, "register: \(error)") }
 

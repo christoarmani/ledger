@@ -48,8 +48,17 @@ final class RegisterState {
         payeeNames = try file.payees(search: "").map(\.name)
         boxNames = try BoxNames(file, account: accountId)
         nextCheck = try file.nextCheckNumber(accountId: accountId)
-        // The entry being edited is gone (undone, or deleted from another window).
-        if let id = editing, id != Self.newRow, !rows.contains(where: { $0.id == id }) { editing = nil }
+        if let id = editing, id != Self.newRow {
+            if let line = rows.first(where: { $0.id == id }) {
+                // Untouched, it follows a change made elsewhere (a tick, a payee merge), so Enter can't save the old state over it.
+                if draft == original, let t = try? file.transaction(id: id), case let now = Draft(t, category: line.category), now != draft {
+                    draft = now
+                    original = now
+                }
+            } else {
+                editing = nil  // gone (undone, or deleted from another window)
+            }
+        }
         applyFilter()
     }
 
