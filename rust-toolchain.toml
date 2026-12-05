@@ -1,0 +1,5 @@
+# Releases build with this Rust, not whatever came out that morning. Raise it on purpose.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy"]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"]
