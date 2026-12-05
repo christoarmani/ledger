@@ -47,13 +47,6 @@ enum Format {
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 
-    /// The core's 24-hour "15:42" → "3:42 PM", the US style the dates use.
-    static func time(_ hhmm: String) -> String? {
-        let p = hhmm.split(separator: ":").compactMap { Int($0) }
-        guard p.count == 2 else { return nil }
-        return String(format: "%d:%02d %@", (p[0] + 11) % 12 + 1, p[1], p[0] < 12 ? "AM" : "PM")
-    }
-
     /// A typed date → the core's YYYY-MM-DD, by the core's rules (the same on Windows). Nil if it isn't a date.
     static func iso(_ s: String) -> String? {
         parseDate(text: s, today: todayIso(), yearFirst: DateStyle.current == .yearFirst)

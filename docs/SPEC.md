@@ -104,7 +104,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 ### Backup
 - Back Up Now: save dialog. Saving over the open file is refused. Suggested name: `Backup 2026-11-27.ldg`, which the automatic clean-up never deletes.
 - Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Sam 2026-11-27.ldg` for `Sam.ldg`. If the app stays open overnight, the backup also runs when the date changes.
-- The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date of the last one is in the backup settings (on the Mac with its time, "12/4/2026 at 3:42 PM"; Windows shows the date only). Clicking the warning opens the backup settings. (Chris, 2026-12-02)
+- The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date and time of the last one are in the backup settings ("12/4/2026 at 3:42 PM"). Clicking the warning opens the backup settings. (Chris, 2026-12-02) The warning's sentence ("Backup not set up", the reason, "No backup for 4 days", "Not backed up yet"), the time text and "The last 30 backups are kept" come from the core, so both apps say the same in the sidebar and in Settings (Chris, 2026-12-05).
 - Restore: pick a backup; current file is copied aside first so the restore can be undone. Each restore makes its own copy and never overwrites an earlier one (`Sam before-restore 2026-11-27 141530.ldg`).
 
 ### Export
