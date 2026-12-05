@@ -132,6 +132,7 @@ struct ReconcileStartSheet: View {
             dismiss()
             onStarted()
         } catch {
+            model.changed()  // an adjustment saved before the failure still shows in the register and sidebar
             self.error = AppModel.message(error)
         }
     }
