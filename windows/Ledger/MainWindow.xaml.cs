@@ -633,7 +633,7 @@ public sealed partial class MainWindow : Window
 
     void Manage_Click(object sender, RoutedEventArgs e) => OpenManage((string)((FrameworkElement)sender).Tag);
 
-    /// From the Manage menu: the one Manage window, at a page.
+    /// From the Manage menu, and Settings > Payees for the Payees page: the one Manage window, at a page.
     internal void OpenManage(string page)
     {
         if (_file is not { } file) return;

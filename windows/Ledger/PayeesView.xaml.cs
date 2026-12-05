@@ -59,6 +59,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
                 LastUsed = p.LastUsedOn is { } d ? Format.Date(d) : "",
             }).ToList();
             List.ItemsSource = items;
+            ShowEmpty(items.Count == 0);
             if (items.FirstOrDefault(i => i.Id == selected) is { } keep)
             {
                 List.SelectedItem = keep;
@@ -66,6 +67,18 @@ public sealed partial class PayeesView : UserControl, IFilePage
             }
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the payees", e); }
+    }
+
+    /// No payees at all hides the search box (Possible Merges stays); a search that matches nothing says so.
+    void ShowEmpty(bool empty)
+    {
+        var search = SearchBox.Text.Trim();
+        var none = empty && search.Length == 0;
+        SearchBox.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
+        Header.Visibility = ListArea.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (!empty) Empty.Hide();
+        else if (none) Empty.Show(EmptyState.People, "No Payees", "Payees are added as you enter transactions.");
+        else Empty.NoResults(search);
     }
 
     void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => (_reloadSoon ??= Typeahead.AfterPause(DispatcherQueue, Reload))();

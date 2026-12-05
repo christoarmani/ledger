@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,24 +7,19 @@ using Windows.System;
 
 namespace Ledger;
 
-public sealed partial class CategoryItem : INotifyPropertyChanged
+public sealed class CategoryItem
 {
     public long Id { get; init; }
-    /// The full name when its parent isn't on screen (searching or filtering).
+    /// The full name at the left edge (its parent isn't above it: searching, filtering, a hidden parent, or hidden itself).
     public string Name { get; init; } = "";
     public Thickness Indent { get; init; }
     public string Type { get; init; } = "";
     public string Description { get; init; } = "";
-    /// Set by the tick box, so a row scrolled away and back shows it.
-    public bool Hidden
-    {
-        get;
-        set { field = value; PropertyChanged?.Invoke(this, new(nameof(Opacity))); }
-    }
-    /// Hidden categories are faded, except for the tick box.
-    public double Opacity => Hidden ? 0.6 : 1;
-    public event PropertyChangedEventHandler? PropertyChanged;
-    public override string ToString() => Rows.Spoken(Name, Type, Description, Hidden ? "hidden" : "");
+    /// In the Hidden section.
+    public bool Hidden { get; init; }
+    public Visibility HiddenVisibility => Hidden ? Visibility.Visible : Visibility.Collapsed;
+    public Style? TextStyle => Hidden ? TextStyles.Secondary : null;
+    public override string ToString() => Rows.Spoken(Hidden ? $"{Name}, hidden" : Name, Type, Description);
 }
 
 /// Wireframe 11, like CategoriesView in mac/Ledger/PayeesCategories.swift.
@@ -52,19 +46,29 @@ public sealed partial class CategoriesView : UserControl, IFilePage
     CategoryRow? Selected => Row(List.SelectedItem);
     CategoryRow? Row(object? item) => item is CategoryItem i ? _all.FirstOrDefault(c => c.Id == i.Id) : null;
 
-    /// Reads the list again, keeping the search, the filter and the selected category.
+    /// Reads the list again, keeping the search, the filter and the selected category. Shown categories are an outline;
+    /// hidden ones follow in the Hidden section (Chris, 2026-12-04).
     public void Reload()
     {
-        var selected = (List.SelectedItem as CategoryItem)?.Id;
+        var selected = List.SelectedItem switch { CategoryItem i => i.Id, SectionItem => -1L, _ => (long?)null };
         try
         {
             CategoryRow[] Read(string search, CategoryFilter filter) => [.. _file.Categories(search, filter).Where(c => c.Kind != "transfer")];
             _all = Read("", CategoryFilter.All);
             var search = SearchBox.Text.Trim();
             var filter = Filter.SelectedItem == IncomeTab ? CategoryFilter.Income : Filter.SelectedItem == ExpenseTab ? CategoryFilter.Expense : CategoryFilter.All;
-            var items = Outline(Read(search, filter), flat: search.Length > 0);
+            var rows = Read(search, filter);
+            var items = new List<object>(Outline([.. rows.Where(r => !r.Hidden)], flat: search.Length > 0));
+            var hidden = rows.Where(r => r.Hidden).ToArray();
+            if (hidden.Length > 0)
+            {
+                var open = App.Current!.Prefs.HiddenCategoriesOpen;
+                items.Add(new SectionItem("\uED1A", "Hidden", hidden.Length, "category", "categories", open));
+                if (open) items.AddRange(hidden.Select(r => Item(r, 0, r.FullName)));
+            }
             List.ItemsSource = items;
-            if (items.FirstOrDefault(i => i.Id == selected) is { } keep)
+            ShowEmpty(items.Count == 0, search, filter);
+            if (items.FirstOrDefault(i => i is CategoryItem c ? c.Id == selected : selected == -1 && i is SectionItem) is { } keep)
             {
                 List.SelectedItem = keep;
                 List.ScrollIntoView(keep);
@@ -73,7 +77,21 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show the categories", e); }
     }
 
-    /// Each category followed by its subcategories. One whose parent was filtered out starts at the left by its full name.
+    /// No categories at all hides the type filter and the search box, as there's nothing to filter. An empty tab or search
+    /// keeps them, so you can get back.
+    void ShowEmpty(bool empty, string search, CategoryFilter filter)
+    {
+        var none = _all.Length == 0;
+        Filter.Visibility = SearchBox.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
+        Header.Visibility = ListArea.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (!empty) Empty.Hide();
+        else if (none) Empty.Show(EmptyState.Folder, "No Categories", "Categories group your entries so reports can total them.", "New Category…", () => Edit(null));
+        else if (search.Length > 0) Empty.NoResults(search);
+        else Empty.Show(EmptyState.Folder, filter == CategoryFilter.Income ? "No Income Categories" : "No Expense Categories", null, "New Category…", () => Edit(null));
+    }
+
+    /// Each category followed by its subcategories. One whose parent isn't listed (filtered out, or hidden) starts at the left
+    /// by its full name.
     static List<CategoryItem> Outline(CategoryRow[] rows, bool flat)
     {
         var shown = rows.Select(r => r.Id).ToHashSet();
@@ -83,20 +101,39 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         {
             foreach (var r in children[parent])
             {
-                items.Add(new CategoryItem
-                {
-                    Id = r.Id,
-                    Name = level == 0 ? r.FullName : r.Name,
-                    Indent = new Thickness(level * 20, 0, 0, 0),
-                    Type = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(r.Kind),
-                    Description = r.Description,
-                    Hidden = r.Hidden,
-                });
+                items.Add(Item(r, level, level == 0 ? r.FullName : r.Name));
                 if (!flat) Add(r.Id, level + 1);
             }
         }
         Add(0, 0);
         return items;
+    }
+
+    static CategoryItem Item(CategoryRow r, int level, string name) => new()
+    {
+        Id = r.Id,
+        Name = name,
+        Indent = new Thickness(level * 20, 0, 0, 0),
+        Type = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(r.Kind),
+        Description = r.Description,
+        Hidden = r.Hidden,
+    };
+
+    /// Opens or closes the Hidden section, and remembers it.
+    void Toggle(bool? open = null)
+    {
+        var prefs = App.Current!.Prefs;
+        var now = open ?? !prefs.HiddenCategoriesOpen;
+        if (now == prefs.HiddenCategoriesOpen) return;
+        prefs.HiddenCategoriesOpen = now;
+        prefs.Save();
+        Reload();
+        List.Focus(FocusState.Programmatic);
+    }
+
+    void List_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is SectionItem) Toggle();
     }
 
     void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Reload();
@@ -108,25 +145,27 @@ public sealed partial class CategoriesView : UserControl, IFilePage
 
     void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        // Two quick clicks on the tick box aren't a request to edit.
-        if (e.OriginalSource is FrameworkElement { DataContext: CategoryItem i } el && !InCheckBox(el)) Edit(Row(i));
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is CategoryItem i) Edit(Row(i));
     }
 
-    static bool InCheckBox(DependencyObject? el)
-    {
-        for (; el is not null and not ListViewItem; el = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(el))
-            if (el is CheckBox) return true;
-        return false;
-    }
-
+    /// Enter edits; on the Hidden header Enter or Space opens or closes it, and Right and Left open and close it.
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Enter || e.OriginalSource is not ListViewItem { Content: CategoryItem i }) return;
-        e.Handled = true;
-        Edit(Row(i));
+        switch (e.OriginalSource)
+        {
+            case ListViewItem { Content: SectionItem s } when e.Key is VirtualKey.Enter or VirtualKey.Space
+                || (e.Key == VirtualKey.Right && !s.Open) || (e.Key == VirtualKey.Left && s.Open):
+                e.Handled = true;
+                Toggle(!s.Open);
+                break;
+            case ListViewItem { Content: CategoryItem i } when e.Key == VirtualKey.Enter:
+                e.Handled = true;
+                Edit(Row(i));
+                break;
+        }
     }
 
-    /// Right-click, or the menu key on the selected row.
+    /// Right-click, or the menu key on the selected row. None on the Hidden header.
     void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         var item = e.OriginalSource is ListViewItem { Content: CategoryItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as CategoryItem;
@@ -135,23 +174,21 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         List.SelectedItem = item;
         var edit = new MenuFlyoutItem { Text = "Edit" };
         edit.Click += (_, _) => Edit(Row(item));
+        var hide = new MenuFlyoutItem { Text = item.Hidden ? "Unhide" : "Hide" };
+        hide.Click += (_, _) => { if (Row(item) is { } c) Hide(c, !c.Hidden); };
         var delete = new MenuFlyoutItem { Text = "Delete" };
         delete.Click += Delete_Click;
-        var menu = new MenuFlyout { Items = { edit, delete } };
+        var menu = new MenuFlyout { Items = { edit, hide, new MenuFlyoutSeparator(), delete } };
         if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
         else menu.ShowAt((FrameworkElement)e.OriginalSource);
     }
 
-    /// A tick only fades its own row, so the list stays where it is.
-    async void Hide_Click(object sender, RoutedEventArgs e)
+    /// Hide moves the category to the Hidden section; Unhide puts it back in the outline.
+    async void Hide(CategoryRow c, bool hidden)
     {
-        if (sender is not CheckBox { DataContext: CategoryItem item } box || Row(item) is not { } c) return;
-        var hidden = box.IsChecked == true;
         try { _file.EditCategory(c.Id, c.Name, c.Kind == "income", c.Description, hidden); }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, hidden ? $"Couldn't hide “{c.FullName}”" : $"Couldn't unhide “{c.FullName}”", ex); Reload(); return; }
-        item.Hidden = hidden;
-        _all[Array.IndexOf(_all, c)] = c with { Hidden = hidden };
-        _changed();
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, hidden ? $"Couldn't hide “{c.FullName}”" : $"Couldn't unhide “{c.FullName}”", ex); return; }
+        Changed();
     }
 
     void New_Click(object sender, RoutedEventArgs e) => Edit(null);
@@ -167,7 +204,14 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         var like = category ?? (parent.SelectedIndex > 0 ? parents[parent.SelectedIndex - 1] : null);
         type.SelectedIndex = like?.Kind == "income" ? 1 : 0;
         var description = new TextBox { Header = "Description", Text = category?.Description ?? "" };
-        UIElement[] fields = category is null ? [name, parent, type, description] : [name, type, description];
+        // A group of its own, as on the Mac (Chris, 2026-12-04).
+        var hidden = new ToggleSwitch { Header = "Hidden", IsOn = category?.Hidden ?? false };
+        var hiding = new StackPanel
+        {
+            Margin = new Thickness(0, 12, 0, 0),
+            Children = { hidden, new TextBlock { Text = "Left out of category boxes. Entries that use it keep it.", Style = TextStyles.SecondaryCaption, TextWrapping = TextWrapping.Wrap } },
+        };
+        UIElement[] fields = category is null ? [name, parent, type, description, hiding] : [name, type, description, hiding];
 
         if (await Dialogs.Form(XamlRoot, category is null ? "New Category" : "Edit Category", category is null ? "Create" : "Save", () =>
         {
@@ -175,8 +219,13 @@ public sealed partial class CategoriesView : UserControl, IFilePage
             var income = type.SelectedIndex == 1;
             var under = category is null ? parent.SelectedIndex > 0 ? parents[parent.SelectedIndex - 1].Id : (long?)null : category.ParentId;
             if (_all.Any(c => c.Id != category?.Id && c.ParentId == under && c.Name == name.Text.Trim())) return $"There's already a category named {name.Text.Trim()} here.";
-            if (category is null) _file.CreateCategory(under, name.Text, income, description.Text);
-            else _file.EditCategory(category.Id, name.Text, income, description.Text, category.Hidden);
+            if (category is null)
+            {
+                var id = _file.CreateCategory(under, name.Text, income, description.Text);
+                // The core has no hidden flag on create.
+                if (hidden.IsOn) _file.EditCategory(id, name.Text, income, description.Text, true);
+            }
+            else _file.EditCategory(category.Id, name.Text, income, description.Text, hidden.IsOn);
             return null;
         }, fields)) Changed();
     }

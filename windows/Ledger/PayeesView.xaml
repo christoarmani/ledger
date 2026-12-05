@@ -45,10 +45,11 @@
             <TextBlock Grid.Column="2" Text="Last used" TextAlignment="Right" />
             <TextBlock Grid.Column="3" Text="Last amount" TextAlignment="Right" />
         </Grid>
-        <Grid Grid.Row="2">
+        <Grid x:Name="ListArea" Grid.Row="2">
             <ListView x:Name="List" Style="{StaticResource RowList}" ItemTemplate="{StaticResource PayeeTemplate}"
                       DoubleTapped="List_DoubleTapped" PreviewKeyDown="List_PreviewKeyDown"
                       ContextRequested="List_ContextRequested" />
         </Grid>
+        <local:EmptyState x:Name="Empty" Grid.Row="1" Grid.RowSpan="2" />
     </Grid>
 </UserControl>

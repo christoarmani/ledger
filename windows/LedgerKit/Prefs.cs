@@ -27,6 +27,9 @@ public sealed class Prefs
     public WindowPlace? Window { get; set; }
     /// The Manage window (Scheduled, Payees, Categories).
     public WindowPlace? ManageWindow { get; set; }
+    /// Manage: the Hidden section of Categories and the Paused section of Scheduled are open (Chris, 2026-12-04).
+    public bool HiddenCategoriesOpen { get; set; } = true;
+    public bool PausedSchedulesOpen { get; set; } = true;
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ledger", "settings.json");
