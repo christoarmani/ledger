@@ -11,7 +11,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: "General"
         case .display: "Display"
-        case .lists: "Lists"
+        case .lists: "Payees"
         case .file: "This File"
         case .backup: "Backup"
         }
@@ -154,23 +154,21 @@ private struct DisplaySettings: View {
     }
 }
 
-/// How many payees and categories the open file has; they're edited on their own pages in the sidebar.
+/// How many payees the open file has (edited in Manage > Payees), and their cleanup. Was "Lists" with a categories count (Chris, 2026-12-04).
 private struct ListsSettings: View {
     let model: AppModel
     @State private var payees = 0
-    @State private var categories = 0
     @State private var confirmUnused = false
 
     var body: some View {
         Form {
             if model.file == nil {
-                Text("Open a file to see its lists.").foregroundStyle(.secondary)
+                Text("Open a file to see its payees.").foregroundStyle(.secondary)
             } else {
                 Section {
                     LabeledContent("Payees") { Text("^[\(payees) payee](inflect: true) remembered for autofill") }
-                    LabeledContent("Categories") { Text("^[\(categories) category](inflect: true)") }
                 } footer: {
-                    Text("Payees and Categories in the main window’s sidebar edit them.")
+                    Text("Manage > Payees edits them.")
                 }
                 // Moved here from under the Payees list (Chris, 2026-12-04); a row like Settings > Backup's Back up now.
                 // Runs once, when picked; nothing deletes payees in the background.
@@ -196,7 +194,6 @@ private struct ListsSettings: View {
         .task(id: model.revision) {
             guard let file = model.file else { return }
             payees = (try? file.payees(search: "").count) ?? 0
-            categories = (try? file.categories(search: "", filter: .all).filter { $0.kind != "transfer" }.count) ?? 0
         }
     }
 }

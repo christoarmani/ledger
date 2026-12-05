@@ -64,10 +64,8 @@ public sealed partial class SettingsView : UserControl, IFilePage
     void Reconciled_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowReconciled(ReconciledSwitch.IsOn); }
     void Closed_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowClosed(ClosedSwitch.IsOn); }
 
-    // ---- Lists, This file and About ----
+    // ---- Payees, This file and About ----
 
-    void Payees_Click(object sender, RoutedEventArgs e) => _window.OpenManage(ManageWindow.Payees);
-    void Categories_Click(object sender, RoutedEventArgs e) => _window.OpenManage(ManageWindow.Categories);
     void BackUp_Click(object sender, RoutedEventArgs e) => _window.BackUp_Click(sender, e);
     void Restore_Click(object sender, RoutedEventArgs e) => _window.Restore_Click(sender, e);
     void Show_Click(object sender, RoutedEventArgs e) => Notice.ShowInFolder(_file.Path());
@@ -75,7 +73,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
     void Import_Click(object sender, RoutedEventArgs e) => _window.Import_Click(sender, e);
 
     /// Asks which period, then deletes once, as one Undo step (Chris, 2026-12-04). Runs only from here; nothing deletes payees
-    /// in the background. In Settings > Lists, as on the Mac.
+    /// in the background. In Settings > Payees, as on the Mac.
     async void DeleteUnused_Click(object sender, RoutedEventArgs e)
     {
         uint[] periods = [12, 18, 24];
@@ -131,10 +129,6 @@ public sealed partial class SettingsView : UserControl, IFilePage
             var folder = _file.Setting("backup.folder");
             BackupRow.Description = (status.LastSuccess is { } d ? $"Last automatic backup {Format.Date(d)}" : "No automatic backup yet") + ". The last 30 are kept.";
             FolderRow.Description = folder ?? "None chosen";
-            var payees = _file.Payees("").Length;
-            PayeesText.Text = $"{Format.Count(payees, "payee", "payees")} remembered for autofill";
-            var categories = _file.Categories("", CategoryFilter.All).Count(c => c.Kind != "transfer");
-            CategoriesText.Text = Format.Count(categories, "category", "categories");
             _loading = true;
             Daily.IsOn = folder is not null;
             _loading = false;

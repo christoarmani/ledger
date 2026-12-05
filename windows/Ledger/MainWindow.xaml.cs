@@ -434,7 +434,7 @@ public sealed partial class MainWindow : Window
             $"Syncing can damage a Ledger file while it is open. Keep your file in a folder that isn't synced, such as the Ledger folder in your user folder. Backups can still go to any folder.",
             goAhead, "Choose Another Folder");
 
-    /// Launch and date-change jobs: scheduled entries and the daily backup. Delete Unused Payees runs only from Settings > Lists.
+    /// Launch and date-change jobs: scheduled entries and the daily backup. Delete Unused Payees runs only from Settings > Payees.
     async Task RunDailyTasks()
     {
         if (_file is null) return;
@@ -633,7 +633,7 @@ public sealed partial class MainWindow : Window
 
     void Manage_Click(object sender, RoutedEventArgs e) => OpenManage((string)((FrameworkElement)sender).Tag);
 
-    /// From the Manage menu and Settings > Lists: the one Manage window, at a page.
+    /// From the Manage menu: the one Manage window, at a page.
     internal void OpenManage(string page)
     {
         if (_file is not { } file) return;

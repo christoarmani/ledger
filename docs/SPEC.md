@@ -37,7 +37,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Accounts
 - Types: Checking, Savings, Credit Card, Cash.
-- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Edit Account… changes its name and type, and Move Accounts… (also in the File menu) changes several at once as one undo step (Chris, 2026-12-02, 2026-12-04); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Under the accounts, the sidebar shows Net Worth: the ending balances of the accounts listed, added up (credit cards count against it; closed accounts only while shown) (Chris, 2026-12-04). Scheduled, Payees and Categories are in a separate Manage window with a fixed list on the left, opened from the Manage menu (and on Windows from Settings > Lists); it closes with the file (Chris, 2026-12-04).
+- Left sidebar grouped by account type: Spending (checking and cash) / Savings / Credit; right-click → Edit Account… changes its name and type, and Move Accounts… (also in the File menu) changes several at once as one undo step (Chris, 2026-12-02, 2026-12-04); drag to reorder; shows the ending balance (includes post-dated entries) and last reconcile date; closed accounts hideable. Under the accounts, the sidebar shows Net Worth: the ending balances of the accounts listed, added up (credit cards count against it; closed accounts only while shown) (Chris, 2026-12-04). Scheduled, Payees and Categories are in a separate Manage window with a fixed list on the left, opened from the Manage menu; it closes with the file (Chris, 2026-12-04).
 
 ### Register (two-line)
 - Line 1: Date · Chk # · Payee · Payment · Clr · Deposit · Balance
@@ -85,7 +85,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Columns: Name, Category, Last Used, Last Amount (Chris, 2026-12-04).
 - Empty states: no payees at all → **No Payees**, "Payees are added as you enter transactions.", no button, filter box hidden (Possible Merges stays); a filter that matches nothing → the system's "No Results for …" search view (Chris, 2026-12-04).
 - Search, Edit, Delete, Merge/Rename. Last Used is right-aligned. Double-click edits; right-click → Edit, Merge/Rename or Delete. Merge/Rename has one box that searches the other payees: one of their names (in any capitals) merges into that payee, any other name renames, and the note and button say which. Possible Merges lists payees that look alike (capitals, punctuation, store numbers, one typing slip, extra words); picking a pair opens Merge/Rename filled in and never merges by itself. In Edit, Category has a drop-down arrow (see Categories) (Chris, 2026-12-02).
-- Delete Unused Payees… (Settings > Lists): asks which period, 12 / 18 / 24 months, and deletes the payees with no entries in that time, once. Nothing deletes payees in the background. Register entries keep their payee; Undo brings them back (Chris, 2026-12-04).
+- Delete Unused Payees… (Settings > Payees): asks which period, 12 / 18 / 24 months, and deletes the payees with no entries in that time, once. Nothing deletes payees in the background. Register entries keep their payee; Undo brings them back (Chris, 2026-12-04).
 - No Renaming Rules.
 
 ### Categories
