@@ -9,13 +9,13 @@ struct SearchResults: View {
 
     var body: some View {
         Table(hits) {
-            TableColumn("Date") { h in Text(Format.date(h.txn.date)) }.width(80).alignment(.trailing)
+            TableColumn("Date") { h in Text(Format.date(h.txn.date)) }.width(Col.date).alignment(.trailing)
             TableColumn("Account") { h in Text(h.accountName) }.width(min: 80, ideal: 120)
-            TableColumn("Chk #") { h in Text(h.txn.chkNo) }.width(56)
+            TableColumn("Chk #") { h in Text(h.txn.chkNo) }.width(Col.chk)
             TableColumn("Payee") { h in Text(h.txn.payee) }
             TableColumn("Memo") { h in Text(h.txn.memo) }
             TableColumn("Amount") { h in MoneyCell(h.txn.amountCents) }
-                .width(100)
+                .width(Col.amount)
         }
         .monospacedDigit()
         .contextMenu(forSelectionType: Int64.self) { _ in } primaryAction: { ids in
@@ -29,7 +29,7 @@ struct SearchResults: View {
         .safeAreaInset(edge: .bottom) {
             if !hits.isEmpty {
                 Text(hits.count == 1 ? "1 found" : "\(hits.count) found").foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing).padding(8).background(.bar)
+                    .frame(maxWidth: .infinity, alignment: .trailing).bottomBar()
             }
         }
         .task(id: "\(model.revision) \(query)") {

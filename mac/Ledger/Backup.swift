@@ -17,16 +17,11 @@ struct BackupSettings: View {
             } else {
                 Section {
                     LabeledContent("Last backup", value: status?.lastSuccess.map { d in
-                        Format.date(d) + (status?.lastSuccessTime.flatMap(Format.time).map { " at \($0)" } ?? "")
+                        Format.date(d) + (status?.lastSuccessTimeText.map { " at \($0)" } ?? "")
                     } ?? "Never")
-                    // A turned-off backup says so; the core has no warning for it.
-                    if folder == nil {
-                        // Same words as the sidebar warning that links here.
-                        Label("Backup not set up", systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).foregroundStyle(.orange)
-                    } else if let e = status?.lastError {
-                        Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                    } else if status?.warning == true {
-                        Label("No backup for more than 3 days", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    // The core's sentence, the same as the sidebar warning that links here (N9).
+                    if let p = status?.problem {
+                        Label(p, systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).foregroundStyle(.orange)
                     }
                 }
                 Section("Daily Automatic Backup") {
@@ -34,7 +29,7 @@ struct BackupSettings: View {
                         if !on { lastFolder = folder; setFolder(nil) } else if let lastFolder { setFolder(lastFolder) } else { chooseFolder() }
                     })) {
                         Text("Back up every day")
-                        Text("The last 30 backups are kept")
+                        Text(status?.keptNote ?? "")
                     }
                     LabeledContent {
                         Button("Choose…", action: chooseFolder)
@@ -178,39 +173,23 @@ struct ImportCheckView: View {
         }
     }
 
-    /// Title on the left, "Step 1 of 2" on the right, as in Lumenor's sheets.
+    /// The shared sheet title (N12) with "Step 1 of 2" at the far end, as in Lumenor's sheets.
     private func header(_ title: String, step: Int, back: (() -> Void)? = nil) -> some View {
-        HStack(spacing: 8) {
-            if let back {
-                Button(action: back) { Image(systemName: "chevron.left") }
-                    .buttonBorderShape(.circle)
-                    .help("Back")
-                    .accessibilityLabel("Back")
-                    // Taller than the title: centred on it without making the row taller, so the title
-                    // sits at the same height on both steps (as Lumenor's header does).
-                    .frame(height: 0)
-            }
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline)
-                Spacer()
-                Text("Step \(step) of 2").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            }
+        SheetTitle(title: title, back: back) {
+            Text("Step \(step) of 2").font(.caption).monospacedDigit().foregroundStyle(.secondary)
         }
     }
 
-    private var cancelButton: some View {
-        Button("Cancel", role: .cancel) {
-            if typed.values.contains(where: { !$0.isEmpty }) { confirmCancel = true } else { model.cancelImport() }
-        }
-        .keyboardShortcut(.cancelAction)
+    private func cancel() {
+        if typed.values.contains(where: { !$0.isEmpty }) { confirmCancel = true } else { model.cancelImport() }
     }
 
     @ViewBuilder private var balancesPage: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            header("Check Your Balances", step: 1)
-            Text("\(report.memorizedPayees) payees · \(report.categories) categories").foregroundStyle(.secondary)
-        }
-        .padding(20)
+        header("Check Your Balances", step: 1)
+        Text("\(report.memorizedPayees) payees · \(report.categories) categories").foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, underHeader)
         // A Grid, not a Table: a table cell's field needs a click to select the row first, and Tab stays in the row.
         ScrollViewReader { proxy in
         ScrollView {
@@ -253,23 +232,14 @@ struct ImportCheckView: View {
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
         }
         Divider().padding(.top, 12)
-        HStack {
+        // The field still being typed in is tidied too.
+        SheetFooter(main: "Continue", disabled: matched != accounts.count, cancel: cancel, action: { field.map(tidy); closedStep = true }) {
             Text("\(matched) of \(accounts.count) match").foregroundStyle(.secondary)
-            Spacer()
-            cancelButton
-            Button("Continue") { field.map(tidy); closedStep = true }  // the field still being typed in, too
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(matched != accounts.count)
         }
-        .padding(20)
     }
 
     /// After the balance check: a QIF export doesn't say which accounts are closed (as on Windows).
     @ViewBuilder private var closedPage: some View {
-        header("Which accounts are closed?", step: 2) { closedStep = false }
-            .padding([.horizontal, .top], 20)
-            .padding(.bottom, 12)
         Form {
             Section {
                 ForEach(accounts) { a in
@@ -286,20 +256,14 @@ struct ImportCheckView: View {
             }
         }
         .formStyle(.grouped)
+        .sheetHeader { header("Which accounts are closed?", step: 2) { closedStep = false } }
         Divider()
-        HStack {
-            Spacer()
-            cancelButton
-            Button("Done") {
-                let ids = closed
-                model.finishImport {
-                    if !ids.isEmpty { model.run { f in for id in ids { try f.setAccountClosed(id: id, closed: true) } } }
-                }
+        SheetFooter(main: "Done", cancel: cancel, action: {
+            let ids = closed
+            model.finishImport {
+                if !ids.isEmpty { model.run { f in for id in ids { try f.setAccountClosed(id: id, closed: true) } } }
             }
-            .keyboardShortcut(.defaultAction)
-            .buttonStyle(.borderedProminent)
-        }
-        .padding(20)
+        }) { EmptyView() }
     }
 }
 

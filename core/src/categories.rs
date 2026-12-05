@@ -103,6 +103,16 @@ impl Ledger {
 
     /// Deletes a category. If it's in use, `replacement` is required and every use is re-pointed to it.
     /// A category with subcategories can't be deleted (delete or move those first).
+    /// True when entries, schedules or payees use the category, so deleting it needs a replacement.
+    pub fn category_in_use(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM splits WHERE category_id = ?1) OR EXISTS(SELECT 1 FROM schedule_line_splits WHERE category_id = ?1)
+             OR EXISTS(SELECT 1 FROM payees WHERE memo_category_id = ?1)",
+            [id],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn delete_category(&mut self, id: i64, replacement: Option<i64>) -> Result<()> {
         if replacement == Some(id) {
             return invalid("replacement is the same category");

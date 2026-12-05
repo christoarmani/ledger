@@ -104,6 +104,9 @@ impl LedgerFile {
     pub fn ending_balance(&self, account_id: i64) -> Result<i64, Error> {
         self.l().ending_balance(account_id)
     }
+    pub fn net_worth(&self) -> Result<i64, Error> {
+        self.l().net_worth()
+    }
 
     // register
     pub fn register(&self, account_id: i64) -> Result<Vec<RegisterRow>, Error> {
@@ -264,6 +267,9 @@ impl LedgerFile {
     // categories
     pub fn categories(&self, search: String, filter: CategoryFilter) -> Result<Vec<CategoryRow>, Error> {
         self.l().categories(&search, filter)
+    }
+    pub fn category_in_use(&self, id: i64) -> Result<bool, Error> {
+        self.l().category_in_use(id)
     }
     pub fn create_category(&self, parent_id: Option<i64>, name: String, income: bool, description: String) -> Result<i64, Error> {
         self.l().create_category(parent_id, &name, income, &description)

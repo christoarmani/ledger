@@ -43,7 +43,7 @@ pub fn invalid<T>(msg: impl Into<String>) -> Result<T> {
 pub(crate) fn name_taken<T>(r: Result<T>, what: &str, name: &str) -> Result<T> {
     r.map_err(|e| match e {
         Error::Db(rusqlite::Error::SqliteFailure(f, _)) if f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE => {
-            Error::Invalid(format!("There's already {what} named {name}."))
+            Error::Invalid(format!("There’s already {what} named {name}."))
         }
         e => e,
     })
@@ -68,7 +68,7 @@ impl Ledger {
     pub fn create(path: impl AsRef<Path>) -> Result<Ledger> {
         let path = path.as_ref();
         if path.exists() {
-            return invalid(format!("{} already exists", path.display()));
+            return invalid("Choose a name that isn’t used yet.");
         }
         Self::open_inner(path, true)
     }

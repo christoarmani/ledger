@@ -37,22 +37,23 @@ struct PayeesView: View {
                     TableColumn("Name", value: \.name)
                     // Text left, numbers right, money at the edge like the register (Chris, 2026-12-04).
                     TableColumn("Category") { p in Text(p.isSplit ? RegisterState.splitText : RegisterState.categoryText(category: p.categoryId, transfer: p.transferAccountId, categoryNames, transferNames)) }
-                    TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(80).alignment(.trailing)
+                    TableColumn("Last Used") { p in Text(p.lastUsedOn.map { Format.date($0) } ?? "") }.width(Col.date).alignment(.trailing)
                     TableColumn("Last Amount") { p in
                         MoneyCell(p.amountCents)
                     }
-                    .width(110)
+                    .width(Col.amount)
                 }
                 .monospacedDigit()
                 .contextMenu(forSelectionType: Int64.self) { ids in
                     if let p = payees.first(where: { ids.contains($0.id) }) {
-                        Button("Edit") { editing = p }
-                        Button("Merge/Rename") { merging = Merging(payee: p, into: nil) }
+                        Button("Edit…") { editing = p }
+                        Button("Merge/Rename…") { merging = Merging(payee: p, into: nil) }
                         Button("Delete", role: .destructive) { deleting = p }
                     }
                 } primaryAction: { ids in
                     editing = payees.first { ids.contains($0.id) }
                 }
+                .onDeleteCommand { deleting = payees.first { $0.id == selection } }  // the Delete key asks, as the menu's Delete does (N18)
             }
         }
         .task(id: model.revision) { await reload() }
@@ -64,11 +65,9 @@ struct PayeesView: View {
         }
         .sheet(item: $editing) { PayeeEditSheet(model: model, payee: $0, categoryNames: categoryNames, transferNames: transferNames, boxNames: boxNames) }
         .sheet(item: $merging) { PayeeMergeSheet(model: model, payee: $0.payee, suggested: $0.into) }
-        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(isSet: $deleting),
-                            presenting: deleting) { d in
-            Button("Delete", role: .destructive) { model.run { try $0.deletePayee(id: d.id) } }
-        } message: { _ in
-            Text("It's removed from the autofill list. Register entries keep this payee.")
+        .deleteDialog(deleting?.name ?? "", isPresented: Binding(isSet: $deleting), presenting: deleting,
+                      message: "It’s removed from the autofill list. Register entries keep this payee.") { d in
+            model.run { try $0.deletePayee(id: d.id) }
         }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
@@ -224,6 +223,8 @@ struct CategoriesView: View {
     @State private var editing: CategoryRow?
     @State private var creating = false
     @State private var deleting: CategoryRow?
+    /// A category in use, after the delete question: its replacement is picked in a sheet.
+    @State private var replacing: CategoryRow?
     /// False until the first load, so an empty file's zero state doesn't flash on a full one.
     @State private var loaded = false
     /// The Hidden section at the bottom: open until closed, then remembered (Chris, 2026-12-04).
@@ -284,6 +285,8 @@ struct CategoriesView: View {
             } else if loaded && rows.isEmpty {
                 ContentUnavailableView {
                     Label(filter == .income ? "No Income Categories" : "No Expense Categories", systemImage: "folder")
+                } description: {
+                    Text(filter == .income ? "Income categories you add are listed here." : "Expense categories you add are listed here.")
                 } actions: {
                     newButton
                 }
@@ -294,7 +297,17 @@ struct CategoriesView: View {
         .task(id: "\(model.revision) \(search) \(String(describing: filter))") { reload() }
         .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: all.filter { $0.depth < 3 }, parentId: selection) }
         .sheet(item: $editing) { CategorySheet(model: model, category: $0, parents: [], parentId: nil) }
-        .sheet(item: $deleting) { c in CategoryDeleteSheet(model: model, category: c, others: all.filter { $0.id != c.id }) }
+        // The same question as every delete; one in use then asks for its replacement in the sheet.
+        .deleteDialog(deleting?.fullName ?? "", isPresented: Binding(isSet: $deleting), presenting: deleting,
+                      message: "If entries, schedules or payees use it, you choose a category to put in its place.") { c in
+            guard let file = model.file else { return }
+            do {
+                if try file.categoryInUse(id: c.id) { replacing = c } else { model.run { try $0.deleteCategory(id: c.id, replacement: nil) } }
+            } catch {
+                model.alert = AppModel.message(error)
+            }
+        }
+        .sheet(item: $replacing) { c in CategoryDeleteSheet(model: model, category: c, others: all.filter { $0.id != c.id }) }
         .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
         .toolbar {
             // Nothing to filter in a file with no categories.
@@ -327,7 +340,7 @@ struct CategoriesView: View {
     private var table: some View {
         Table(of: Node.self, selection: $selection) {
             TableColumn("Name") { n in nameCell(n) }
-            TableColumn("Type") { n in cell(n.row?.kind.capitalized ?? "", n) }.width(80)
+            TableColumn("Type") { n in cell(n.row?.kind.capitalized ?? "", n) }.width(Col.type)
             TableColumn("Description") { n in cell(n.row?.description ?? "", n) }
         } rows: {
             OutlineGroup(nodes, children: \.children) { TableRow($0) }
@@ -339,7 +352,7 @@ struct CategoriesView: View {
         }
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let c = rows.first(where: { ids.contains($0.id) }) {
-                Button("Edit") { editing = c }
+                Button("Edit…") { editing = c }
                 Button(c.hidden ? "Unhide" : "Hide") {
                     model.run { try $0.editCategory(id: c.id, name: c.name, income: c.kind == "income", description: c.description, hidden: !c.hidden) }
                 }
@@ -349,6 +362,7 @@ struct CategoriesView: View {
         } primaryAction: { ids in
             editing = rows.first { ids.contains($0.id) }
         }
+        .onDeleteCommand { deleting = rows.first { $0.id == selection } }  // the Delete key asks, as the menu's Delete does (N18)
     }
 
     private func reload() {

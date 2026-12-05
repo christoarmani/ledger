@@ -116,7 +116,7 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("Appearance") {
+            Section {  // no heading: the picker's own label says Appearance (N16)
                 Picker("Appearance", selection: $appearance) {
                     Text("System").tag(AppearancePreference.system)
                     Text("Light").tag(AppearancePreference.light)
@@ -190,7 +190,7 @@ private struct ListsSettings: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog("Delete payees you haven't used in…", isPresented: $confirmUnused) {
+        .confirmationDialog("Delete payees you haven’t used in…", isPresented: $confirmUnused) {
             ForEach([12, 18, 24], id: \.self) { months in
                 Button("\(months) Months") { deleteUnused(months) }
             }

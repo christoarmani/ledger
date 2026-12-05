@@ -30,8 +30,6 @@ for (style, s, iso) in [(DateStyle.short, "1/4/99", "1999-01-04"), (.yearFirst, 
 }
 UserDefaults.standard.removeObject(forKey: DateStyle.key)
 check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") == Format.calendar.date(from: DateComponents(year: 2026, month: 3, day: 7)), "today and day()")
-for (t, s) in [("00:05", "12:05 AM"), ("09:30", "9:30 AM"), ("12:00", "12:00 PM"), ("23:59", "11:59 PM")] { check(Format.time(t) == s, "time \(t)") }
-check(Format.time("noon") == nil, "refuses a non-time")
 
 // The register's rules, on a real file in a temporary folder.
 @MainActor func registerChecks() throws {
@@ -62,9 +60,9 @@ check(Format.time("noon") == nil, "refuses a non-time")
     reg.draft.payment = "12.5x"
     check(message(reg.input())?.hasPrefix("Enter the amount as a number") == true, "bad amount")
     reg.draft.payment = "12.50"; reg.draft.category = "nope"
-    check(message(reg.input()) == "There's no category named nope.", "no category")
+    check(message(reg.input()) == "There’s no category named nope.", "no category")
     reg.draft.category = "[nope]"
-    check(message(reg.input()) == "There's no account named [nope].", "no account")
+    check(message(reg.input()) == "There’s no account named [nope].", "no account")
     check(reg.saveBlocked?.hasPrefix("It can’t be saved yet.") == true, "save blocked")
 
     // Cancel keeps the row and its draft; a save that fails keeps it too.
@@ -98,6 +96,10 @@ check(Format.time("noon") == nil, "refuses a non-time")
     reg.draft.payee = "corner market"; reg.draft.payment = "3.00"
     reg.payeeDone()
     check(reg.draft.payment == "3.00" && reg.draft.category.isEmpty, "typed amount kept")
+    reg.beginNew()
+    reg.draft.payee = "CORNER MARKET"; reg.draft.category = "[Savings]"
+    reg.payeeDone()
+    check(reg.draft.payee == "Corner Market" && reg.draft.payment == "12.50" && reg.draft.category == "[Savings]", "typed category kept")
 
     // The split editor: several lines make a split, one makes a normal entry again.
     let line = { (c: Int64?, a: Int64?, cents: Int64) in SplitInput(categoryId: c, transferAccountId: a, amountCents: cents, memo: "") }

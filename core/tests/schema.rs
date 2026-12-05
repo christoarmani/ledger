@@ -21,7 +21,17 @@ fn create_open_roundtrip_and_migration_idempotent() {
     drop(l);
     let l = Ledger::open(&p).unwrap();
     assert_eq!(l.schema_version().unwrap(), 4);
-    assert!(Ledger::create(&p).is_err(), "create must not overwrite");
+    match Ledger::create(&p) {
+        Err(Error::Invalid(m)) => assert_eq!(m, "Choose a name that isn’t used yet.", "no path in the message"),
+        other => panic!("create must not overwrite: {:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn core_version_follows_the_file_format() {
+    let (_d, p) = tmp();
+    let v = Ledger::create(&p).unwrap().schema_version().unwrap();
+    assert!(ledger_core::ffi::core_version().starts_with(&format!("0.{v}.")), "a new migration bumps the core version in core/Cargo.toml (N23)");
 }
 
 #[test]

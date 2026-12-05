@@ -123,7 +123,7 @@ struct ScheduledView: View {
     /// On All, Go to Transaction means what the schedule made last; a Group made several.
     @ViewBuilder private func allMenu(_ s: Schedule) -> some View {
         let made = (try? model.file?.scheduleLastEntries(id: s.id)) ?? []
-        Button("Edit") { editing = s }
+        Button("Edit…") { editing = s }
         if made.count > 1 {
             Menu("Go to Transaction") {
                 ForEach(made) { t in goItem("\(t.payee)  \(Format.money(t.amountCents))", t) }
@@ -188,15 +188,15 @@ struct ScheduledView: View {
                     TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
                     TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
                     TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
-                    TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(56)
+                    TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(Col.type)
                     TableColumn("Method") { t in Text(Self.method(makers[t.id]?.input.kind ?? "")) }.width(80)
-                    TableColumn("Date") { t in Text(Format.date(t.date)) }.width(80).alignment(.trailing)
-                    TableColumn("Payment") { t in MoneyCell(t.amountCents < 0 ? -t.amountCents : nil) }.width(90)
-                    TableColumn("Deposit") { t in MoneyCell(t.amountCents > 0 ? t.amountCents : nil) }.width(90)
+                    TableColumn("Date") { t in Text(Format.date(t.date)) }.width(Col.date).alignment(.trailing)
+                    TableColumn("Payment") { t in MoneyCell(t.amountCents < 0 ? -t.amountCents : nil) }.width(Col.amount)
+                    TableColumn("Deposit") { t in MoneyCell(t.amountCents > 0 ? t.amountCents : nil) }.width(Col.amount)
                 }
                 .contextMenu(forSelectionType: Txn.ID.self) { ids in
                     if let t = entered?.transactions.first(where: { ids.contains($0.id) }) {
-                        Button("Edit") { editing = makers[t.id] }.disabled(makers[t.id] == nil)
+                        Button("Edit…") { editing = makers[t.id] }.disabled(makers[t.id] == nil)
                         goItem("Go to Transaction", t)
                     }
                 } primaryAction: { ids in
@@ -208,7 +208,7 @@ struct ScheduledView: View {
                     LabeledContent("Payments", value: Format.money(-(entered?.paymentsCents ?? 0)))
                     LabeledContent("Deposits", value: Format.money(entered?.depositsCents ?? 0))
                 }
-                .padding(12)
+                .bottomBar()
             }
         }
         .monospacedDigit()
@@ -233,11 +233,11 @@ struct ScheduledView: View {
                 }
             }
             TableColumn("Pay To/Receive From") { r in if let s = r.schedule { cell(Self.payee(s.input), s) } }
-            TableColumn("Type") { r in if let s = r.schedule { cell(s.input.kind.capitalized, s) } }.width(56)
+            TableColumn("Type") { r in if let s = r.schedule { cell(s.input.kind.capitalized, s) } }.width(Col.type)
             TableColumn("Frequency") { r in if let s = r.schedule { cell(ScheduleEditor.frequencyName(s.input.frequency), s) } }.width(96)
-            TableColumn("Next Due") { r in if let s = r.schedule { cell(Format.date(s.input.nextDue), s) } }.width(80).alignment(.trailing)
-            TableColumn("Payment") { r in if let s = r.schedule { MoneyCell(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(90)
-            TableColumn("Deposit") { r in if let s = r.schedule { MoneyCell(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(90)
+            TableColumn("Next Due") { r in if let s = r.schedule { cell(Format.date(s.input.nextDue), s) } }.width(Col.date).alignment(.trailing)
+            TableColumn("Payment") { r in if let s = r.schedule { MoneyCell(s.amountCents < 0 ? -s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(Col.amount)
+            TableColumn("Deposit") { r in if let s = r.schedule { MoneyCell(s.amountCents > 0 ? s.amountCents : nil).foregroundStyle(s.input.active ? .primary : .secondary) } }.width(Col.amount)
         } rows: {
             ForEach(schedules.filter(\.input.active).map { Row(schedule: $0) }) { TableRow($0) }
             if !paused.isEmpty {
@@ -252,6 +252,7 @@ struct ScheduledView: View {
         } primaryAction: { ids in
             editing = schedules.first { ids.contains($0.id) }
         }
+        .onDeleteCommand { deleting = schedules.first { $0.id == selectedSchedule } }  // the Delete key asks, as the menu's Delete does (N18)
     }
 
     /// Paused schedules are greyed out.
@@ -335,7 +336,7 @@ struct ScheduleEditor: View {
     private var open: [Account] { model.accounts.filter { !$0.closed } }
 
     var body: some View {
-        FormSheet(title: schedule == nil ? "New Schedule" : "Edit Schedule", width: 640, error: error, main: "Save", action: save) {
+        FormSheet(title: schedule == nil ? "New Schedule" : "Edit Schedule", width: 640, error: error, main: schedule == nil ? "Create" : "Save", action: save) {
             TextField("Name", text: $name)
             Picker("Type", selection: $kind) {
                 Text("Bill").tag("bill")
@@ -367,7 +368,7 @@ struct ScheduleEditor: View {
                             SuggestField(title: "Category", text: $l.category, names: boxNames[l.account]?.all ?? [], pick: boxNames[l.account]?.pick ?? [],
                                          parts: true, prompt: Text(l.keptSplits == nil ? "" : RegisterState.splitText))
                                 .labelsHidden().disabled(l.keptSplits != nil)
-                            TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().moneyField($l.amount).frame(width: 96).multilineTextAlignment(.trailing)
+                            TextField("Amount", text: $l.amount, prompt: Text("0.00")).labelsHidden().moneyField($l.amount).frame(width: Col.amount).multilineTextAlignment(.trailing)
                                 .disabled(l.keptSplits != nil)
                         }
                     }
@@ -511,17 +512,13 @@ extension View {
             }
         } message: {
             if let c = ask.wrappedValue {
-                Text("This schedule was due on \(Format.date(c.input.nextDue)) and hasn't been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.input, today: c.today))).")
+                Text("This schedule was due on \(Format.date(c.input.nextDue)) and hasn’t been entered since. Resume From Today skips the missed entries; the next one is \(Format.date(scheduleDueFrom(s: c.input, today: c.today))).")
             }
         }
     }
 
     /// "Delete “Rent”?" for a schedule, from the list's menu and from the editor.
     func deleteScheduleDialog<T>(name: String, isPresented: Binding<Bool>, presenting: T?, delete: @escaping (T) -> Void) -> some View {
-        confirmationDialog("Delete “\(name)”?", isPresented: isPresented, presenting: presenting) { d in
-            Button("Delete Schedule", role: .destructive) { delete(d) }
-        } message: { _ in
-            Text("Entries it already made stay in the registers.")
-        }
+        deleteDialog(name, isPresented: isPresented, presenting: presenting, message: "Entries it already made stay in the registers.", delete: delete)
     }
 }

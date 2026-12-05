@@ -45,8 +45,8 @@ struct LedgerApp: App {
                 if let file = model.file {
                     MainView(model: model).id(ObjectIdentifier(file))  // nothing picked in one file carries over to the next
                 } else {
+                    // The same minimum size as with a file open (N16).
                     FirstRunView(model: model).textControlSize()
-                        .frame(minWidth: 1000, minHeight: 600)
                 }
             }
             .font(TextSize.body(textSize))
@@ -66,7 +66,7 @@ struct LedgerApp: App {
                 Button(s.goAhead, action: s.then)
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("Syncing can damage a Ledger file. A folder that isn't synced, like Ledger in your home folder, is safer.")
+                Text("Syncing can damage a Ledger file. A folder that isn’t synced, like Ledger in your home folder, is safer.")
             }
             .modelAlert(model, window: "main")
         }
@@ -105,13 +105,19 @@ struct LedgerApp: App {
                 Toggle("Show Reconciled Dates", isOn: $showReconciled)
                 Toggle("Show Closed Accounts", isOn: $showClosed)
             }
+            CommandMenu("Account") { AccountMenu(typing: model.typing) }
             CommandMenu("Manage") { ManageMenu(model: model) }
             CommandGroup(replacing: .undoRedo) {
                 // Named after the change in the file, greyed when there is none. While typing it may undo the typing, so it is plain "Undo".
                 Button(model.typing || model.undoLabel?.isEmpty != false ? "Undo" : "Undo \(model.undoLabel ?? "")") {
-                    // Typing in a field undoes there first; otherwise undo the last saved change in the file.
-                    if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
-                        um.undo()
+                    // While a field is being typed in, Undo stays in the field and stops there (N4); otherwise it undoes
+                    // the last saved change in the file.
+                    if model.typing {
+                        if let um = NSApp.keyWindow?.firstResponder?.undoManager, um.canUndo, NSApp.keyWindow?.firstResponder is NSTextView {
+                            um.undo()
+                        } else {
+                            NSSound.beep()
+                        }
                     } else {
                         let undo = {
                             model.run { file in
@@ -137,7 +143,7 @@ struct LedgerApp: App {
                 if let file = model.file {
                     ManageView(model: model).id(ObjectIdentifier(file))
                 } else {
-                    ContentUnavailableView("No File Open", systemImage: "doc")
+                    ContentUnavailableView("No File Open", systemImage: "doc", description: Text("Open a file in the main window."))
                 }
             }
             .id(dateStyle)  // rebuilt so every date follows Settings > Date format
@@ -151,7 +157,7 @@ struct LedgerApp: App {
         .commandsRemoved()  // opens from the Manage menu, not the Window menu
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
-            if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle).modelAlert(model, window: "reconcile") }
+            if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle).font(TextSize.body(textSize)).modelAlert(model, window: "reconcile") }
         }
         .restorationBehavior(.disabled)
 

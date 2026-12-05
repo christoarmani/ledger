@@ -258,11 +258,11 @@ pub(crate) fn validate(c: &Connection, input: &TxnInput) -> Result<()> {
     }
     for s in &input.splits {
         if s.category_id.is_some() && s.transfer_account_id.is_some() {
-            return invalid("a split can't have both a category and a transfer");
+            return invalid("a split can’t have both a category and a transfer");
         }
         if let Some(a) = s.transfer_account_id {
             if a == input.account_id {
-                return invalid("a transfer can't go to its own account");
+                return invalid("a transfer can’t go to its own account");
             }
             account_exists(c, a)?;
         }
@@ -578,6 +578,17 @@ impl Ledger {
     /// Ending balance: every entry, post-dated ones included.
     pub fn ending_balance(&self, account_id: i64) -> Result<i64> {
         balance(&self.conn, "", [account_id])
+    }
+
+    /// The sidebar's Net Worth: every open account's ending balance added up (credit cards count against it).
+    /// Closed accounts never count, shown or not (Chris, N6).
+    pub fn net_worth(&self) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT ifnull(sum(s.amount_cents), 0) FROM splits s JOIN transactions t ON t.id = s.transaction_id
+             JOIN accounts a ON a.id = t.account_id WHERE a.closed = 0",
+            [],
+            |r| r.get(0),
+        )?)
     }
 
     /// Balance of entries dated on or before `date`.

@@ -23,6 +23,7 @@ extension View {
     func textControlSize() -> some View { modifier(TextControlSize()) }
 }
 
+/// One width per column in every register and table (N13); dates and money are right-aligned everywhere.
 enum Col {
     static var date: CGFloat { 92 * TextSize.scale }
     static var chk: CGFloat { 56 * TextSize.scale }
@@ -30,6 +31,8 @@ enum Col {
     static var clr: CGFloat { 44 * TextSize.scale }
     static var balance: CGFloat { 104 * TextSize.scale }
     static var category: CGFloat { 220 * TextSize.scale }
+    /// Bill / Income / Expense in the Scheduled and Categories tables.
+    static var type: CGFloat { 80 * TextSize.scale }
     /// How far a rounded-border field sets its text in from its edges (measured at Medium, 2026-12-04). The header and
     /// read rows inset their text by the same, so a value lines up with the field it is edited in.
     static let inset: CGFloat = 6
@@ -93,17 +96,20 @@ struct ReadRow: View {
         let reconciled = t.cleared == .reconciled
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
+                Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .trailing)
                 if showsChk { Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
                 Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
+                    .accessibilityLabel("Payment \(Format.money(-t.amountCents))").accessibilityHidden(t.amountCents >= 0)  // VoiceOver says which column (N18)
                 // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
                 ClrMenu(selection: Binding(get: { t.cleared }, set: setCleared), bordered: false)
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
+                    .accessibilityLabel("Deposit \(Format.money(t.amountCents))").accessibilityHidden(t.amountCents <= 0)
                     // Deposits in green, as in Quicken, dimmed like the rest of a reconciled row; or the row's own color (Chris 2026-12-04).
                     .foregroundStyle(greenDeposits ? AnyShapeStyle(reconciled ? AnyShapeStyle(.green.secondary) : AnyShapeStyle(.green))
                                                    : AnyShapeStyle(reconciled ? .secondary : .primary))
                 Text(Format.money(row.balanceCents)).frame(width: Col.balance, alignment: .trailing)
+                    .accessibilityLabel("Balance \(Format.money(row.balanceCents))")
                     .foregroundStyle(row.balanceCents < 0 ? .red : reconciled ? .secondary : .primary)
             }
             .foregroundStyle(reconciled ? .secondary : .primary)  // greyed, like paused schedules and hidden categories
@@ -124,7 +130,7 @@ extension View {
     /// A mistake in this field, in a popover next to it (inline errors, SPEC Messages). Nothing to dismiss: typing clears it.
     func fieldError(_ reg: RegisterState, _ field: Field) -> some View {
         popover(isPresented: Binding(get: { reg.fieldError?.field == field }, set: { if !$0 { reg.fieldError = nil } }), arrowEdge: .bottom) {
-            Text(reg.fieldError?.message ?? "").padding()
+            Text(reg.fieldError?.message ?? "").padding(12)  // every popover's padding (N16)
         }
     }
 }
@@ -134,7 +140,7 @@ struct RegisterHeader: View {
     var showsChk = true
     var body: some View {
         HStack(spacing: 8) {
-            Text("Date").padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .leading)
+            Text("Date").padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .trailing)
             if showsChk { Text("Chk #").padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
             Text("Payee").padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
             Text("Payment").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
@@ -161,7 +167,7 @@ struct EditRow: View {
         let split = reg.draft.keptSplits != nil
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                TextField("Date", text: $reg.draft.date).frame(width: Col.date).focused($focus, equals: .date).fieldError(reg, .date)
+                TextField("Date", text: $reg.draft.date).frame(width: Col.date).multilineTextAlignment(.trailing).focused($focus, equals: .date).fieldError(reg, .date)
                     .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in shiftDate(k.characters); return .handled }
                 if reg.showsChk {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
@@ -218,6 +224,8 @@ struct RegisterView: View {
     let transfer: () -> Void
     /// A change the core refused because the entry is reconciled; retried with allowReconciled on confirm.
     @State private var guarded: Guarded?
+    /// The entry the delete question is about (N14).
+    @State private var deletingEntry: RegisterLine?
     @State private var splitting = false
     @State private var reconciling = false
     /// Relabel's Filter: a magnifier in the toolbar opens the field in a popover (Chris, 2026-12-04), so it can sit left of the actions.
@@ -235,6 +243,11 @@ struct RegisterView: View {
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: reg.payeeDone, onSplit: { splitting = true }) },
                               open: open, cancel: cancel, menu: menu, setCleared: setCleared)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
+                    // A filter that matches nothing says so, as Search and the Manage pages do (N15).
+                    .overlay {
+                        let f = reg.appliedFilter.trimmingCharacters(in: .whitespaces)
+                        if reg.shown.isEmpty, reg.editing == nil, !f.isEmpty { ContentUnavailableView.search(text: f) }
+                    }
                     // Runs up under the toolbar, so macOS 26 draws its scroll edge over the rows and the header, like Relabel.
                     .ignoresSafeArea(.container, edges: .top)
             }
@@ -265,7 +278,12 @@ struct RegisterView: View {
                     openWindow(id: "reconcile", value: reg.accountId)
                 }
             }
-            .confirmationDialog("This entry is reconciled.", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
+            .deleteDialog(deletingEntry?.payee ?? "", isPresented: Binding(isSet: $deletingEntry), presenting: deletingEntry,
+                          message: "Edit > Undo brings it back.") { t in
+                guard let file = model.file else { return }
+                change(t) { try file.deleteTransaction(id: t.id, allowReconciled: $0) }
+            }
+            .confirmationDialog("This entry is reconciled", isPresented: Binding(get: { guarded != nil }, set: { if !$0 { guarded = nil } })) {
                 Button("Change It Anyway") { if let g = guarded { guarded = nil; attempt(g.change, allow: true, then: g.then) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -294,23 +312,35 @@ struct RegisterView: View {
                 }
                 ToolbarGap()
                 ToolbarItem {
-                    Button("Reconcile…", systemImage: "checkmark.circle") {
-                        // An unfinished reconcile (Finish Later) resumes at the ticking step.
-                        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
-                            openWindow(id: "reconcile", value: reg.accountId)
-                        } else {
-                            reconciling = true
-                        }
-                    }
-                    .help("Reconcile")
+                    Button("Reconcile…", systemImage: "checkmark.circle", action: reconcile)
+                        .help("Reconcile")
                 }
                 ToolbarGap()
                 ToolbarItem {
-                    Button("New Entry", systemImage: "plus") { close { reg.beginNew() } }
-                        .keyboardShortcut("n")
+                    Button("New Entry", systemImage: "plus", action: newEntry)  // ⌘N is in the Account menu
                         .help("New Entry")
                 }
             }
+            .focusedSceneValue(\.accountActions, AccountActions(
+                newEntry: newEntry, transfer: canTransfer ? transfer : nil, reconcile: reconcile,
+                entry: reg.allAccounts ? nil : reg.shown.first { $0.id == reg.selected },
+                setCleared: setCleared, toggleVoid: toggleVoid, delete: { deletingEntry = $0 }))
+    }
+
+    private func newEntry() { close { reg.beginNew() } }
+
+    private func reconcile() {
+        // An unfinished reconcile (Finish Later) resumes at the ticking step.
+        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
+            openWindow(id: "reconcile", value: reg.accountId)
+        } else {
+            reconciling = true
+        }
+    }
+
+    private func toggleVoid(_ t: RegisterLine) {
+        guard let file = model.file else { return }
+        change(t) { try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) }
     }
 
     private var filterButton: some View {
@@ -418,14 +448,60 @@ struct RegisterView: View {
     }
 
     private func menu(_ row: RegisterLine) -> [(String, () -> Void)] {
-        guard let file = model.file else { return [] }
+        guard model.file != nil else { return [] }
         let t = row
-        func change(_ c: @escaping (Bool) throws -> Void) { self.change(t, c) }
         return [
             ("Edit", { open(t.id) }),
-            (t.isVoid ? "Unvoid" : "Void", { change { try file.setVoid(id: t.id, isVoid: !t.isVoid, allowReconciled: $0) } }),
-            ("Delete", { change { try file.deleteTransaction(id: t.id, allowReconciled: $0) } }),
+            (t.isVoid ? "Unvoid" : "Void", { toggleVoid(t) }),
+            ("Delete", { deletingEntry = t }),
         ]
+    }
+}
+
+/// What the Account menu does in the register on screen (N18).
+struct AccountActions {
+    let newEntry: () -> Void
+    /// Nil when there is nothing to transfer to.
+    let transfer: (() -> Void)?
+    let reconcile: () -> Void
+    /// The selected entry, if any.
+    let entry: RegisterLine?
+    let setCleared: (RegisterLine, Cleared) -> Void
+    let toggleVoid: (RegisterLine) -> Void
+    let delete: (RegisterLine) -> Void
+}
+
+extension FocusedValues {
+    @Entry var accountActions: AccountActions?
+}
+
+/// The Account menu (N18): the register's toolbar actions and its right-click menu, with keys.
+struct AccountMenu: View {
+    /// A field of the open row has the cursor.
+    let typing: Bool
+    @FocusedValue(\.accountActions) private var a
+
+    var body: some View {
+        let t = a?.entry
+        Button("New Entry") { run { a?.newEntry() } }.keyboardShortcut("n").disabled(a == nil)
+        Button("Transfer Money…") { run { a?.transfer?() } }.keyboardShortcut("t").disabled(a?.transfer == nil)
+        Button("Reconcile…") { run { a?.reconcile() } }.keyboardShortcut("r").disabled(a == nil)
+        Divider()
+        // Reconciled entries are changed in Reconcile, or from the Clr menu, which asks first.
+        Button(t?.cleared == .cleared ? "Mark Uncleared" : "Mark Cleared") {
+            run { if let t { a?.setCleared(t, t.cleared == .cleared ? .none : .cleared) } }
+        }
+        .keyboardShortcut("k").disabled(t == nil || t?.cleared == .reconciled)
+        Button(t?.isVoid == true ? "Unvoid" : "Void") { run { if let t { a?.toggleVoid(t) } } }
+            .keyboardShortcut("v", modifiers: [.command, .shift]).disabled(t == nil)
+        // Not while typing, where ⌘⌫ deletes to the start of the line.
+        Button("Delete Entry") { run { if let t { a?.delete(t) } } }
+            .keyboardShortcut(.delete).disabled(t == nil || typing)
+    }
+
+    /// Not while a sheet or question is open on a window: it comes first.
+    private func run(_ action: () -> Void) {
+        if NSApp.windows.contains(where: { $0.attachedSheet != nil }) { NSSound.beep() } else { action() }
     }
 }
 

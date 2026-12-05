@@ -40,7 +40,9 @@ struct ReconcileStartSheet: View {
                 TextField("Prior balance", text: $prior).moneyField($prior)
                 TextField("Ending balance", text: $ending).moneyField($ending)
                 Section("Optional") {
-                    lineFields("Interest earned", $intAmount, $intDate, $intCategory)
+                    // A credit card's interest is a charge; the core subtracts it there (N2).
+                    lineFields(model.accounts.first { $0.id == accountId }?.kind == .credit ? "Interest charged" : "Interest earned",
+                               $intAmount, $intDate, $intCategory)
                     lineFields("Service charge", $scAmount, $scDate, $scCategory)
                 }
             }
@@ -53,12 +55,12 @@ struct ReconcileStartSheet: View {
             }
         }
         .onAppear(perform: load)
-        .confirmationDialog("The prior balance doesn't match", isPresented: Binding(isSet: $openingOff)) {
+        .confirmationDialog("The prior balance doesn’t match", isPresented: Binding(isSet: $openingOff)) {
             Button("Add Adjustment") { start(adjustOpening: true) }
             Button("Continue Without") { start(adjustOpening: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Ledger's reconciled entries are \(Format.money(openingOff ?? 0)) off the statement's prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.")
+            Text("Ledger’s reconciled entries are \(Format.money(openingOff ?? 0)) off the statement’s prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.")
         }
     }
 
@@ -147,7 +149,7 @@ struct ReconcileStartSheet: View {
         var cat: Int64?
         if !category.isEmpty {
             guard let c = maps.2[category.trimmingCharacters(in: .whitespaces).lowercased()] else {
-                error = "There's no category named \(category)."; return .bad
+                error = "There’s no category named \(category)."; return .bad
             }
             cat = c
         }
@@ -176,6 +178,8 @@ struct ReconcileWindow: View {
     @State private var offerAdjustment = false
     /// The open session, while its details are being corrected.
     @State private var details: ReconcileSession?
+    /// The entry the delete question is about (N14).
+    @State private var deletingEntry: Txn?
     @State private var error: String?
     /// Each table's selection; the right-click menu needs one.
     @State private var selectedPayments = Set<Int64>()
@@ -188,21 +192,29 @@ struct ReconcileWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Reconcile: \(accountName)").font(.headline)
-                Spacer()
-                if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
-                Button("Statement Details…") { details = session }.disabled(session == nil)
-                Button("Mark All", action: markAll)
+            // The shared sheet title and footer (N12).
+            SheetTitle(title: "Reconcile: \(accountName)") {
+                HStack {
+                    if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
+                    Button("Statement Details…") { details = session }.disabled(session == nil)
+                    Button("Mark All", action: markAll)
+                }
+                .fixedSize()
             }
-            .padding(20)
+            .padding(.bottom, underHeader)
             HStack(alignment: .top, spacing: 12) {
                 column("Payments and Checks", payments, $selectedPayments)
                 column("Deposits", deposits, $selectedDeposits)
             }
             .padding(.horizontal, 20)
             Divider().padding(.top, 12)
-            HStack(spacing: 0) {
+            // 24 between the totals and the buttons, as between the totals, so 1,000,000.00 fits at the minimum width.
+            SheetFooter(main: "Done", cancel: {
+                error = model.tried { try $0.cancelReconcile(accountId: accountId) }
+                if error == nil { dismiss() }
+            }, escCancels: false, other: ("Finish Later", { dismiss() }), gap: 24, action: {
+                if status?.differenceCents == 0 { finish(adjust: false) } else { offerAdjustment = true }
+            }) {
                 HStack(spacing: 24) {
                 if let s = status {
                     LabeledContent("Cleared Balance", value: Format.money(s.clearedBalanceCents)).fixedSize()
@@ -213,26 +225,10 @@ struct ReconcileWindow: View {
                     .fixedSize()  // like the two beside it, or a long difference wraps
                 }
                 }
-                // 24 between the totals and the buttons, as between the totals, so 1,000,000.00 fits at the minimum width.
-                Spacer(minLength: 24)
-                // Their own stack, so the buttons keep SheetFooter's spacing instead of the totals' 24.
-                HStack {
-                    Button("Cancel", role: .cancel) {
-                        error = model.tried { try $0.cancelReconcile(accountId: accountId) }
-                        if error == nil { dismiss() }
-                    }
-                    Button("Finish Later") { dismiss() }
-                    Button("Done") {
-                        if status?.differenceCents == 0 { finish(adjust: false) } else { offerAdjustment = true }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                }
-                .fixedSize()  // never cut to "Finish…" by long totals
             }
             .monospacedDigit()
-            .padding(20)
         }
+        .textControlSize()  // View > Text Size, like every other window (N11)
         .frame(minWidth: 920, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
@@ -240,9 +236,14 @@ struct ReconcileWindow: View {
         .onChange(of: model.file.map(ObjectIdentifier.init)) { dismiss() }
         .sheet(item: $details) { s in
             ReconcileStartSheet(model: model, accountId: accountId, accountName: accountName, priorCents: s.priorBalanceCents, session: s)
+                .textControlSize()
         }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
-        .confirmationDialog("The difference isn't 0.00", isPresented: $offerAdjustment) {
+        .deleteDialog(deletingEntry?.payee ?? "", isPresented: Binding(isSet: $deletingEntry), presenting: deletingEntry,
+                      message: "Edit > Undo brings it back.") { t in
+            model.run { try $0.deleteTransaction(id: t.id, allowReconciled: false) }
+        }
+        .confirmationDialog("The difference isn’t 0.00", isPresented: $offerAdjustment) {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}
         } message: {
@@ -258,12 +259,14 @@ struct ReconcileWindow: View {
                     Toggle("Cleared", isOn: Binding(get: { t.cleared != .none }, set: { _ in toggle(t.id) }))
                         .labelsHidden()
                 }
-                .width(16)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(76).alignment(.trailing)
-                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(44) }
+                .width(14)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
+                // Narrower than the shared Col widths, so Payee has room at the window's minimum width (Chris, 2026-12-05).
+                // Measured at Medium: 12/31/2026 and 999,999.99 are 73 pt, Chk # 44 as before, so its header shows whole (TXFR, EFT, DEP fit).
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(74 * TextSize.scale).alignment(.trailing)
+                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(44 * TextSize.scale) }
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
-                    .width(80)
+                    .width(74 * TextSize.scale)
             }
             .contextMenu(forSelectionType: Txn.ID.self) { ids in
                 if let id = ids.first {
@@ -271,11 +274,17 @@ struct ReconcileWindow: View {
                     // The statement's interest and service charge are changed in Statement Details, not here.
                     if id != session?.interestTxnId, id != session?.serviceChargeTxnId {
                         Button("Edit…") { show(id, edit: true) }
-                        Button("Delete") { model.run { try $0.deleteTransaction(id: id, allowReconciled: false) } }
+                        Button("Delete") { deletingEntry = items.first { $0.id == id } }
                     }
                 }
             }
             .monospacedDigit()
+            // Space ticks or unticks the selected entries, as clicking their boxes does (N18).
+            .onKeyPress(.space) {
+                guard !selection.wrappedValue.isEmpty else { return .ignored }
+                for id in selection.wrappedValue { toggle(id) }
+                return .handled
+            }
         }
     }
 

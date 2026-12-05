@@ -374,3 +374,24 @@ fn mark_all_then_cancel_puts_every_tick_back() {
     assert_eq!(l.transaction(was_cleared).unwrap().cleared, Cleared::Cleared, "was cleared before the session");
     assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None, "ticked by Mark All, so unticked by Cancel");
 }
+
+#[test]
+fn a_credit_cards_interest_is_a_charge() {
+    let (_d, mut l, _) = setup();
+    let card = l.create_account("Visa", AccountKind::Credit).unwrap();
+    let fees = l.create_category(None, "Card Interest", false, "").unwrap();
+    let t1 = txn(&mut l, card, 1, -10_000);
+    // Statement: 100.00 of charges plus 2.50 interest, so the card owes 102.50.
+    let int = StatementLine { amount_cents: 250, date: d(20), category_id: Some(fees) };
+    l.start_reconcile(card, d(20), Some(0), -10_250, None, Some(int.clone())).unwrap();
+    l.toggle_cleared(t1).unwrap();
+    assert_eq!(l.reconcile_status(card).unwrap().difference_cents, 0);
+    let id = l.reconcile_session(card).unwrap().unwrap().interest_txn_id.unwrap();
+    let x = l.transaction(id).unwrap();
+    assert_eq!((x.payee.as_str(), x.amount_cents), ("Interest Charged", -250));
+    // Editing the statement keeps it a charge, and the reconcile window shows it as a positive line.
+    l.update_reconcile(card, d(20), Some(0), -10_300, None, Some(StatementLine { amount_cents: 300, ..int })).unwrap();
+    assert_eq!(l.transaction(id).unwrap().amount_cents, -300);
+    assert_eq!(l.reconcile_session(card).unwrap().unwrap().interest.unwrap().amount_cents, 300);
+    assert_eq!(l.statement_categories(card).unwrap().interest, Some(fees));
+}

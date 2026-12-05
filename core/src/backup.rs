@@ -19,6 +19,20 @@ pub struct BackupStatus {
     pub last_error: Option<String>,
     /// True after 3 days without a successful backup (or none ever, once a folder is set).
     pub warning: bool,
+    /// The one sentence both apps show when something is wrong (N9): "Backup not set up", the last error,
+    /// "No backup for 4 days" or "Not backed up yet". None when all is well.
+    pub problem: Option<String>,
+    /// That backup's time as both apps show it ("1:05 PM"); None when no time was kept.
+    pub last_success_time_text: Option<String>,
+    /// "The last 30 backups are kept"
+    pub kept_note: String,
+}
+
+/// "13:05" → "1:05 PM". None for anything that isn't HH:MM.
+fn time_text(hhmm: &str) -> Option<String> {
+    let (h, m) = hhmm.split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then(|| format!("{}:{m:02} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }))
 }
 
 impl Ledger {
@@ -32,12 +46,12 @@ impl Ledger {
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
         // After a failed restore the file may be closed; a backup of that would be empty.
         if self.conn.path().is_none_or(str::is_empty) {
-            return invalid("No file is open, so there's nothing to back up.");
+            return invalid("No file is open, so there’s nothing to back up.");
         }
         // Compared without capitals: Windows and Mac treat sam.ldg and Sam.ldg as one file.
         let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
         if real(dest).is_some_and(|d| Some(d) == real(&self.path)) {
-            return invalid("That's the file you have open. A backup needs its own name or folder.");
+            return invalid("That’s the file you have open. A backup needs its own name or folder.");
         }
         // Write to a temp name first so a failed copy never leaves a half-written backup under the real name.
         let tmp = dest.with_extension("ldg-partial");
@@ -93,12 +107,27 @@ impl Ledger {
         let last_success = self.setting("backup.last_success_date")?.and_then(|s| s.parse().ok());
         let days_since = last_success.map(|d: NaiveDate| (today - d).num_days());
         let folder_set = self.setting("backup.folder")?.is_some();
+        let last_error = self.setting("backup.last_error")?;
+        let warning = folder_set && days_since.is_none_or(|d| d > WARN_AFTER_DAYS - 1);
+        let problem = if !folder_set {
+            Some("Backup not set up".to_string())
+        } else if let Some(e) = &last_error {
+            Some(e.clone())
+        } else if warning {
+            Some(days_since.map_or("Not backed up yet".to_string(), |n| format!("No backup for {n} days")))
+        } else {
+            None
+        };
+        let last_success_time = self.setting("backup.last_success_time")?;
         Ok(BackupStatus {
             last_success,
-            last_success_time: self.setting("backup.last_success_time")?,
+            last_success_time_text: last_success_time.as_deref().and_then(time_text),
+            last_success_time,
             days_since,
-            last_error: self.setting("backup.last_error")?,
-            warning: folder_set && days_since.is_none_or(|d| d > WARN_AFTER_DAYS - 1),
+            last_error,
+            warning,
+            problem,
+            kept_note: format!("The last {KEEP} backups are kept"),
         })
     }
 
@@ -116,7 +145,7 @@ impl Ledger {
         let version = Connection::open(&staged).and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)));
         if !matches!(version, Ok(v) if v > 0) {
             let _ = std::fs::remove_file(&staged);
-            return invalid("That file isn't a Ledger backup.");
+            return invalid("That file isn’t a Ledger backup.");
         }
         // The backup's Undo history belongs to the backup: after a restore, Undo would reverse a change made before it.
         let valid = Ledger::open(&staged).and_then(|l| {
@@ -128,7 +157,7 @@ impl Ledger {
         if let Err(e) = valid {
             // Nothing was closed or changed yet.
             let _ = std::fs::remove_file(&staged);
-            return Err(Error::Invalid(format!("That backup can't be used: {e}")));
+            return Err(Error::Invalid(format!("That backup can’t be used: {e}")));
         }
         // 2. Close the current file (Windows can't replace an open file).
         let owner = self.owner();
@@ -178,7 +207,7 @@ fn stuck(path: &Path, aside: Option<&Path>, e: Error) -> Error {
     let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let copy = aside.map(|a| format!(", and a copy is in \"{}\"", name(a))).unwrap_or_default();
     Error::Invalid(format!(
-        "The restore didn't work, and Ledger couldn't open \"{}\" again ({e}). Your data is still in that file{copy}. Close Ledger and open the file again.",
+        "The restore didn’t work, and Ledger couldn’t open \"{}\" again ({e}). Your data is still in that file{copy}. Close Ledger and open the file again.",
         name(path)
     ))
 }
@@ -220,5 +249,17 @@ fn prune(folder: &Path, owner: &str) {
     let extra = ours.len().saturating_sub(KEEP);
     for (_, p) in ours.into_iter().take(extra) {
         let _ = std::fs::remove_file(p);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn time_text() {
+        for (t, s) in [("00:05", "12:05 AM"), ("09:30", "9:30 AM"), ("12:00", "12:00 PM"), ("23:59", "11:59 PM")] {
+            assert_eq!(super::time_text(t).as_deref(), Some(s), "{t}");
+        }
+        assert_eq!(super::time_text("noon"), None);
+        assert_eq!(super::time_text("25:00"), None);
     }
 }

@@ -231,7 +231,9 @@ impl Ledger {
     }
 
     /// Enters every due occurrence (<= today) of every active schedule, catching up missed ones.
-    /// One undo op. Running it again the same day does nothing. Returns how many entries were made.
+    /// Not undoable, and Undo stops here: undone entries would only be entered again at the next launch (Chris, N3),
+    /// and older changes can't be undone underneath them. Running it again the same day does nothing.
+    /// Returns how many entries were made.
     pub fn run_due_schedules(&mut self, today: NaiveDate) -> Result<usize> {
         let due = ids(&self.conn, "SELECT id FROM schedules WHERE active = 1 AND next_due <= ?1", [today])?;
         if due.is_empty() {
@@ -264,6 +266,7 @@ impl Ledger {
                 }
                 t.change("schedules", s.id, "UPDATE schedules SET next_due = ?2 WHERE id = ?1", params![s.id, d])?;
             }
+            t.conn().execute("DELETE FROM undo_log", [])?;
             Ok(made)
         })
     }

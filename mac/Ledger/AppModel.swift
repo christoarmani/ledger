@@ -19,6 +19,8 @@ final class AppModel {
     /// Sidebar data, reloaded after every change.
     private(set) var accounts: [Account] = []
     private(set) var balances: [Int64: Int64] = [:]
+    /// Open accounts only, from the core (N6).
+    private(set) var netWorth: Int64 = 0
     /// What Edit > Undo would reverse in the file ("Delete Payee"); nil when nothing, "" for a change with no name.
     private(set) var undoLabel: String?
     /// A text field has been typed in and not left yet, so Edit > Undo may mean the typing.
@@ -245,10 +247,11 @@ final class AppModel {
     }
 
     func reload() {
-        guard let file else { accounts = []; balances = [:]; undoLabel = nil; return }
+        guard let file else { accounts = []; balances = [:]; netWorth = 0; undoLabel = nil; return }
         do {
             accounts = try file.accounts()
             balances = try Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, try file.endingBalance(accountId: $0.id)) })
+            netWorth = try file.netWorth()
             undoLabel = try file.undoLabel()
         } catch {
             alert = Self.message(error)

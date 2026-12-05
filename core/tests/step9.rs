@@ -1,5 +1,6 @@
 use chrono::NaiveDate;
 use ledger_core::categories::CategoryFilter;
+use ledger_core::payees::PayeeFill;
 use ledger_core::schedules::{Frequency, ScheduleInput, ScheduleLine};
 use ledger_core::*;
 
@@ -69,10 +70,10 @@ fn schedule_catch_up_and_second_run_does_nothing() {
     assert_eq!(l.schedule_of(last[0].id).unwrap(), Some(id));
     let m = l.schedules_this_month(2026, 10).unwrap();
     assert_eq!((m.transactions.len(), m.payments_cents, m.deposits_cents), (1, -120_000, 0));
-    // The whole run is one undo op.
-    l.undo().unwrap(); // the second run made no op, so this undoes the first
-    assert_eq!(l.ending_balance(chk).unwrap(), 0);
-    assert_eq!(l.schedule(id).unwrap().input.next_due, ymd(2026, 9, 1));
+    // Not offered for Undo, and nothing before it can be undone either (N3).
+    assert!(!l.can_undo().unwrap());
+    assert!(matches!(l.undo(), Err(LedgerError::NothingToUndo)));
+    assert_eq!(l.ending_balance(chk).unwrap(), -360_000);
 }
 
 #[test]
@@ -210,6 +211,7 @@ fn categories_nest_three_levels_and_delete_with_replacement() {
     let misc = l.create_category(None, "Misc", false, "").unwrap();
     let pay = l.create_category(None, "Salary", true, "").unwrap();
     l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Gas", vec![SplitInput { category_id: Some(prem), amount_cents: -3_000, ..Default::default() }])).unwrap();
+    assert!(l.category_in_use(prem).unwrap() && !l.category_in_use(misc).unwrap());
     assert!(l.delete_category(prem, None).is_err(), "in use needs a replacement");
     assert!(l.delete_category(fuel, Some(misc)).is_err(), "has subcategories");
     l.delete_category(prem, Some(misc)).unwrap();
@@ -353,20 +355,18 @@ fn search_finds_a_check_number_in_any_capitals() {
 
 #[test]
 fn weekly_quarterly_and_yearly_schedules() {
-    let (_d, mut l, chk, _) = setup();
     for (frequency, first, until, dates) in [
         (Frequency::Weekly, ymd(2026, 12, 22), ymd(2027, 1, 5), vec![ymd(2026, 12, 22), ymd(2026, 12, 29), ymd(2027, 1, 5)]),
         (Frequency::Quarterly, ymd(2026, 8, 31), ymd(2027, 5, 31), vec![ymd(2026, 8, 31), ymd(2026, 11, 30), ymd(2027, 2, 28), ymd(2027, 5, 31)]),
         (Frequency::Yearly, ymd(2028, 2, 29), ymd(2032, 2, 29), vec![ymd(2028, 2, 29), ymd(2029, 2, 28), ymd(2030, 2, 28), ymd(2031, 2, 28), ymd(2032, 2, 29)]),
     ] {
+        let (_d, mut l, chk, _) = setup();
         let mut s = bill(chk, first, chrono::Datelike::day(&first));
         s.frequency = frequency;
-        let id = l.create_schedule(&s).unwrap();
+        l.create_schedule(&s).unwrap();
         assert_eq!(l.run_due_schedules(until).unwrap(), dates.len());
         let got: Vec<_> = l.register(chk).unwrap().into_iter().map(|r| r.txn.date).collect();
         assert_eq!(got, dates);
-        l.undo().unwrap();
-        l.delete_schedule(id).unwrap();
     }
 }
 
@@ -460,4 +460,50 @@ fn undo_puts_every_table_back_exactly() {
         l.undo().unwrap();
         assert_eq!(snapshot(&l, d.path()), before, "{what}: undo puts every table back");
     }
+}
+
+#[test]
+fn payee_autofill_ignores_capitals_and_keeps_a_typed_category() {
+    use ledger_core::payees::payee_fill;
+    let (_d, mut l, chk, sav) = setup();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Café", vec![SplitInput { category_id: Some(food), amount_cents: -450, ..Default::default() }])).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 2), "To savings", vec![SplitInput { transfer_account_id: Some(sav), amount_cents: -500, ..Default::default() }])).unwrap();
+    let cafe = l.payee_defaults("CAFÉ").unwrap().expect("capitals, accents too, are ignored");
+    assert_eq!(cafe.name, "Café");
+    assert_eq!(payee_fill(cafe.clone(), chk, false, false), PayeeFill { amount_cents: Some(-450), category_id: Some(food), transfer_account_id: None });
+    assert_eq!(payee_fill(cafe.clone(), chk, false, true), PayeeFill { amount_cents: Some(-450), category_id: None, transfer_account_id: None }, "a typed category stays");
+    assert_eq!(payee_fill(cafe, chk, true, false), PayeeFill::default(), "an entry with an amount is left alone");
+    let to_sav = l.payee_defaults("to savings").unwrap().unwrap();
+    assert_eq!(payee_fill(to_sav.clone(), chk, false, false).transfer_account_id, Some(sav));
+    assert_eq!(payee_fill(to_sav, sav, false, false).transfer_account_id, None, "never the register's own account");
+}
+
+#[test]
+fn net_worth_never_counts_closed_accounts() {
+    let (_d, mut l, chk, sav) = setup();
+    let card = l.create_account("Visa", AccountKind::Credit).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Pay", vec![amt(10_000)])).unwrap();
+    l.add_transaction(&entry(card, ymd(2026, 1, 2), "Shop", vec![amt(-2_500)])).unwrap();
+    l.add_transaction(&entry(sav, ymd(2027, 1, 1), "Later", vec![amt(1_000)])).unwrap(); // post-dated counts
+    assert_eq!(l.net_worth().unwrap(), 8_500);
+    l.set_account_closed(sav, true).unwrap();
+    assert_eq!(l.net_worth().unwrap(), 7_500);
+}
+
+#[test]
+fn search_finds_what_the_register_filter_finds() {
+    let (_d, mut l, chk, sav) = setup();
+    let fuel = l.create_category(None, "Fuel", false, "").unwrap();
+    let premium = l.create_category(Some(fuel), "Premium", false, "").unwrap();
+    l.add_transaction(&TxnInput { chk_no: "1042".into(), ..entry(chk, ymd(2026, 1, 1), "Café Rouge", vec![amt(-123_456)]) }).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 2), "Station", vec![SplitInput { category_id: Some(premium), amount_cents: -3_000, ..Default::default() }])).unwrap();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 3), "Move", vec![SplitInput { transfer_account_id: Some(sav), amount_cents: -700, ..Default::default() }])).unwrap();
+    let found = |q: &str| l.search(q, Some(chk)).unwrap().into_iter().map(|h| h.txn.payee).collect::<Vec<_>>();
+    assert_eq!(found("CAFÉ"), ["Café Rouge"], "accented capitals");
+    assert_eq!(found("104"), ["Café Rouge"], "part of a check number");
+    assert_eq!(found("1,234"), ["Café Rouge"], "part of the amount as shown");
+    assert_eq!(found("fuel:prem"), ["Station"], "the category's full name");
+    assert_eq!(found("[savings"), ["Move"], "a transfer's account");
+    assert_eq!(found("7"), ["Move"]);
 }

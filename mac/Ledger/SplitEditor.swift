@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Wireframe 3. Lines are typed in the entry's own direction (a payment's lines as positive amounts);
-/// Done is allowed only when Remaining is 0.00. Cancel leaves the entry as it was.
+/// Done is allowed only when Remaining is 0.00. For an entry that is already split the total follows the lines (N1).
+/// Cancel leaves the entry as it was.
 struct SplitEditor: View {
     let reg: RegisterState
     /// Called with the new lines (amounts signed from the account's point of view).
@@ -19,8 +20,9 @@ struct SplitEditor: View {
 
     /// −1 for a payment, +1 for a deposit.
     private var sign: Int64 { reg.draft.deposit.isEmpty ? -1 : 1 }
-    /// The entry's total as typed; nil when no amount was typed (the total then follows the lines).
+    /// The entry's total as typed; nil when no amount was typed or the entry is already split (the total then follows the lines).
     private var total: Int64? {
+        guard reg.draft.keptSplits == nil else { return nil }
         let s = reg.draft.deposit.isEmpty ? reg.draft.payment : reg.draft.deposit
         return s.isEmpty ? nil : parseMoney(text: s)
     }
@@ -29,13 +31,11 @@ struct SplitEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Split: \(reg.draft.payee.isEmpty ? "New Entry" : reg.draft.payee)").font(.headline)
-                Spacer()
+            // The shared sheet title (N12), with the total at the far end.
+            SheetTitle(title: "Split: \(reg.draft.payee.isEmpty ? "New Entry" : reg.draft.payee)") {
                 Text("Total \(Format.money(total ?? sum ?? 0))").monospacedDigit().foregroundStyle(.secondary)
             }
-            .padding([.horizontal, .top], 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, underHeader)
 
             ScrollView {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
@@ -45,9 +45,9 @@ struct SplitEditor: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                     ForEach($lines) { $l in
                         GridRow {
-                            SuggestField(title: "Category", text: $l.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: 200)
+                            SuggestField(title: "Category", text: $l.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: Col.category)
                             TextField("Memo", text: $l.memo)
-                            TextField("Amount", text: $l.amount).moneyField($l.amount).frame(width: 96).multilineTextAlignment(.trailing)
+                            TextField("Amount", text: $l.amount).moneyField($l.amount).frame(width: Col.amount).multilineTextAlignment(.trailing)
                         }
                     }
                 }

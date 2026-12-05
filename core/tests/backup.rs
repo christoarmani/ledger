@@ -35,7 +35,13 @@ fn daily_backup_due_and_not_due() {
     let s = l.backup_status(d(28)).unwrap();
     assert_eq!((s.last_success, s.days_since, s.warning), (Some(d(28)), Some(0), false));
     assert!(s.last_success_time.is_some_and(|t| t.len() == 5 && t.as_bytes()[2] == b':'), "time kept as HH:MM");
-    assert!(l.backup_status(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()).unwrap().warning, "3 days without backup");
+    assert_eq!((s.problem, s.kept_note.as_str()), (None, "The last 30 backups are kept"));
+    assert!(s.last_success_time_text.is_some_and(|t| t.ends_with(" AM") || t.ends_with(" PM")));
+    let late = l.backup_status(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()).unwrap();
+    assert!(late.warning, "3 days without backup");
+    assert_eq!(late.problem.as_deref(), Some("No backup for 3 days"));
+    l.set_setting("backup.folder", None).unwrap();
+    assert_eq!(l.backup_status(d(28)).unwrap().problem.as_deref(), Some("Backup not set up"));
 }
 
 #[test]
@@ -100,6 +106,7 @@ fn missing_folder_errors_retries_and_shows_in_status() {
     assert!(l.daily_backup_if_due(d(27)).is_err());
     let s = l.backup_status(d(27)).unwrap();
     assert_eq!(s.last_error.as_deref(), Some("Backup folder not reachable"));
+    assert_eq!(s.problem.as_deref(), Some("Backup folder not reachable"), "the error is the sentence");
     assert!(s.warning);
     std::fs::create_dir(dir.path().join("asleep")).unwrap();
     assert!(l.daily_backup_if_due(d(27)).unwrap(), "retried the same day");
@@ -187,7 +194,7 @@ fn an_empty_file_is_not_a_backup() {
     let (dir, mut l, folder) = setup();
     let empty = folder.join("empty.ldg");
     std::fs::write(&empty, b"").unwrap();
-    assert!(matches!(l.restore(&empty), Err(Error::Invalid(m)) if m.contains("isn't a Ledger backup")));
+    assert!(matches!(l.restore(&empty), Err(Error::Invalid(m)) if m.contains("isn’t a Ledger backup")));
     assert_eq!(l.accounts().unwrap().len(), 1, "still the original, open");
     let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert!(!left.iter().any(|n| n.to_string_lossy().ends_with(".restore-tmp")), "{left:?}");
