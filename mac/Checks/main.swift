@@ -143,6 +143,17 @@ check(Format.time("noon") == nil, "refuses a non-time")
     check(reg.draft.memo == "typing" && reg.draft.cleared == .none, "typed row kept")
     reg.endEdit()
 }
+// The missed-entries question: a 2-line Group due today enters 2 entries but misses nothing.
+do {
+    let today = "2026-03-10"
+    let line = ScheduleLine(accountId: 1, payee: "Rent", chkNo: "", memo: "", splits: [SplitInput(categoryId: nil, transferAccountId: nil, amountCents: -100, memo: "")])
+    var s = ScheduleInput(name: "Bills", kind: "group", frequency: .monthly, anchorDay: 10, nextDue: today, active: true, lines: [line, line])
+    check(s.missedEntries(today: today) == nil, "2-line group due today doesn't ask")
+    s.nextDue = "2026-02-10"
+    check(s.missedEntries(today: today) == 4, "2-line group two dates due asks for 4")
+    s.lines = [line]
+    check(s.missedEntries(today: today) == 2, "1-line bill two dates due asks for 2")
+}
 do { try MainActor.assumeIsolated { try registerChecks() } } catch { check(false, "register: \(error)") }
 
 print(failed ? "checks failed" : "all checks passed")

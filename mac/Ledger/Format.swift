@@ -60,3 +60,12 @@ enum Format {
         return calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
     }
 }
+
+extension ScheduleInput {
+    /// How many entries saving it would enter at once, when that is more than one due date's worth; else nil.
+    /// A Group makes one entry per line on each date, so 2 lines due today is not "missed". (Here so mac/Checks can run it.)
+    func missedEntries(today: String) -> UInt64? {
+        let n = scheduleCatchUpCount(s: self, today: today)
+        return n > UInt64(lines.count) ? n : nil
+    }
+}

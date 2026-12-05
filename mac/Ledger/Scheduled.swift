@@ -158,7 +158,7 @@ struct ScheduledView: View {
             Button("Resume") {
                 var input = s.input
                 input.active = true
-                if let today = Format.iso(Format.today()), case let count = scheduleCatchUpCount(s: input, today: today), count > 1 {
+                if let today = Format.iso(Format.today()), let count = input.missedEntries(today: today) {
                     catchUp = (s, count, today)
                 } else {
                     resume(s, input)
@@ -504,7 +504,7 @@ struct ScheduleEditor: View {
         let day = schedule.flatMap { $0.input.nextDue == due ? $0.input.anchorDay : nil } ?? UInt32(due.suffix(2)) ?? 1
         let input = ScheduleInput(name: n, kind: kind, frequency: frequency, anchorDay: day, nextDue: due, active: active, lines: out)
         // Resuming a paused schedule, or a next due date long ago, would enter several entries in one go.
-        if let today = Format.iso(Format.today()), case let count = scheduleCatchUpCount(s: input, today: today), count > 1 {
+        if let today = Format.iso(Format.today()), let count = input.missedEntries(today: today) {
             catchUp = (input, count, today)
             return
         }
