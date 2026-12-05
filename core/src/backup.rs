@@ -69,6 +69,17 @@ impl Ledger {
         res
     }
 
+    /// Back Up Now: a copy to a place the user chose, which counts as the last backup too (Chris, 2026-12-05).
+    pub fn backup_now(&mut self, dest: &Path) -> Result<()> {
+        self.backup_to(dest)?;
+        self.record_backup(&Local::now().date_naive().to_string())
+    }
+
+    fn record_backup(&mut self, day: &str) -> Result<()> {
+        self.set_setting("backup.last_success_date", Some(day))?;
+        self.set_setting("backup.last_success_time", Some(&Local::now().format("%H:%M").to_string()))
+    }
+
     /// Runs the daily backup if it hasn't run today. Returns Ok(true) if a backup was written.
     /// A failure (folder not reachable) is saved in backup.last_error and retried on the next call.
     pub fn daily_backup_if_due(&mut self, today: NaiveDate) -> Result<bool> {
@@ -87,8 +98,7 @@ impl Ledger {
         match res {
             Ok(()) => {
                 self.set_setting("backup.last_auto_date", Some(&today_s))?;
-                self.set_setting("backup.last_success_date", Some(&today_s))?;
-                self.set_setting("backup.last_success_time", Some(&Local::now().format("%H:%M").to_string()))?;
+                self.record_backup(&today_s)?;
                 self.set_setting("backup.last_error", None)?;
                 Ok(true)
             }

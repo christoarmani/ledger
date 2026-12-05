@@ -222,3 +222,16 @@ fn a_restore_that_cant_replace_the_file_leaves_it_alone() {
     drop(l);
     assert_eq!(Ledger::open(&path).unwrap().accounts().unwrap().len(), 2, "nothing lost");
 }
+
+#[test]
+fn back_up_now_counts_as_the_last_backup() {
+    let (dir, mut l, _folder) = setup();
+    assert_eq!(l.backup_status(d(27)).unwrap().last_success, None);
+    l.backup_now(&dir.path().join("By hand.ldg")).unwrap();
+    assert!(dir.path().join("By hand.ldg").exists());
+    let today = chrono::Local::now().date_naive();
+    let s = l.backup_status(today).unwrap();
+    assert_eq!(s.last_success, Some(today));
+    assert!(s.last_success_time.is_some());
+    assert!(l.daily_backup_if_due(today).unwrap(), "the daily backup still runs: it goes to the backup folder");
+}

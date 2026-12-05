@@ -290,8 +290,9 @@ impl LedgerFile {
     }
 
     // backup
+    /// Back Up Now; also recorded as the last backup.
     pub fn backup_to(&self, path: String) -> Result<(), Error> {
-        self.l().backup_to(Path::new(&path))
+        self.l().backup_now(Path::new(&path))
     }
     pub fn daily_backup_if_due(&self, today: NaiveDate) -> Result<bool, Error> {
         self.l().daily_backup_if_due(today)
