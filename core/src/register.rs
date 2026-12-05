@@ -479,11 +479,13 @@ impl Ledger {
         if amount_cents <= 0 {
             return invalid("amount must be positive");
         }
+        // The payee is the account paid, as Quicken's transfers show it ("Capital One" over [Capital One]) (Chris, 2026-12-05).
+        let payee = self.account(to)?.name;
         self.mutate("Transfer Money", |t| add_in(t, &TxnInput {
             account_id: from,
             date,
             chk_no: "TXFR".into(),
-            payee: "Transfer Money".into(),
+            payee,
             memo: memo.into(),
             cleared: Cleared::None,
             splits: vec![SplitInput { transfer_account_id: Some(to), amount_cents: -amount_cents, ..Default::default() }],

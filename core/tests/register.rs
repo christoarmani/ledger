@@ -210,7 +210,9 @@ fn credit_card_sign_and_balance() {
     t.l.add_transaction(&simple(t.card, d(1, 2), "Store", -4_500)).unwrap();
     t.l.add_transaction(&simple(t.card, d(1, 3), "Refund", 500)).unwrap();
     assert_eq!(t.l.ending_balance(t.card).unwrap(), -4_000, "negative = owed");
-    t.l.transfer_money(t.chk, t.card, 4_000, d(1, 10), "pay card").unwrap();
+    let id = t.l.transfer_money(t.chk, t.card, 4_000, d(1, 10), "pay card").unwrap();
+    let card_name = t.l.account(t.card).unwrap().name;
+    assert_eq!(t.l.transaction(id).unwrap().payee, card_name, "the payee is the account paid");
     assert_eq!(t.l.ending_balance(t.card).unwrap(), 0);
     assert_eq!(t.l.ending_balance(t.chk).unwrap(), -4_000);
 }

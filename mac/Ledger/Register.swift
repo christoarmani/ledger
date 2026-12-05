@@ -210,6 +210,9 @@ struct EditRow: View {
         }
         .onChange(of: reg.fieldError) { _, e in if let f = e?.field { focus = f } }
         .onChange(of: reg.draft) { reg.fieldError = nil }  // typing fixes it, so the message goes
+        // An entry has one amount: typing in one box empties the other, as in Quicken (Chris, 2026-12-05).
+        .onChange(of: reg.draft.payment) { _, v in if focus == .payment, !v.isEmpty { reg.draft.deposit = "" } }
+        .onChange(of: reg.draft.deposit) { _, v in if focus == .deposit, !v.isEmpty { reg.draft.payment = "" } }
     }
 
     func shiftDate(_ k: String) {

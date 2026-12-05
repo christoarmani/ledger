@@ -50,6 +50,19 @@ struct MainView: View {
         }
     }
 
+    /// The sidebar's rows in the order shown.
+    private var rowOrder: [Int64] {
+        [dashboardTag] + Self.groups.flatMap { _, kinds in
+            model.accounts.filter { kinds.contains($0.kind) && (showClosed || !$0.closed) }.map(\.id)
+        }
+    }
+
+    private func step(_ by: Int) {
+        let order = rowOrder
+        guard let i = order.firstIndex(where: { $0 == highlighted }), order.indices.contains(i + by) else { return }
+        go(order[i + by])
+    }
+
     var body: some View {
         NavigationSplitView {
             // The backup warning sits below the list, not over it, so rows never scroll under it (as in Relabel's sidebar footer).
@@ -67,6 +80,11 @@ struct MainView: View {
                     }
                 }
                 .listStyle(.sidebar)
+                // Tab and Shift-Tab step down and up the list, as the arrow keys do (Chris, 2026-12-05).
+                .onKeyPress(keys: [.tab, backTab]) { press in
+                    step(press.key == backTab || press.modifiers.contains(.shift) ? -1 : 1)
+                    return .handled
+                }
                 .task(id: model.revision) {
                     guard let file = model.file, case let today = Format.todayIso() else { backupProblem = nil; return }
                     do { backupProblem = try file.backupStatus(today: today).problem } catch { backupProblem = AppModel.message(error) }
@@ -128,6 +146,9 @@ struct MainView: View {
         }
     }
 }
+
+/// Shift-Tab, which macOS sends as its own key rather than Tab with Shift.
+let backTab = KeyEquivalent("\u{19}")
 
 /// The pages of the Manage window: lists that change a few times a year, kept out of the accounts sidebar (Chris, 2026-12-04).
 enum ManagePage: String, CaseIterable, Identifiable {

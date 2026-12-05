@@ -16,7 +16,7 @@ No exported signatures changed. Two behaviours did, and Windows gets them withou
 | # | What changed in the core | Check on the PC |
 |---|---|---|
 | W3-1 | **Back Up Now counts as the last backup.** `BackupTo` now records the date and time, as the daily backup does. | Settings > Back Up Now: the sidebar and Settings show today's date and the time you clicked. |
-| W3-2 | **Reconcile leaves out future entries.** `ReconcileItems` skips entries dated after today unless they are already ticked. | Add an entry dated next month, then Reconcile: it isn't listed. Tick it first (Clr), then Reconcile: it is listed and can be unticked. |
+| W3-2 | **Reconcile leaves out entries after the statement.** `ReconcileItems` skips entries dated after the statement date unless they are already ticked. | Reconcile with a statement date before some entries: they aren't listed. Tick one first (Clr), then Reconcile: it is listed and can be unticked. |
 
 ## 1. Steps (Windows app)
 
@@ -28,5 +28,9 @@ No exported signatures changed. Two behaviours did, and Windows gets them withou
 | W3-6 | `windows/Ledger/ReconcileView.xaml(.cs)` | Under each column: "3 of 12 cleared" on the left and the ticked total on the right, lined up under Amount, updated as boxes are ticked. | Tick two payments: the line says "2 of N cleared" and their sum. |
 | W3-7 | `windows/Ledger/ReconcileView.xaml.cs:150` (finish) | After Done on a credit card whose statement shows money owed, ask "Pay <card>": the Transfer Money dialog with To = the card, Amount = the statement balance, Date = today, From = the account last used to pay it (`transfer.payFrom.<card id>`), else the first checking or cash account. Main button "Record Payment"; Cancel skips it. | Finish a card reconcile owing 143.47: the dialog shows Checking, the card, 143.47, today. Record Payment adds the transfer; next time From starts on the account used. |
 | W3-8 | `windows/Ledger/ReconcileStart.cs` (Interest and Service charge rows) | Order each optional row Category, Date, Amount, so the amount is on the right under the balances. | Reconcile: both rows read Category, Date, Amount. |
+| W3-9 | `windows/Ledger/EditRow.xaml.cs` | An entry has one amount, so typing in Payment empties Deposit and typing in Deposit empties Payment, in the register's edit row (the schedule editor has one Amount box already). Splits and 0.00 entries are unchanged. Before, both boxes could be filled and the difference was saved. | Type 50 in Payment, then 20 in Deposit: Payment empties; Save gives a 20.00 deposit. |
+| W3-10 | core (`transfer_money`), check only | Transfer Money and Pay <card> now save the account paid as payee ("Capital One" over [Capital One]), not "Transfer Money". | In Checking, pay the card: the row shows the card's name as payee. |
+| W3-11 | `windows/Ledger/MainWindow.xaml(.cs)` (account list) | Tab and Shift-Tab move down and up the account list, as the arrow keys do. | Select Dashboard, Tab twice: the second account opens; Shift-Tab goes back one. |
+| W3-12 | `windows/Ledger/ReconcileView.xaml(.cs)` | Tab and Shift-Tab go from one list to the other, selecting its first entry if none is selected, so Space can tick it. | Click a payment, Tab: Deposits has the focus with its first entry selected; Space ticks it. |
 
 Spec: `docs/SPEC.md` (Keyboard, Transfer Money dialog, Reconcile) has the rules, dated 2026-12-05.

@@ -7,7 +7,7 @@
 use crate::ledger::{ids, invalid, Error, Ledger, Result, Tx};
 use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
 use crate::schedules::{advance, Frequency};
-use chrono::{Datelike, Local, NaiveDate};
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashSet;
 
@@ -286,12 +286,12 @@ impl Ledger {
         Ok(session_in(&self.conn, account)?.map(|s| s.0))
     }
 
-    /// Every entry not yet reconciled and not dated after today (ticked ones always), in register order. The app splits them into Payments / Deposits by sign.
+    /// Every entry not yet reconciled and not dated after the statement (ticked ones always), in register order. The app splits them into Payments / Deposits by sign.
     pub fn reconcile_items(&self, account: i64) -> Result<Vec<Txn>> {
-        // Entries dated after today aren't on a statement yet, unless already ticked (Chris, 2026-12-05).
-        let today = Local::now().date_naive().to_string();
+        // Entries dated after the statement aren't on it, unless already ticked (Chris, 2026-12-05).
+        let (s, ..) = session_in(&self.conn, account)?.ok_or(Error::NotFound)?;
         let mut st = self.conn.prepare(&format!("SELECT t.id FROM transactions t WHERE t.account_id = ?1 AND t.cleared <> 'reconciled' AND (t.date <= ?2 OR t.cleared = 'cleared') ORDER BY {REGISTER_ORDER}"))?;
-        let ids: Vec<i64> = st.query_map(params![account, today], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let ids: Vec<i64> = st.query_map(params![account, s.statement_date], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         ids.into_iter().map(|id| load_txn(&self.conn, id)).collect()
     }
 

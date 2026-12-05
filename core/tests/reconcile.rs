@@ -33,7 +33,7 @@ fn full_reconcile_to_zero_and_undo() {
     let t2 = txn(&mut l, a, 5, -2_500);
     let t3 = txn(&mut l, a, 30, -999); // after the statement
     l.start_reconcile(a, d(20), None, 97_400, Some(StatementLine { amount_cents: 100, date: d(20), category_id: None }), None).unwrap();
-    assert_eq!(l.reconcile_items(a).unwrap().len(), 4);
+    assert_eq!(l.reconcile_items(a).unwrap().len(), 3, "t3 is after the statement, so it's left out");
     l.mark_all(a).unwrap();
     assert_eq!(l.transaction(t3).unwrap().cleared, Cleared::None, "post-statement entry not marked");
     let s = l.reconcile_status(a).unwrap();
@@ -397,23 +397,12 @@ fn a_credit_cards_interest_is_a_charge() {
 }
 
 #[test]
-fn future_entries_left_out_until_ticked() {
+fn entries_after_the_statement_left_out_until_ticked() {
     let (_d, mut l, a) = setup();
     txn(&mut l, a, 1, 100);
-    let later = chrono::Local::now().date_naive() + chrono::Days::new(30);
-    let f = l
-        .add_transaction(&TxnInput {
-            account_id: a,
-            date: later,
-            chk_no: String::new(),
-            payee: "Future".into(),
-            memo: String::new(),
-            cleared: Cleared::None,
-            splits: vec![SplitInput { amount_cents: -50, ..Default::default() }],
-        })
-        .unwrap();
+    let late = txn(&mut l, a, 25, -50);
     l.start_reconcile(a, d(20), None, 100, None, None).unwrap();
     assert_eq!(l.reconcile_items(a).unwrap().len(), 1);
-    l.toggle_cleared(f).unwrap();
-    assert_eq!(l.reconcile_items(a).unwrap().len(), 2, "a ticked future entry still shows, so it can be unticked");
+    l.toggle_cleared(late).unwrap();
+    assert_eq!(l.reconcile_items(a).unwrap().len(), 2, "a ticked later entry still shows, so it can be unticked");
 }

@@ -187,6 +187,9 @@ struct ReconcileWindow: View {
     /// Each table's selection; the right-click menu needs one.
     @State private var selectedPayments = Set<Int64>()
     @State private var selectedDeposits = Set<Int64>()
+    /// Which list has the keyboard; Tab goes from one to the other (Chris, 2026-12-05).
+    @FocusState private var focusedList: Side?
+    private enum Side { case payments, deposits }
 
     private var payments: [Txn] { items.filter { $0.amountCents < 0 } }
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
@@ -209,8 +212,8 @@ struct ReconcileWindow: View {
             }
             .padding(.bottom, underHeader)
             HStack(alignment: .top, spacing: 12) {
-                column("Payments and Checks", payments, $selectedPayments)
-                column("Deposits", deposits, $selectedDeposits)
+                column("Payments and Checks", payments, $selectedPayments, .payments)
+                column("Deposits", deposits, $selectedDeposits, .deposits)
             }
             .padding(.horizontal, 20)
             Divider().padding(.top, 12)
@@ -257,7 +260,7 @@ struct ReconcileWindow: View {
         }
     }
 
-    private func column(_ title: String, _ rows: [Txn], _ selection: Binding<Set<Int64>>) -> some View {
+    private func column(_ title: String, _ rows: [Txn], _ selection: Binding<Set<Int64>>, _ side: Side) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
             Table(rows, selection: selection) {
@@ -285,6 +288,21 @@ struct ReconcileWindow: View {
                 }
             }
             .monospacedDigit()
+            // Space ticks or unticks the selected entries, as clicking their boxes does (N18).
+            .onKeyPress(.space) {
+                guard !selection.wrappedValue.isEmpty else { return .ignored }
+                for id in selection.wrappedValue { toggle(id) }
+                return .handled
+            }
+            .focused($focusedList, equals: side)
+            // Tab and Shift-Tab go to the other list, its first entry selected if none is, so Space can tick it (Chris, 2026-12-05).
+            .onKeyPress(keys: [.tab, backTab]) { _ in
+                let other: Side = side == .payments ? .deposits : .payments
+                let (otherRows, otherSelection) = other == .payments ? (payments, $selectedPayments) : (deposits, $selectedDeposits)
+                if otherSelection.wrappedValue.isEmpty, let first = otherRows.first { otherSelection.wrappedValue = [first.id] }
+                focusedList = other
+                return .handled
+            }
             // What's ticked, to check against the statement's count and total (Chris, 2026-12-05).
             let ticked = rows.filter { $0.cleared != .none }
             // The total lines up under Amount (measured: its figures end 16 pt inside the table with no scroller).
@@ -295,12 +313,6 @@ struct ReconcileWindow: View {
             }
             .padding(.trailing, 16)
             .monospacedDigit()
-            // Space ticks or unticks the selected entries, as clicking their boxes does (N18).
-            .onKeyPress(.space) {
-                guard !selection.wrappedValue.isEmpty else { return .ignored }
-                for id in selection.wrappedValue { toggle(id) }
-                return .handled
-            }
         }
     }
 
