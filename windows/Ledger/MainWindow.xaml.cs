@@ -9,8 +9,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
-using Velopack;
-using Velopack.Sources;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Ledger;
@@ -102,33 +100,14 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); SavePlace(); };
     }
 
-    /// The window's normal size and place, kept while it is maximized or minimized.
-    Windows.Graphics.RectInt32 _normal;
+    WindowPlacer _place = null!;
 
-    /// Where the window was last closed (review step 38); 1200 × 800 the first time. A place on a screen that is no longer
-    /// there keeps only the size, and Windows chooses where.
-    void PlaceWindow()
-    {
-        if (Prefs.Window is { Width: > 0, Height: > 0 } w)
-        {
-            var rect = new Windows.Graphics.RectInt32(w.X, w.Y, w.Width, w.Height);
-            if (DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not null) AppWindow.MoveAndResize(rect);
-            else AppWindow.Resize(new Windows.Graphics.SizeInt32(w.Width, w.Height));
-            if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
-        }
-        else AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
-        _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        AppWindow.Changed += (_, e) =>
-        {
-            if ((e.DidPositionChange || e.DidSizeChange) && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-                _normal = new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        };
-    }
+    /// Where the window was last closed; 1200 × 800 the first time.
+    void PlaceWindow() => _place = new WindowPlacer(AppWindow, Prefs.Window, new Windows.Graphics.SizeInt32(1200, 800));
 
     void SavePlace()
     {
-        Prefs.Window = new WindowPlace(_normal.X, _normal.Y, _normal.Width, _normal.Height,
-            AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized });
+        Prefs.Window = _place.Place;
         Prefs.Save();
     }
 
@@ -462,8 +441,9 @@ public sealed partial class MainWindow : Window
         string? folder;
         try
         {
+            // Whether today's backup is done is the core's to say; this only needs the folder to wake.
             folder = file.Setting("backup.folder");
-            if (folder is null || file.Setting("backup.last_auto_date") == today) return;
+            if (folder is null) return;
         }
         catch (LedgerException) { return; }
         await Task.Run(() => Directory.Exists(folder));
@@ -971,16 +951,14 @@ public sealed partial class MainWindow : Window
 
     internal static string? AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
 
-    UpdateManager? _updates;
-    UpdateInfo? _update;
-    Task<UpdateInfo?>? _check;
+    readonly Updater _updater = new();
 
     /// What Settings → About says about updates.
     internal (string Text, bool Checking, bool Ready) UpdateState { get; private set; } = ("Ledger also checks when it starts", false, false);
 
     void ShowUpdate(string text, bool checking = false)
     {
-        UpdateState = (text, checking, _update is not null);
+        UpdateState = (text, checking, _updater.Ready is not null);
         CheckUpdatesItem.IsEnabled = !checking;
         (Main.Content as SettingsView)?.ShowUpdate();
     }
@@ -991,51 +969,28 @@ public sealed partial class MainWindow : Window
         else if (_file is null)
         {
             await CheckForUpdate(asked: true);
-            if (_update is null) Notice.Show("Check for updates", UpdateState.Text);
+            if (_updater.Ready is null) Notice.Show("Check for updates", UpdateState.Text);
         }
     }
 
-    /// Finds and downloads a newer release from GitHub, then offers to restart. At launch a failure isn't worth showing: the
-    /// next launch tries again. When asked, Settings → About says what happened.
+    /// Finds and downloads a newer release, then offers to restart. At launch a failure isn't worth showing: the next launch
+    /// tries again. When asked, Settings → About says what happened.
     internal async Task CheckForUpdate(bool asked)
     {
         var before = UpdateState.Text;
         ShowUpdate("Checking for updates…", checking: true);
-        string? problem = null;
-        try
-        {
-            // Asked while the check at launch is still running: wait for that one.
-            if (_check is null or { IsCompleted: true }) _check = FindUpdate();
-            _update = await _check;
-        }
-        catch (Exception)
-        {
-            problem = _updates is { IsInstalled: false } ? "This copy wasn't put here by the installer, so it can't update itself."
-                : "Couldn't check for updates. Check your internet connection, then try again.";
-        }
+        var problem = await _updater.Check();
         // An update found earlier is still on offer if this check failed.
-        var ready = _update is null ? null : $"Ledger {_update.TargetFullRelease.Version} is ready to install.";
+        var ready = _updater.Ready is { } u ? $"Ledger {u.TargetFullRelease.Version} is ready to install." : null;
         UpdateBar.IsOpen = ready is not null;
         UpdateBar.Title = ready ?? "";
         ShowUpdate(ready ?? (problem is null ? $"You have the latest version, {AppVersion}." : asked ? problem : before));
     }
 
-    /// A copy that Velopack didn't install (a development build) never checks. The feed is in the fixed win-feed release:
-    /// Velopack's GithubSource reads only the 10 newest releases, and Mac releases share the repository (R2-W8).
-    async Task<UpdateInfo?> FindUpdate()
-    {
-        _updates ??= new UpdateManager(new SimpleWebSource("https://github.com/christoarmani/ledger/releases/download/win-feed/"));
-        if (!_updates.IsInstalled) throw new InvalidOperationException("not installed");
-        var update = await _updates.CheckForUpdatesAsync();
-        if (update is not null) await _updates.DownloadUpdatesAsync(update);
-        return update;
-    }
-
-    /// The updater waits for the normal close, which closes the file, then installs and starts the new version.
     internal async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (_update is null || _importing || !await MayLeave()) return;
-        try { _updates!.WaitExitThenApplyUpdates(_update, silent: false, restart: true); }
+        if (_updater.Ready is null || _importing || !await MayLeave()) return;
+        try { _updater.InstallAfterClose(); }
         catch (Exception ex) { await Dialogs.Error(Root, "Couldn't start the update", ex); return; }
         Close();
     }

@@ -116,7 +116,6 @@ public sealed partial class EditRow : UserControl
         DateBox.SelectAll();
     }
 
-    /// Blank → c → R → blank. Taking the R off a reconciled entry asks first, as the register's Clr column does.
     /// The same menu as a saved row's Clr. Leaving Reconciled on an entry saved as reconciled asks first.
     void ClrButton_Click(object sender, RoutedEventArgs e) => Rows.ClrMenu(Cleared, async state =>
     {

@@ -125,9 +125,7 @@ public sealed partial class AccountView : UserControl
             // Transfers go from this account, so it must be open, with another open one to send to.
             var open = _file.Accounts().Where(a => !a.Closed).ToArray();
             TransferButton.IsEnabled = open.Length >= 2 && open.Any(a => a.Id == AccountId);
-            // Both from the rows, as the core works them out: the highest all-digit check number plus one, and the last running balance.
-            _nextCheck = _rows.Select(r => r.ChkNo).Where(c => c.Length is > 0 and < 18 && c.All(char.IsAsciiDigit)).Select(long.Parse)
-                .DefaultIfEmpty(-1).Max() is var max and >= 0 ? (max + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            _nextCheck = _file.NextCheckNumber(AccountId);
             var balance = _rows.Length == 0 ? 0 : _rows[^1].BalanceCents;
             BalanceText.Text = Format.Money(balance);
             BalanceText.Style = balance < 0 ? TextStyles.Negative : null;
@@ -563,7 +561,7 @@ public sealed partial class AccountView : UserControl
     /// Right-click, or the menu key or Shift+F10 on the selected row (review step 40). Selects the row, as the other lists do.
     void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        var r = e.OriginalSource is ListViewItem { Content: ReadItem i } ? i : (e.OriginalSource as FrameworkElement)?.DataContext as ReadItem;
+        var r = RowMenus.RowOf<ReadItem>(e.OriginalSource);
         if (r is null || _rows.FirstOrDefault(x => x.Id == r.Id) is not { } t) return;
         e.Handled = true;
         List.SelectedItem = r;
@@ -576,8 +574,7 @@ public sealed partial class AccountView : UserControl
             if (await Change("Couldn't delete this entry", allow => _file.DeleteTransaction(t.Id, allow), Neighbour(t.Id)))
                 Notice.Deleted(t.Payee.Length > 0 ? $"“{t.Payee}”" : $"the {Format.Date(t.Date)} entry");
         });
-        if (e.TryGetPosition(List, out var at)) menu.ShowAt(List, at);
-        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+        menu.ShowFor(List, e);
     }
 
     /// The entry shown after `id` is deleted: the one before it, or the one after.
