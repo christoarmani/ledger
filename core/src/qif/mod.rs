@@ -67,7 +67,6 @@ pub struct QifTxn {
 pub struct QifAccount {
     pub name: String,
     pub kind: AccountKind,
-    pub description: Option<String>,
     pub transactions: Vec<QifTxn>,
 }
 
@@ -86,7 +85,6 @@ pub struct QifMemorized {
     pub payee: Option<String>,
     pub amount_cents: i64,
     pub category: QifTarget,
-    pub memo: Option<String>,
     pub splits: Vec<QifSplit>,
 }
 
@@ -173,12 +171,12 @@ impl Parser {
     }
 
     fn account(&mut self, rec: Rec) {
-        let (mut name, mut kind, mut desc) = (None, AccountKind::Unknown, None);
+        let (mut name, mut kind) = (None, AccountKind::Unknown);
         for (c, v, _) in rec {
             match c {
                 'N' => name = Some(v.trim().to_string()),
                 'T' => kind = AccountKind::from_qif(v),
-                'D' => desc = non_empty(v),
+                'D' => {} // the account's description: read, not kept
                 _ => self.ignore(c),
             }
         }
@@ -186,16 +184,13 @@ impl Parser {
         let idx = match self.out.accounts.iter().position(|a| a.name == name) {
             Some(i) => i,
             None => {
-                self.out.accounts.push(QifAccount { name, kind, description: None, transactions: vec![] });
+                self.out.accounts.push(QifAccount { name, kind, transactions: vec![] });
                 self.out.accounts.len() - 1
             }
         };
         let a = &mut self.out.accounts[idx];
         if a.kind == AccountKind::Unknown {
             a.kind = kind;
-        }
-        if desc.is_some() {
-            a.description = desc;
         }
         self.current = Some(idx);
     }
@@ -223,7 +218,6 @@ impl Parser {
             payee: None,
             amount_cents: 0,
             category: QifTarget::None,
-            memo: None,
             splits: vec![],
         };
         for (c, v, line) in rec {
@@ -232,7 +226,7 @@ impl Parser {
                 'P' => m.payee = non_empty(v),
                 'T' => m.amount_cents = self.amount(v, line),
                 'L' => m.category = target(v),
-                'M' => m.memo = non_empty(v),
+                'M' => {} // a memorized payee's memo: read, not kept
                 'S' | 'E' | '$' => split_field(&mut m.splits, c, v, line, self),
                 _ => self.ignore(c),
             }
@@ -313,7 +307,7 @@ impl Parser {
             None => {
                 self.warn(first, "transaction before any !Account; using an unnamed account");
                 let kind = AccountKind::from_qif(self.header.trim_start_matches("Type:"));
-                self.out.accounts.push(QifAccount { name: String::new(), kind, description: None, transactions: vec![] });
+                self.out.accounts.push(QifAccount { name: String::new(), kind, transactions: vec![] });
                 let i = self.out.accounts.len() - 1;
                 self.current = Some(i);
                 i

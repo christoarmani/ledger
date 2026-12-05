@@ -110,11 +110,6 @@ pub fn similar_payees(names: Vec<String>) -> Vec<MergeSuggestion> {
     found
 }
 
-#[uniffi::export]
-pub fn payees_alike(a: String, b: String) -> bool {
-    alike(&words(&a), &words(&b))
-}
-
 /// Lowercase words without punctuation or a store number (#12, 0451).
 fn words(name: &str) -> Vec<String> {
     let plain: Vec<char> = name.to_lowercase().chars().filter(|c| !"'’.".contains(*c)).collect();
@@ -264,7 +259,7 @@ mod tests {
             ("Pizza Place", "Piza Place"),
             ("Café Rouge", "CAFÉ ROUGE"),
         ] {
-            assert!(payees_alike(a.into(), b.into()) && payees_alike(b.into(), a.into()), "{a} / {b}");
+            assert!(alike(&words(a), &words(b)) && alike(&words(b), &words(a)), "{a} / {b}");
         }
         for (a, b) in [
             ("City Water", "City Power"),
@@ -276,7 +271,7 @@ mod tests {
             ("", "City Water"),
             ("---", "***"),
         ] {
-            assert!(!payees_alike(a.into(), b.into()) && !payees_alike(b.into(), a.into()), "{a} / {b}");
+            assert!(!alike(&words(a), &words(b)) && !alike(&words(b), &words(a)), "{a} / {b}");
         }
         let found = similar_payees(s(&["City Water", "Book Nook", "city water", "City Watr"]));
         let text: Vec<String> = found.iter().map(|m| format!("{}>{}", m.from, m.into)).collect();

@@ -21,7 +21,7 @@ use crate::payees::Payee;
 use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
 use crate::schedules::{MonthSchedules, Schedule, ScheduleInput};
 use crate::search::SearchHit;
-use crate::{Account, AccountKind, Cleared, ConsistencyReport, Error, Ledger, RegisterLine, RegisterRow, Txn, TxnInput};
+use crate::{Account, AccountKind, Cleared, Error, Ledger, RegisterLine, RegisterRow, Txn, TxnInput};
 use crate::backup::BackupStatus;
 use chrono::NaiveDate;
 use std::path::Path;
@@ -80,9 +80,6 @@ impl LedgerFile {
     pub fn set_setting(&self, key: String, value: Option<String>) -> Result<(), Error> {
         self.l().set_setting(&key, value.as_deref())
     }
-    pub fn check_consistency(&self) -> Result<ConsistencyReport, Error> {
-        self.l().check_consistency()
-    }
 
     // accounts
     pub fn accounts(&self) -> Result<Vec<Account>, Error> {
@@ -105,9 +102,6 @@ impl LedgerFile {
     }
     pub fn ending_balance(&self, account_id: i64) -> Result<i64, Error> {
         self.l().ending_balance(account_id)
-    }
-    pub fn cleared_balance(&self, account_id: i64) -> Result<i64, Error> {
-        self.l().cleared_balance(account_id)
     }
 
     // register

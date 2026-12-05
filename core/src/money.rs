@@ -1,7 +1,6 @@
 //! Money as integer cents. Never floats.
 
 use std::fmt;
-use std::ops::{Add, Neg, Sub};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Money(pub i64);
@@ -58,25 +57,6 @@ impl fmt::Display for Money {
     }
 }
 
-impl Add for Money {
-    type Output = Money;
-    fn add(self, o: Money) -> Money {
-        Money(self.0 + o.0)
-    }
-}
-impl Sub for Money {
-    type Output = Money;
-    fn sub(self, o: Money) -> Money {
-        Money(self.0 - o.0)
-    }
-}
-impl Neg for Money {
-    type Output = Money;
-    fn neg(self) -> Money {
-        Money(-self.0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Money;
@@ -122,6 +102,5 @@ mod tests {
         assert_eq!(Money(-1).to_string(), "-0.01");
         assert_eq!(Money(123_456_789).to_string(), "1,234,567.89");
         assert_eq!(Money(100_000).to_string(), "1,000.00");
-        assert_eq!(Money(Money(5).0) + Money(7) - Money(2), Money(10));
     }
 }

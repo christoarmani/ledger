@@ -335,11 +335,6 @@ fn create_mirror(t: &mut Tx, src: &Txn, s: &SplitInput, split_id: i64, multi: bo
     Ok(mt)
 }
 
-/// Called by every add and edit. Step 9 fills it in (payee memorize).
-pub(crate) fn after_transaction_saved(t: &mut Tx, txn_id: i64) -> Result<()> {
-    crate::payees::memorize(t, txn_id)
-}
-
 /// Adds a transaction (and its transfer mirrors) inside an open write.
 pub(crate) fn add_in(t: &mut Tx, input: &TxnInput) -> Result<i64> {
     validate(t.conn(), input)?;
@@ -356,7 +351,7 @@ pub(crate) fn add_in(t: &mut Tx, input: &TxnInput) -> Result<i64> {
             create_mirror(t, &src, s, sid, multi)?;
         }
     }
-    after_transaction_saved(t, id)?;
+    crate::payees::memorize(t, id)?;
     Ok(id)
 }
 
@@ -694,7 +689,7 @@ pub(crate) fn edit_in(t: &mut Tx, id: i64, input: &TxnInput, allow_reconciled: b
             params![src.id, input.date, input.payee, input.chk_no],
         )?;
         sync_mirrors(t, src.id)?;
-        after_transaction_saved(t, id)?;
+        crate::payees::memorize(t, id)?;
         return Ok(());
     }
 
@@ -748,6 +743,6 @@ pub(crate) fn edit_in(t: &mut Tx, id: i64, input: &TxnInput, allow_reconciled: b
         }
     }
     sync_mirrors(t, id)?;
-    after_transaction_saved(t, id)?;
+    crate::payees::memorize(t, id)?;
     Ok(())
 }

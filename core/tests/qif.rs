@@ -36,7 +36,6 @@ fn accounts_kinds_counts_and_balances() {
         assert_eq!(a.transactions.len(), n, "{name}");
         assert_eq!(a.transactions.iter().map(|t| t.amount_cents).sum::<i64>(), bal, "{name}");
     }
-    assert_eq!(acct(&f, "Checking").description.as_deref(), Some("Main checking"));
 }
 
 #[test]

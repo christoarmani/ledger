@@ -7,7 +7,7 @@ use crate::qif::{self, AccountKind as QKind, Cleared as QCleared, QifTarget};
 use crate::register::Cleared;
 use chrono::NaiveDate;
 use rusqlite::{params, Transaction};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -228,7 +228,7 @@ fn write_all(tx: &Transaction, file: &qif::QifFile) -> Result<(ImportReport, Vec
 
     // 1. Accounts.
     let mut acct: HashMap<String, i64> = HashMap::new();
-    let mut unsupported: HashMap<String, ()> = HashMap::new();
+    let mut unsupported: HashSet<String> = HashSet::new();
     for (i, a) in file.accounts.iter().enumerate() {
         match ledger_kind(&a.name, a.kind) {
             Some(k) if !acct.contains_key(&a.name) => {
@@ -247,7 +247,7 @@ fn write_all(tx: &Transaction, file: &qif::QifFile) -> Result<(ImportReport, Vec
             }
             Some(_) => {}
             None => {
-                unsupported.insert(a.name.clone(), ());
+                unsupported.insert(a.name.clone());
                 r.skipped_accounts.push(SkippedAccount { name: a.name.clone(), qif_type: kind_name(a.kind).into() });
             }
         }
@@ -268,7 +268,7 @@ fn write_all(tx: &Transaction, file: &qif::QifFile) -> Result<(ImportReport, Vec
     let mut last_use: HashMap<String, (NaiveDate, i64, i64)> = HashMap::new(); // payee -> (date, txn_id, amount)
     for a in &file.accounts {
         let Some(&account) = acct.get(&a.name) else { continue };
-        if unsupported.contains_key(&a.name) {
+        if unsupported.contains(&a.name) {
             continue;
         }
         let mut opened = false;
@@ -299,8 +299,8 @@ fn write_all(tx: &Transaction, file: &qif::QifFile) -> Result<(ImportReport, Vec
                         let missing = !acct.contains_key(n);
                         let other = placeholder(tx, &mut acct, n, &mut r)?;
                         xfer = Some(other);
-                        if missing || unsupported.contains_key(n) {
-                            unpaired_kind.insert(other, if unsupported.contains_key(n) { "unsupported" } else { "missing" });
+                        if missing || unsupported.contains(n) {
+                            unpaired_kind.insert(other, if unsupported.contains(n) { "unsupported" } else { "missing" });
                         }
                     }
                     QifTarget::Category(n) => cat = Some(cats.get(n, amount > 0)?),
