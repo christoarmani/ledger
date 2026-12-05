@@ -52,7 +52,7 @@ balance Checking: 25000
 balance Savings: 25000
 unmatched transfers: 0
 ```
-The 50,000-row list took 14–21 ms across runs. `cargo test --workspace` also passed on this PC (48 tests then, restore included; 90 on 2026-12-04).
+The 50,000-row list took 14–21 ms across runs. `cargo test --workspace` also passed on this PC (48 tests then, restore included; 90 on 2026-12-04, 96 after round 2).
 
 Notes from Windows (useful for the WinUI app):
 - Generated records use PascalCase properties (`Cents`, `Memo`, `DifferenceCents`), but error-variant fields keep

@@ -1,5 +1,7 @@
 # Milestone 3 — Mac app (detailed plan)
 
+> History: this plan is done. Kept as a record; `docs/SPEC.md` is the current description.
+
 Written 2026-12-01, after the register prototype (`docs/REGISTER-PROTOTYPE-FINDINGS.md`). Replaces the outline in
 `ledger-build-plan.md`. The workflow rules in that plan apply to every step here (direct to `main`, commit as
 christoarmani, stage by name, no real data in git or chat, invariants).

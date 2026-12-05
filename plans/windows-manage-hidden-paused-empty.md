@@ -1,5 +1,7 @@
 # Windows: Manage window changes from the Mac (2026-12-04)
 
+> History: this plan is done. Kept as a record; `docs/SPEC.md` is the current description.
+
 The Mac's Manage window (Scheduled, Payees, Categories) got hidden/paused sections, row actions instead of the Hide
 column, and empty states. Chris tested and approved them on the Mac. This brings the same behavior to the Windows app.
 The rules are in `docs/SPEC.md` (Scheduled transactions, Memorized payees, Categories; all marked 2026-12-04); this

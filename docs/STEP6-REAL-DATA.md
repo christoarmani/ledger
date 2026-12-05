@@ -53,4 +53,4 @@ Repeat with their export as `private/Sam.qif`, their own `private/expected-sam.t
 
 Every account says "match" for both files, and the unmatched transfers are 0 or each one is explained.
 The output also prints the largest account's size and how long its register takes to load; if it says
-"over 100 ms", tell Claude (paging gets added before the Windows app).
+"over 100 ms", tell Claude.
