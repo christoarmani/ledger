@@ -21,7 +21,7 @@ sizes) needs Chris's OK first: say what's custom and the closest stock option. M
     secondary text. Clicking it collapses/expands. Open by default; remember open/closed in `Prefs`.
   - Hidden rows: the same eye-slash before the name, secondary text, and the **full path** (`Auto:Old Lease`) since
     they are no longer under their parent.
-  - The All / Income / Expense filter and the search box apply to it too. Leave the section out when it's empty.
+  - The All / Income / Expense filter and the filter box apply to it too. Leave the section out when it's empty.
   - A shown category whose parent is hidden moves to the top level and shows its full path.
 - Edit Category / New Category dialog: the current fields, then a separate group with a **Hidden** toggle switch
   (`ToggleSwitch`) and the footer text "Left out of category boxes. Entries that use it keep it." New Category with

@@ -212,6 +212,12 @@ public sealed partial class AccountView : UserControl
         var query = FilterBox.Text.Trim();
         var all = query.Length > 0 && Scope.SelectedItem == AllTab;
         Scope.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // As on the Mac: it filters this register, or searches every account.
+        var name = Scope.SelectedItem == AllTab ? "Search all accounts" : "Filter register";
+        FilterBox.PlaceholderText = name;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FilterBox, name);
+        // The text box inside, which takes the cursor, copied the name when it was made.
+        if (Typeahead.InnerBox(FilterBox) is { } inner) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(inner, name);
         Found.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
         RegisterPage.Visibility = all ? Visibility.Collapsed : Visibility.Visible;
         if (!all) return false;

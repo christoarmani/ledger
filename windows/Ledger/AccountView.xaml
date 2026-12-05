@@ -61,7 +61,7 @@
                     <SelectorBarItem Text="This Account" IsSelected="True" />
                     <SelectorBarItem x:Name="AllTab" Text="All Accounts" />
                 </SelectorBar>
-                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Search" AutomationProperties.Name="Search" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged" />
+                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Filter register" AutomationProperties.Name="Filter register" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged" />
                 <Button x:Name="TransferButton" Content="Transfer Money…" Click="Transfer_Click" />
                 <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" Click="Reconcile_Click" />
             </StackPanel>

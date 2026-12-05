@@ -44,7 +44,7 @@
                 <SelectorBarItem x:Name="ExpenseTab" Text="Expense" />
             </SelectorBar>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search categories" AutomationProperties.Name="Search categories" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Filter categories" AutomationProperties.Name="Filter categories" Width="200" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
                 <Button Content="New Category…" Style="{StaticResource AccentButtonStyle}" Click="New_Click" />
             </StackPanel>
         </Grid>
