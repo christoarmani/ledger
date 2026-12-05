@@ -262,7 +262,7 @@ struct ReconcileWindow: View {
                 .width(16)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
                 TableColumn("Date") { t in Text(Format.date(t.date)) }.width(Col.date).alignment(.trailing)
                 if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(Col.chk) }
-                TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
+                TableColumn("Payee") { t in Text(t.payee) }.width(min: 60, ideal: 60)  // grows into what the fixed columns leave, so Amount fits at the minimum width
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
                     .width(Col.amount)
             }
