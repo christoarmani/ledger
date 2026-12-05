@@ -195,3 +195,14 @@ struct FilterAnchor: View {
             .accessibilityHidden(true)
     }
 }
+
+extension View {
+    /// The app's error alert (AppModel.alert), on the window it was raised in; `window` is that window's AppModel.windowKind.
+    func modelAlert(_ model: AppModel, window: String) -> some View {
+        alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil && model.alertWindow == window },
+                                                      set: { if !$0 { model.alert = nil; model.alertDetail = nil } })) {
+        } message: {
+            if let d = model.alertDetail { Text(d) }
+        }
+    }
+}

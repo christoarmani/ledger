@@ -67,10 +67,7 @@ struct LedgerApp: App {
             } message: { _ in
                 Text("Syncing can damage a Ledger file. A folder that isn't synced, like Ledger in your home folder, is safer.")
             }
-            .alert(model.alert ?? "", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil; model.alertDetail = nil } })) {
-            } message: {
-                if let d = model.alertDetail { Text(d) }
-            }
+            .modelAlert(model, window: "main")
         }
         .commands {
             CommandGroup(replacing: .appInfo) {
@@ -130,6 +127,7 @@ struct LedgerApp: App {
 
         Settings {
             SettingsView(model: model, updater: updater, updates: updates)
+                .modelAlert(model, window: "settings")
         }
 
         // Scheduled, Payees and Categories: one window with its own sidebar, opened from the Manage menu.
@@ -144,6 +142,7 @@ struct LedgerApp: App {
             .id(dateStyle)  // rebuilt so every date follows Settings > Date format
             .font(TextSize.body(textSize))
             .frame(minWidth: 640, minHeight: 420)
+            .modelAlert(model, window: "manage")
         }
         .windowToolbarStyle(.unifiedCompact)  // short title bar with a small title, like Settings (Chris, 2026-12-04)
         .defaultSize(width: 1170, height: 600)  // Chris's pick (2026-12-04); also wide enough for Scheduled's columns
@@ -151,7 +150,7 @@ struct LedgerApp: App {
         .commandsRemoved()  // opens from the Manage menu, not the Window menu
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
-            if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle) }
+            if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle).modelAlert(model, window: "reconcile") }
         }
         .restorationBehavior(.disabled)
 

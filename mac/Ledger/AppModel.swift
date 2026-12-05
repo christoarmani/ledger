@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 @Observable @MainActor
 final class AppModel {
     private(set) var file: LedgerFile? { didSet { runDueSchedules(); backupIfDue(); reload() } }
-    var alert: String?
+    var alert: String? { didSet { if alert != nil { alertWindow = Self.windowKind(NSApplication.shared.keyWindow) } } }
+    /// The window the alert shows on: the one in front when it was raised (see windowKind).
+    private(set) var alertWindow = "main"
     /// Optional second line under `alert`, for what happened and what to do.
     var alertDetail: String?
     /// File > Export CSV shows its sheet on the main window.
@@ -299,6 +301,15 @@ final class AppModel {
         panel.directoryURL = Self.defaultFolder
         panel.allowedContentTypes = [Self.ldgType]
         return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+
+    /// "manage", "reconcile", "settings" or "main" (also for anything else), from the window's scene id; a sheet counts as its window.
+    static func windowKind(_ window: NSWindow?) -> String {
+        let id = (window?.sheetParent ?? window)?.identifier?.rawValue ?? ""
+        if id.hasPrefix("manage") { return "manage" }
+        if id.hasPrefix("reconcile") { return "reconcile" }
+        if id.contains("Settings") { return "settings" }
+        return "main"
     }
 
     static func message(_ error: Error) -> String {
