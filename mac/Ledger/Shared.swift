@@ -279,6 +279,12 @@ struct GreyedText: View {
 }
 
 extension View {
+    /// Every bar along the bottom of a page or the sidebar (Net Worth, the backup warning, Scheduled's totals, Search's
+    /// count): one padding and the system's bar material (N16).
+    func bottomBar() -> some View { padding(.horizontal, 16).padding(.vertical, 10).background(.bar) }
+}
+
+extension View {
     /// The one delete question (N14): "Delete “Rent”?" (or "Delete this entry?" with no name), Delete, and what happens.
     func deleteDialog<T>(_ name: String, isPresented: Binding<Bool>, presenting: T?, message: String, delete: @escaping (T) -> Void) -> some View {
         confirmationDialog(name.isEmpty ? "Delete this entry?" : "Delete “\(name)”?", isPresented: isPresented, presenting: presenting) { d in

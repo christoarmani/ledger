@@ -127,7 +127,7 @@ extension View {
     /// A mistake in this field, in a popover next to it (inline errors, SPEC Messages). Nothing to dismiss: typing clears it.
     func fieldError(_ reg: RegisterState, _ field: Field) -> some View {
         popover(isPresented: Binding(get: { reg.fieldError?.field == field }, set: { if !$0 { reg.fieldError = nil } }), arrowEdge: .bottom) {
-            Text(reg.fieldError?.message ?? "").padding()
+            Text(reg.fieldError?.message ?? "").padding(12)  // every popover's padding (N16)
         }
     }
 }

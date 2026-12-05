@@ -116,7 +116,7 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("Appearance") {
+            Section {  // no heading: the picker's own label says Appearance (N16)
                 Picker("Appearance", selection: $appearance) {
                     Text("System").tag(AppearancePreference.system)
                     Text("Light").tag(AppearancePreference.light)

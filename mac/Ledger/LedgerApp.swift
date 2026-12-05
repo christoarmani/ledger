@@ -45,8 +45,8 @@ struct LedgerApp: App {
                 if let file = model.file {
                     MainView(model: model).id(ObjectIdentifier(file))  // nothing picked in one file carries over to the next
                 } else {
+                    // The same minimum size as with a file open (N16).
                     FirstRunView(model: model).textControlSize()
-                        .frame(minWidth: 1000, minHeight: 600)
                 }
             }
             .font(TextSize.body(textSize))

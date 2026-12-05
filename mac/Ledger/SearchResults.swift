@@ -29,7 +29,7 @@ struct SearchResults: View {
         .safeAreaInset(edge: .bottom) {
             if !hits.isEmpty {
                 Text(hits.count == 1 ? "1 found" : "\(hits.count) found").foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing).padding(8).background(.bar)
+                    .frame(maxWidth: .infinity, alignment: .trailing).bottomBar()
             }
         }
         .task(id: "\(model.revision) \(query)") {

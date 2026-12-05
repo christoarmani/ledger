@@ -208,7 +208,7 @@ struct ScheduledView: View {
                     LabeledContent("Payments", value: Format.money(-(entered?.paymentsCents ?? 0)))
                     LabeledContent("Deposits", value: Format.money(entered?.depositsCents ?? 0))
                 }
-                .padding(12)
+                .bottomBar()
             }
         }
         .monospacedDigit()

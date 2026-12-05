@@ -92,7 +92,7 @@ struct MainView: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .padding(12)
+                    .bottomBar()
                     .help("Open Backup Settings")
                 }
             }
@@ -197,8 +197,7 @@ struct NetWorthRow: View {
             }
             .fontWeight(.semibold)
             .textControlSize()
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .bottomBar()
             .accessibilityElement(children: .combine)
         }
     }
@@ -213,7 +212,9 @@ struct AccountRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(account.name)
+                // Closed: secondary grey like everything else set aside (N16), not dimmed.
+                // Only closed ones get a style: .primary would turn the open names brighter than the sidebar's own text.
+                if account.closed { Text(account.name).foregroundStyle(.secondary) } else { Text(account.name) }
                 let _ = dateStyle
                 if showReconciled, let d = account.lastReconciledOn {
                     Text("Reconciled \(Format.date(d))").font(.caption).foregroundStyle(.secondary)
@@ -224,7 +225,6 @@ struct AccountRow: View {
                 .monospacedDigit()
                 .foregroundStyle(balance < 0 ? .red : .secondary)
         }
-        .opacity(account.closed ? 0.5 : 1)
     }
 }
 
@@ -298,13 +298,13 @@ struct MoveAccountsSheet: View {
     private var ticked: [Int64] { items.filter(\.ticked).map(\.id) }
 
     var body: some View {
-        FormSheet(title: "Move Accounts", main: "Move", disabled: ticked.isEmpty, action: {
+        // The error shows at the bottom, next to Move to and Move, which cause it (N16).
+        FormSheet(title: "Move Accounts", error: error, main: "Move", disabled: ticked.isEmpty, action: {
             error = model.tried { try $0.setAccountKind(ids: ticked, kind: kind) }
             if error == nil { dismiss() }
         }) {
             Section {
                 Toggle("Select All", sources: $items, isOn: \.ticked)
-                ErrorLine(error)
             }
             // Under a heading for each type, in the sidebar's order.
             ForEach([AccountKind.checking, .cash, .savings, .credit], id: \.self) { k in
