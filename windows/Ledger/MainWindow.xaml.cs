@@ -1020,10 +1020,11 @@ public sealed partial class MainWindow : Window
         ShowUpdate(ready ?? (problem is null ? $"You have the latest version, {AppVersion}." : asked ? problem : before));
     }
 
-    /// A copy that Velopack didn't install (a development build) never checks.
+    /// A copy that Velopack didn't install (a development build) never checks. The feed is in the fixed win-feed release:
+    /// Velopack's GithubSource reads only the 10 newest releases, and Mac releases share the repository (R2-W8).
     async Task<UpdateInfo?> FindUpdate()
     {
-        _updates ??= new UpdateManager(new GithubSource("https://github.com/christoarmani/ledger", null, false));
+        _updates ??= new UpdateManager(new SimpleWebSource("https://github.com/christoarmani/ledger/releases/download/win-feed/"));
         if (!_updates.IsInstalled) throw new InvalidOperationException("not installed");
         var update = await _updates.CheckForUpdatesAsync();
         if (update is not null) await _updates.DownloadUpdatesAsync(update);
