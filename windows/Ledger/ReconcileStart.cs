@@ -62,7 +62,9 @@ sealed partial class ReconcileStartDialog : Dialog
             CategoryArrow.Add(b, () => _names.All(transfers: false)); // these lines can't be transfers
         }
 
-        _optional.Children.Add(Row("Interest earned (optional)", _intAmount, _intDate, _intCategory));
+        // A credit card charges interest, and the core subtracts it (N2).
+        var credit = file.Accounts().Any(a => a.Id == accountId && a.Kind == AccountKind.Credit);
+        _optional.Children.Add(Row(credit ? "Interest charged (optional)" : "Interest earned (optional)", _intAmount, _intDate, _intCategory));
         _optional.Children.Add(Row("Service charge (optional)", _scAmount, _scDate, _scCategory));
         // A blank date means the statement date, so that is what the empty boxes show.
         void ShowStatementDate() => _scDate.PlaceholderText = _intDate.PlaceholderText = _date.Text;
