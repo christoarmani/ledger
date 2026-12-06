@@ -38,18 +38,28 @@
             </StackPanel>
         </Grid>
         <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16" Padding="16,0">
-            <Grid RowDefinitions="Auto,*">
+            <Grid RowDefinitions="Auto,*,Auto">
                 <TextBlock Text="Payments and checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
-                    <ListView x:Name="Payments" Style="{StaticResource RowList}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
-                              ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" />
+                    <ListView x:Name="Payments" Style="{StaticResource RowList}" SelectionMode="Extended" ItemTemplate="{StaticResource TickTemplate}"
+                              ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" PreviewKeyDown="List_PreviewKeyDown" />
+                </Grid>
+                <!-- What's ticked, to check against the statement's count and total (W3-6, Chris 2026-12-05). -->
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="8,8,8,0">
+                    <TextBlock x:Name="PaymentsCount" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="PaymentsTotal" Grid.Column="1" TextAlignment="Right" />
                 </Grid>
             </Grid>
-            <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
                 <TextBlock Text="Deposits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
-                    <ListView x:Name="Deposits" Style="{StaticResource RowList}" SelectionMode="None" ItemTemplate="{StaticResource TickTemplate}"
-                              ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" />
+                    <ListView x:Name="Deposits" Style="{StaticResource RowList}" SelectionMode="Extended" ItemTemplate="{StaticResource TickTemplate}"
+                              ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" PreviewKeyDown="List_PreviewKeyDown" />
+                </Grid>
+                <!-- What's ticked, to check against the statement's count and total (W3-6, Chris 2026-12-05). -->
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="8,8,8,0">
+                    <TextBlock x:Name="DepositsCount" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="DepositsTotal" Grid.Column="1" TextAlignment="Right" />
                 </Grid>
             </Grid>
         </Grid>

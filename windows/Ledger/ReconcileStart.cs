@@ -25,10 +25,12 @@ sealed partial class ReconcileStartDialog : Dialog
 
     readonly TextBox _date = new() { Header = "Ending statement date" };
     readonly TextBox _prior = new TextBox { Header = "Prior balance" }.Tidy();
-    readonly TextBox _ending = new TextBox { Header = "Ending balance" }.Tidy();
+    readonly TextBox _ending = new TextBox { Header = "Ending balance", PlaceholderText = "Amount" }.Tidy();
     readonly TextBox _scAmount = Small("Amount").Tidy(), _scDate = Small("Date"), _intAmount = Small("Amount").Tidy(), _intDate = Small("Date");
     readonly AutoSuggestBox _scCategory = Category(), _intCategory = Category();
     readonly StackPanel _optional = new() { Spacing = 12 };
+    /// A card's balances are what is owed, typed and shown without a minus (W3-5, Chris 2026-12-05).
+    readonly long _sign;
 
     internal bool Started { get; private set; }
 
@@ -41,10 +43,13 @@ sealed partial class ReconcileStartDialog : Dialog
         _accountName = accountName;
         _editing = session is not null;
         SecondaryButtonText = _editing ? "" : "Update Balance…";
+        // A credit card charges interest, and the core subtracts it (N2).
+        var credit = file.Accounts().Any(a => a.Id == accountId && a.Kind == AccountKind.Credit);
+        _sign = credit ? -1 : 1;
 
         if (session is null) _date.Text = _suggested = Format.Date(file.SuggestedStatementDate(accountId, Format.Iso(Format.Today)));
         // Prior balance comes from the last reconcile: the sum of reconciled entries.
-        _prior.Text = Format.Money(priorCents);
+        _prior.Text = Format.Money(priorCents * _sign);
         // The categories from last time. With no amount they are ignored.
         var last = file.StatementCategories(accountId);
         if (session?.Interest is null) _intCategory.Text = names.Of(last.Interest, null);
@@ -52,7 +57,7 @@ sealed partial class ReconcileStartDialog : Dialog
         if (session is { } s)
         {
             _date.Text = Format.Date(s.StatementDate);
-            _ending.Text = Format.Money(s.EndingBalanceCents);
+            _ending.Text = Format.Money(s.EndingBalanceCents * _sign);
             Fill(s.Interest, s.StatementDate, _intAmount, _intDate, _intCategory);
             Fill(s.ServiceCharge, s.StatementDate, _scAmount, _scDate, _scCategory);
         }
@@ -62,15 +67,13 @@ sealed partial class ReconcileStartDialog : Dialog
             CategoryArrow.Add(b, () => _names.All(transfers: false)); // these lines can't be transfers
         }
 
-        // A credit card charges interest, and the core subtracts it (N2).
-        var credit = file.Accounts().Any(a => a.Id == accountId && a.Kind == AccountKind.Credit);
         _optional.Children.Add(Row(credit ? "Interest charged (optional)" : "Interest earned (optional)", _intAmount, _intDate, _intCategory));
         _optional.Children.Add(Row("Service charge (optional)", _scAmount, _scDate, _scCategory));
         // A blank date means the statement date, so that is what the empty boxes show.
         void ShowStatementDate() => _scDate.PlaceholderText = _intDate.PlaceholderText = _date.Text;
         ShowStatementDate();
         _date.TextChanged += (_, _) => ShowStatementDate();
-        var balances = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() } };
+        var balances = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() } }; // as Row's
         Grid.SetColumn(_ending, 1);
         balances.Children.Add(_prior);
         balances.Children.Add(_ending);
@@ -107,19 +110,25 @@ sealed partial class ReconcileStartDialog : Dialog
     static TextBox Small(string placeholder) => new() { PlaceholderText = placeholder };
     static AutoSuggestBox Category() => new() { PlaceholderText = "Category", UpdateTextOnSelect = true };
 
-    /// The label is above its three boxes.
+    /// Amount first, on the label's line under Ending balance, so Tab from Ending balance lands on it; Category and Date
+    /// (only as wide as a date) on a line under it (W3-8, Chris 2026-12-05).
     static StackPanel Row(string label, TextBox amount, TextBox date, AutoSuggestBox category)
     {
-        var g = new Grid { ColumnSpacing = 8 };
-        foreach (var w in new[] { 104d, 112 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
-        g.ColumnDefinitions.Add(new ColumnDefinition());
+        var top = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() } };
+        var name = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        Grid.SetColumn(amount, 1);
+        top.Children.Add(name);
+        top.Children.Add(amount);
+        var under = new Grid { ColumnSpacing = 8 };
+        under.ColumnDefinitions.Add(new ColumnDefinition());
+        under.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
         Grid.SetColumn(date, 1);
-        Grid.SetColumn(category, 2);
-        foreach (var e in new FrameworkElement[] { amount, date, category }) g.Children.Add(e);
+        under.Children.Add(category);
+        under.Children.Add(date);
         AutomationProperties.SetName(amount, $"{label} amount");
         AutomationProperties.SetName(date, $"{label} date");
         AutomationProperties.SetName(category, $"{label} category");
-        return new StackPanel { Spacing = 8, Children = { new TextBlock { Text = label }, g } };
+        return new StackPanel { Spacing = 8, Children = { top, under } };
     }
 
     void UpdateBalanceMode()
@@ -151,7 +160,7 @@ sealed partial class ReconcileStartDialog : Dialog
         {
             if (_updatingBalance)
             {
-                _file.UpdateBalance(_accountId, Format.Iso(date), ending);
+                _file.UpdateBalance(_accountId, Format.Iso(date), ending * _sign);
                 args.Cancel = false;
                 return;
             }
@@ -159,7 +168,7 @@ sealed partial class ReconcileStartDialog : Dialog
             if (_prior.Text.Trim().Length > 0)
             {
                 if (LedgerCoreMethods.ParseMoney(_prior.Text) is not { } p) { Error.Text = "Enter the prior balance as a number."; return; }
-                prior = p;
+                prior = p * _sign;
             }
             if (!Line(_scAmount, _scDate, _scCategory, date, out var sc) || !Line(_intAmount, _intDate, _intCategory, date, out var interest)) return;
             if (prior is { } priorCents)
@@ -168,8 +177,8 @@ sealed partial class ReconcileStartDialog : Dialog
                 if (adjustOpening is null && _file.OpeningDifference(_accountId, priorCents) is var off && off != 0) { Ask(off); return; }
                 if (adjustOpening == true) _file.AddOpeningAdjustment(_accountId, priorCents, Format.Iso(date));
             }
-            if (_editing) _file.UpdateReconcile(_accountId, Format.Iso(date), prior, ending, sc, interest);
-            else _file.StartReconcile(_accountId, Format.Iso(date), prior, ending, sc, interest);
+            if (_editing) _file.UpdateReconcile(_accountId, Format.Iso(date), prior, ending * _sign, sc, interest);
+            else _file.StartReconcile(_accountId, Format.Iso(date), prior, ending * _sign, sc, interest);
             Started = true;
             args.Cancel = false;
         }
@@ -185,7 +194,7 @@ sealed partial class ReconcileStartDialog : Dialog
         {
             Width = 440,
             TextWrapping = TextWrapping.Wrap,
-            Text = $"Ledger's reconciled entries are {Format.Money(off)} off the statement's prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.",
+            Text = $"Ledger's reconciled entries are {Format.Money(off * _sign)} off the statement's prior balance, so an earlier entry may have changed. Ledger can add an Opening Balance Adjustment entry for it, already reconciled.",
         };
         PrimaryButtonText = "Add Adjustment";
         SecondaryButtonText = "Continue Without";

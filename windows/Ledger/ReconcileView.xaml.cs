@@ -16,6 +16,7 @@ public sealed class TickItem
     public string Chk { get; init; } = "";
     public string Payee { get; init; } = "";
     public string Amount { get; init; } = "";
+    public long Cents { get; init; }
     public override string ToString() => Rows.Spoken(Date, Chk.Length > 0 ? $"check {Chk}" : "", Payee, Amount);
 }
 
@@ -30,6 +31,9 @@ public sealed partial class ReconcileView : UserControl
     readonly Action _close;
     readonly Action<long, bool> _show;
     ReconcileStatus? _status;
+    /// A card's balances are what is owed, shown without a minus, as in Statement Details (W3-5).
+    readonly long _sign;
+    List<TickItem> _payments = [], _deposits = [];
 
     /// `changed` runs after each change (sidebar and Undo); `close` puts the register back; `show` puts it back on one
     /// entry, open to edit if asked.
@@ -44,6 +48,7 @@ public sealed partial class ReconcileView : UserControl
         _close = close;
         _show = show;
         TitleText.Text = $"Reconcile: {accountName}";
+        _sign = file.Accounts().Any(a => a.Id == accountId && a.Kind == AccountKind.Credit) ? -1 : 1;
         Loaded += (_, _) => Reload();
     }
 
@@ -54,8 +59,8 @@ public sealed partial class ReconcileView : UserControl
             if (_file.ReconcileSession(_accountId) is not { } session) { _close(); return; }
             StatementText.Text = $"Statement ending {Format.Date(session.StatementDate)}";
             var items = _file.ReconcileItems(_accountId);
-            Payments.ItemsSource = items.Where(t => t.AmountCents < 0).Select(Item).ToList();
-            Deposits.ItemsSource = items.Where(t => t.AmountCents >= 0).Select(Item).ToList();
+            Payments.ItemsSource = _payments = items.Where(t => t.AmountCents < 0).Select(Item).ToList();
+            Deposits.ItemsSource = _deposits = items.Where(t => t.AmountCents >= 0).Select(Item).ToList();
             ShowStatus();
         }
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this reconcile", e); }
@@ -69,15 +74,56 @@ public sealed partial class ReconcileView : UserControl
         Chk = t.ChkNo,
         Payee = t.Payee,
         Amount = Format.Money(Math.Abs(t.AmountCents)),
+        Cents = Math.Abs(t.AmountCents),
     };
 
     void ShowStatus()
     {
         _status = _file.ReconcileStatus(_accountId);
-        ClearedText.Text = Format.Money(_status.ClearedBalanceCents);
-        EndingText.Text = Format.Money(_status.EndingBalanceCents);
-        DifferenceText.Text = Format.Money(_status.DifferenceCents);
+        ClearedText.Text = Format.Money(_status.ClearedBalanceCents * _sign);
+        EndingText.Text = Format.Money(_status.EndingBalanceCents * _sign);
+        DifferenceText.Text = Format.Money(_status.DifferenceCents * _sign);
+        foreach (var (rows, count, total) in new[] { (_payments, PaymentsCount, PaymentsTotal), (_deposits, DepositsCount, DepositsTotal) })
+        {
+            var ticked = rows.Where(r => r.Ticked).ToList();
+            count.Text = $"{ticked.Count} of {rows.Count} cleared";
+            total.Text = Format.Money(ticked.Sum(r => r.Cents));
+        }
         DifferenceText.Style = _status.DifferenceCents == 0 ? null : TextStyles.Negative;
+    }
+
+    /// Space ticks or unticks the selected entries, as clicking their boxes does. Tab and Shift+Tab go to the other list,
+    /// its first entry selected if none is, so Space can tick it (W3-12, Chris 2026-12-05).
+    async void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var list = (ListView)sender;
+        if (e.Key == Windows.System.VirtualKey.Tab)
+        {
+            var other = list == Payments ? Deposits : Payments;
+            if (other.Items.Count == 0) return;
+            e.Handled = true;
+            if (other.SelectedItems.Count == 0) other.SelectedIndex = 0;
+            var at = other.SelectedItems[0];
+            other.ScrollIntoView(at);
+            other.UpdateLayout();
+            if (other.ContainerFromItem(at) is ListViewItem row) row.Focus(FocusState.Keyboard);
+            else other.Focus(FocusState.Keyboard);
+            return;
+        }
+        if (e.Key != Windows.System.VirtualKey.Space || e.OriginalSource is not ListViewItem || list.SelectedItems.Count == 0) return;
+        e.Handled = true;
+        try
+        {
+            foreach (var item in list.SelectedItems.OfType<TickItem>().ToList())
+            {
+                _file.ToggleCleared(item.Id);
+                item.Ticked = !item.Ticked;
+                if (list.ContainerFromItem(item) is ListViewItem { ContentTemplateRoot: Grid { Children: [CheckBox box, ..] } }) box.IsChecked = item.Ticked;
+            }
+            ShowStatus();
+            _changed();
+        }
+        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't tick this entry", ex); Reload(); }
     }
 
     // A tick only changes the totals, so the lists stay where they are.
@@ -147,11 +193,30 @@ public sealed partial class ReconcileView : UserControl
     async void Done_Click(object sender, RoutedEventArgs e)
     {
         if (_status is not { } s) return;
-        if (s.DifferenceCents == 0) { Run("Couldn't finish the reconcile", () => _file.FinishReconcile(_accountId, false), close: true); return; }
-        if (await Dialogs.Confirm(XamlRoot, "The difference isn't 0.00",
-                $"Ledger can add a Balance Adjustment entry of {Format.Money(s.DifferenceCents)} so the account matches the statement.",
-                "Add Adjustment and Finish", "Keep Reconciling"))
-            Run("Couldn't finish the reconcile", () => _file.FinishReconcile(_accountId, true), close: true);
+        var adjust = false;
+        if (s.DifferenceCents != 0)
+        {
+            if (!await Dialogs.Confirm(XamlRoot, "The difference isn't 0.00",
+                    $"Ledger can add a Balance Adjustment entry of {Format.Money(s.DifferenceCents * _sign)} so the account matches the statement.",
+                    "Add Adjustment and Finish", "Keep Reconciling")) return;
+            adjust = true;
+        }
+        // A card whose statement shows money owed: ask which account paid it, and when. The reconcile finishes only when the
+        // payment is recorded; Cancel leaves it as Finish Later does, the entries cleared, not reconciled (W3-7, Chris 2026-12-06).
+        if (s.EndingBalanceCents * _sign > 0 && _sign < 0)
+        {
+            TransferMoneyDialog pay;
+            try
+            {
+                pay = new TransferMoneyDialog(XamlRoot, _file, _accountId, s.EndingBalanceCents * _sign, adjust);
+                await pay.ShowAsync();
+            }
+            catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't record the payment", ex); return; }
+            _changed();
+            _close();
+            return;
+        }
+        Run("Couldn't finish the reconcile", () => _file.FinishReconcile(_accountId, adjust), close: true);
     }
 
     async void Run(string failed, Action change, bool close)
