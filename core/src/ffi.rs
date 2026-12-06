@@ -123,6 +123,9 @@ impl LedgerFile {
     pub fn income_expense_by_month(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<Vec<MonthFlow>, Error> {
         self.l().income_expense_by_month(from, to, &accounts)
     }
+    pub fn income_expense_by_week(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<Vec<MonthFlow>, Error> {
+        self.l().income_expense_by_week(from, to, &accounts)
+    }
     pub fn balance_history(&self, dates: Vec<NaiveDate>, accounts: Vec<i64>) -> Result<Vec<BalancePoint>, Error> {
         self.l().balance_history(&dates, &accounts)
     }

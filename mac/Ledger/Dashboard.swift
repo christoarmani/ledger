@@ -85,6 +85,30 @@ enum Period: String, CaseIterable, Identifiable {
         case .last12Months: return back(12, .month)
         }
     }
+
+    /// Income & Expense's bars (Chris, 2026-12-06): weekly for periods under 3 months (13–14 bars at most), else monthly. Last N Days rounds out to whole weeks
+    /// back from today, so no bar is short; Last 6 and 12 Months are whole months ending last month, so none is empty.
+    func barRange(today: Date = Date()) -> (from: Date, to: Date, weekly: Bool) {
+        let c = Format.calendar
+        let day = c.startOfDay(for: today)
+        func days(_ n: Int) -> (Date, Date, Bool) { (c.date(byAdding: .day, value: 1 - 7 * ((n + 6) / 7), to: day)!, day, true) }
+        func months(_ n: Int) -> (Date, Date, Bool) {
+            let thisMonth = c.dateInterval(of: .month, for: day)!.start
+            return (c.date(byAdding: .month, value: -n, to: thisMonth)!, c.date(byAdding: .day, value: -1, to: thisMonth)!, false)
+        }
+        switch self {
+        case .last7Days: return days(7)
+        case .last14Days: return days(14)
+        case .last30Days: return days(30)
+        case .last60Days: return days(60)
+        case .last90Days: return days(90)
+        case .last6Months: return months(6)
+        case .last12Months: return months(12)
+        default:
+            let (from, to) = range(today: today)
+            return (from, to, c.dateComponents([.day], from: from, to: to).day! < 92)
+        }
+    }
 }
 
 /// The core's YYYY-MM-DD for a day, and back.
@@ -205,7 +229,7 @@ private struct CustomizeDashboardSheet: View {
 /// What a card shows, loaded from the core for its period and accounts.
 private enum CardData {
     case category([CategorySpend])
-    case income([MonthFlow])
+    case income([MonthFlow], weekly: Bool)
     case netWorth([BalancePoint])
     case payees([PayeeSpend], total: Int64)
     case transactions([DashTxn])
@@ -213,7 +237,7 @@ private enum CardData {
     var isEmpty: Bool {
         switch self {
         case .category(let r): r.isEmpty
-        case .income(let r): r.allSatisfy { $0.incomeCents == 0 && $0.expenseCents == 0 }
+        case .income(let r, _): r.allSatisfy { $0.incomeCents == 0 && $0.expenseCents == 0 }
         case .netWorth(let r): r.isEmpty
         case .payees(let r, _): r.isEmpty
         case .transactions(let r): r.isEmpty
@@ -310,7 +334,7 @@ private struct DashboardCard: View {
         guard let data, !data.isEmpty else { return card.empty.summary }
         switch data {
         case .category(let r): return "Total: \(dollars(r.reduce(0) { $0 + $1.cents }))"
-        case .income(let r): return "Net: \(dollars(r.reduce(0) { $0 + $1.incomeCents - $1.expenseCents }, sign: true))"
+        case .income(let r, _): return "Net: \(dollars(r.reduce(0) { $0 + $1.incomeCents - $1.expenseCents }, sign: true))"
         case .netWorth(let r):
             let change = (r.last.map { $0.assetsCents + $0.liabilitiesCents } ?? 0) - (r.first.map { $0.assetsCents + $0.liabilitiesCents } ?? 0)
             return change < 0 ? "Down \(dollars(-change))" : "Up \(dollars(change))"
@@ -326,7 +350,10 @@ private struct DashboardCard: View {
         do {
             switch card {
             case .category: data = .category(try file.spendingByCategory(from: f, to: t, accounts: a))
-            case .income: data = .income(try file.incomeExpenseByMonth(from: f, to: t, accounts: a))
+            case .income:
+                let (bf, bt, weekly) = period.barRange()
+                data = .income(weekly ? try file.incomeExpenseByWeek(from: iso(bf), to: iso(bt), accounts: a)
+                                      : try file.incomeExpenseByMonth(from: iso(bf), to: iso(bt), accounts: a), weekly: weekly)
             case .netWorth:
                 // All Accounts adds up the open accounts, as the sidebar's Net Worth row does: closed ones never count (N6).
                 let shown = a.isEmpty ? model.accounts.filter { !$0.closed } : model.accounts.filter { a.contains($0.id) }
@@ -362,7 +389,7 @@ private struct DashboardCard: View {
     private func content(_ data: CardData) -> some View {
         switch data {
         case .category(let r): CategoryBody(rows: r)
-        case .income(let r): IncomeBody(months: r)
+        case .income(let r, let weekly): IncomeBody(months: r, weekly: weekly)
         case .netWorth(let r): NetWorthBody(points: r)
         case .payees(let r, _): PayeesBody(rows: r)
         case .transactions(let r): TransactionsBody(model: model, rows: r, uncategorized: card == .uncategorized)
@@ -376,7 +403,7 @@ private struct DashboardCard: View {
         let rows: [[String]]
         switch data {
         case .category(let r): rows = [["Category", "Count", "Value"]] + r.map { [$0.name, "\($0.count)", Format.money($0.cents)] }
-        case .income(let r): rows = [["Month", "Income", "Expense"]] + r.map { [String($0.month.prefix(7)), Format.money($0.incomeCents), Format.money($0.expenseCents)] }
+        case .income(let r, let weekly): rows = [[weekly ? "Week" : "Month", "Income", "Expense"]] + r.map { [weekly ? $0.month : String($0.month.prefix(7)), Format.money($0.incomeCents), Format.money($0.expenseCents)] }
         case .netWorth(let r): rows = [["Date", "Assets", "Liabilities", "Net Worth"]] + r.map { [$0.date, Format.money($0.assetsCents), Format.money($0.liabilitiesCents), Format.money($0.assetsCents + $0.liabilitiesCents)] }
         case .payees(let r, _): rows = [["Payee", "Spending"]] + r.map { [$0.payee, Format.money($0.cents)] }
         case .transactions(let r): rows = [["Date", "Payee", "Account", "Category", "Amount"]] + r.map { [$0.date, $0.payee, $0.accountName, $0.category, Format.money($0.amountCents)] }
@@ -538,21 +565,43 @@ private struct FooterFigure: View {
 
 private struct IncomeBody: View {
     let months: [MonthFlow]
+    /// Each bar is a week, labeled by its first day ("Oct 11"); every other label when there are more than 7.
+    var weekly = false
 
     var body: some View {
         let income = months.reduce(0) { $0 + $1.incomeCents }, expense = months.reduce(0) { $0 + $1.expenseCents }
         VStack(spacing: 10) {
-            Chart(months, id: \.month) { m in
-                BarMark(x: .value("Month", day(m.month), unit: .month), y: .value("Amount", Double(m.incomeCents) / 100))
-                    .foregroundStyle(by: .value("Kind", "Income"))
-                    .position(by: .value("Kind", "Income"))
-                BarMark(x: .value("Month", day(m.month), unit: .month), y: .value("Amount", Double(m.expenseCents) / 100))
-                    .foregroundStyle(by: .value("Kind", "Expense"))
-                    .position(by: .value("Kind", "Expense"))
+            Group {
+                if weekly {
+                    let labels = months.map { shortDate.string(from: day($0.month)) }
+                    let step = labels.count > 7 ? 2 : 1
+                    Chart(Array(zip(labels, months)), id: \.0) { label, m in
+                        BarMark(x: .value("Week", label), y: .value("Amount", Double(m.incomeCents) / 100))
+                            .foregroundStyle(by: .value("Kind", "Income"))
+                            .position(by: .value("Kind", "Income"))
+                        BarMark(x: .value("Week", label), y: .value("Amount", Double(m.expenseCents) / 100))
+                            .foregroundStyle(by: .value("Kind", "Expense"))
+                            .position(by: .value("Kind", "Expense"))
+                    }
+                    .chartXAxis {
+                        AxisMarks { v in
+                            AxisValueLabel { if let l = v.as(String.self), (labels.firstIndex(of: l) ?? 0) % step == 0 { Text(l) } }
+                        }
+                    }
+                } else {
+                    Chart(months, id: \.month) { m in
+                        BarMark(x: .value("Month", day(m.month), unit: .month), y: .value("Amount", Double(m.incomeCents) / 100))
+                            .foregroundStyle(by: .value("Kind", "Income"))
+                            .position(by: .value("Kind", "Income"))
+                        BarMark(x: .value("Month", day(m.month), unit: .month), y: .value("Amount", Double(m.expenseCents) / 100))
+                            .foregroundStyle(by: .value("Kind", "Expense"))
+                            .position(by: .value("Kind", "Expense"))
+                    }
+                    .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated), centered: true) } }
+                }
             }
             .chartForegroundStyleScale(["Income": Color.blue, "Expense": Color.orange])
             .chartLegend(.hidden)
-            .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated), centered: true) } }
             .chartYAxis { AxisMarks(position: .leading) { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(axisMoney(d)) } } } }
             HStack(alignment: .bottom, spacing: 16) {
                 FooterFigure(title: "Total Income", cents: income, color: .blue)

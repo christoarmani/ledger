@@ -40,6 +40,17 @@ fn dashboard_figures() {
     assert_eq!(m.iter().map(|f| (f.month, f.income_cents, f.expense_cents)).collect::<Vec<_>>(),
                vec![(d(1, 1), 300_000, 100_000), (d(2, 1), 0, 8_000), (d(3, 1), 0, 0)]);
 
+    // Weeks back from Feb 28: the oldest is cut at Jan 25, so every entry counts once.
+    let w = l.income_expense_by_week(d(1, 25), d(2, 28), all).unwrap();
+    assert_eq!(w.iter().map(|f| f.month).collect::<Vec<_>>(), vec![d(1, 25), d(2, 1), d(2, 8), d(2, 15), d(2, 22)]);
+    assert_eq!((w[1].income_cents, w[1].expense_cents), (0, 8_000));
+    // 59 days: nine weeks, the oldest cut at Jan 1 and holding January's pay and rent.
+    let w9 = l.income_expense_by_week(d(1, 1), d(2, 28), all).unwrap();
+    assert_eq!((w9.len(), w9[0].month, w9[0].income_cents, w9[0].expense_cents), (9, d(1, 1), 300_000, 100_000));
+    let (inc, exp) = w.iter().fold((0, 0), |a, f| (a.0 + f.income_cents, a.1 + f.expense_cents));
+    let m2 = l.income_expense_by_month(d(1, 25), d(2, 28), all).unwrap();
+    assert_eq!((inc, exp), m2.iter().fold((0, 0), |a, f| (a.0 + f.income_cents, a.1 + f.expense_cents)));
+
     let b = l.balance_history(&[d(1, 31), d(2, 28)], all).unwrap();
     assert_eq!((b[0].assets_cents, b[0].liabilities_cents), (200_000, 0));
     assert_eq!((b[1].assets_cents, b[1].liabilities_cents), (199_300, -8_000));

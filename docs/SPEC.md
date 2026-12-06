@@ -144,6 +144,9 @@ The stock Settings window (Ledger > Settings…, ⌘,): a sidebar of sections on
 - **Unexpected errors** don't close the app: it says “Something went wrong”, one message at a time, and writes the error's type, message and stack to `%LOCALAPPDATA%\Ledger\errors.log`, with nothing from the file or the entry.
 - **Capitals:** buttons, menu items, tabs and the titles of dialogs named after them use Title Case (Back Up Now…). Row labels, field labels, column headings and messages use sentence case (Back up now).
 
+### Dashboard
+- Income & Expense draws weekly bars for periods under 3 months and monthly bars for longer ones. Last 7/14/30/60/90 Days round out to whole weeks counted back from today (Last 60 Days = 9 weeks), so no bar is short; Last 6 and 12 Months are whole months ending last month, so the current month never shows as a nearly empty bar. Other periods keep their dates; their first week can be short. More than 7 weeks label every other bar. Net, Total Income and Total Expense add up exactly the bars shown. The other cards keep the period's own dates (Chris, 2026-12-06).
+
 ## Mac register (decided 2026-11-30)
 - A hand-built two-line SwiftUI row. Rows are plain text; only the row being edited swaps to fields.
 - The rows sit in AppKit's table (`NSTableView`) wrapped for SwiftUI, not a stock SwiftUI List: the prototype's List couldn't open at the bottom (Chris approved the switch 2026-12-01; `docs/REGISTER-PROTOTYPE-FINDINGS.md`).

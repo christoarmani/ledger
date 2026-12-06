@@ -22,7 +22,7 @@ pub struct CategorySpend {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MonthFlow {
-    /// The first day of the month.
+    /// The first day of the bar: its month, or for `income_expense_by_week` its week.
     pub month: NaiveDate,
     pub income_cents: i64,
     pub expense_cents: i64,
@@ -101,6 +101,33 @@ impl Ledger {
             .map(|(id, (txns, cents))| CategorySpend { name: parent[&id].1.clone(), count: txns.len() as i64, cents })
             .collect();
         out.sort_by(|a, b| b.cents.cmp(&a.cents).then(a.name.cmp(&b.name)));
+        Ok(out)
+    }
+
+    /// Income and spending per 7 days counted back from `to`, oldest first; the first week starts no earlier than `from`,
+    /// so it can be shorter. Weeks with nothing included.
+    pub fn income_expense_by_week(&self, from: NaiveDate, to: NaiveDate, accounts: &[i64]) -> Result<Vec<MonthFlow>> {
+        let sql = format!(
+            "SELECT t.date, c.kind, sum(s.amount_cents) FROM splits s JOIN transactions t ON t.id = s.transaction_id
+             JOIN categories c ON c.id = s.category_id
+             WHERE t.void = 0 AND t.date BETWEEN ?1 AND ?2 {} GROUP BY 1, 2",
+            in_accounts(accounts)
+        );
+        let weeks = ((to - from).num_days().max(0) / 7 + 1) as usize;
+        let mut out: Vec<MonthFlow> = (0..weeks)
+            .rev()
+            .map(|w| MonthFlow { month: (to - chrono::Days::new(7 * w as u64 + 6)).max(from), income_cents: 0, expense_cents: 0 })
+            .collect();
+        let mut st = self.conn.prepare(&sql)?;
+        for r in st.query_map(params![from, to], |r| Ok((r.get::<_, NaiveDate>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))? {
+            let (date, kind, cents) = r?;
+            let i = weeks - 1 - ((to - date).num_days() / 7) as usize;
+            match kind.as_str() {
+                "income" => out[i].income_cents += cents,
+                "expense" => out[i].expense_cents -= cents,
+                _ => {}
+            }
+        }
         Ok(out)
     }
 
