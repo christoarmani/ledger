@@ -9,8 +9,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Card payments on the statement; Reconcile handles those, so the import skips them. Refunds are kept.
-const PAYMENTS: &[&str] = &["MOBILE PAYMENT - THANK YOU", "CAPITAL ONE AUTOPAY PYMT"];
 /// What card networks put in front of the merchant ("AplPay TST* CHI JERS…").
 const PREFIXES: &[&str] = &["APLPAY ", "TST* ", "TST*", "DD *", "DD*", "SQ *", "SQ*"];
 
@@ -23,6 +21,8 @@ pub struct CardRow {
     /// `tidy_bank_name` of the description as the file wrote it (it needs Amex's padding).
     pub link_name: String,
     pub amount_cents: i64,
+    /// A card payment ("MOBILE PAYMENT - THANK YOU", "CAPITAL ONE AUTOPAY PYMT" and their other wordings): Reconcile
+    /// handles those, so the import skips them. Refunds are kept.
     pub is_payment: bool,
 }
 
@@ -48,6 +48,8 @@ pub struct ImportLine {
     pub matched: PayeeMatch,
     /// Filled only when the payee has always used this one category; None means Chris picks.
     pub category_id: Option<i64>,
+    /// Which copy of this date, bank name and amount it is in the file (two equal charges on one day are 1 and 2).
+    pub occurrence: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -57,10 +59,20 @@ pub struct StatementPreview {
     pub duplicates_skipped: u32,
 }
 
-/// Splits one CSV line, honouring "quoted, fields" and "" inside quotes.
-fn fields(line: &str) -> Vec<String> {
-    let (mut out, mut cur, mut quoted) = (vec![], String::new(), false);
-    let mut chars = line.chars().peekable();
+/// Splits CSV text into records of fields, honouring "quoted, fields", "" inside quotes and line breaks inside quotes
+/// (Amex's export with extended details has them in its address column). Each record keeps its first line number;
+/// blank lines are dropped.
+fn records(text: &str) -> Vec<(usize, Vec<String>)> {
+    let (mut out, mut rec, mut cur, mut quoted) = (vec![], vec![], String::new(), false);
+    let (mut line, mut start) = (1, 1);
+    let mut chars = text.chars().peekable();
+    let mut end = |rec: &mut Vec<String>, cur: &mut String, start: usize| {
+        rec.push(std::mem::take(cur));
+        let r = std::mem::take(rec);
+        if !(r.len() == 1 && r[0].trim().is_empty()) {
+            out.push((start, r));
+        }
+    };
     while let Some(c) = chars.next() {
         match c {
             '"' if quoted && chars.peek() == Some(&'"') => {
@@ -68,21 +80,32 @@ fn fields(line: &str) -> Vec<String> {
                 chars.next();
             }
             '"' => quoted = !quoted,
-            ',' if !quoted => out.push(std::mem::take(&mut cur)),
-            c => cur.push(c),
+            ',' if !quoted => rec.push(std::mem::take(&mut cur)),
+            '\r' if !quoted => {}
+            '\n' if !quoted => {
+                end(&mut rec, &mut cur, start);
+                line += 1;
+                start = line;
+            }
+            c => {
+                if c == '\n' {
+                    line += 1;
+                }
+                cur.push(c);
+            }
         }
     }
-    out.push(cur);
+    end(&mut rec, &mut cur, start);
     out
 }
 
 /// Reads an American Express (Date, Description, Amount: charge +) or Capital One (Transaction Date, Description,
 /// Debit, Credit) export, recognised by its header line.
 pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
-    let mut lines = text.trim_start_matches('\u{feff}').lines().enumerate().filter(|(_, l)| !l.trim().is_empty());
+    let mut lines = records(text.trim_start_matches('\u{feff}')).into_iter();
     let not_a_statement = "Ledger reads American Express and Capital One statements saved as CSV. This file isn’t one of those.";
     let Some((_, header)) = lines.next() else { return invalid(not_a_statement) };
-    let names: Vec<String> = fields(header).iter().map(|h| h.trim().to_lowercase()).collect();
+    let names: Vec<String> = header.iter().map(|h| h.trim().to_lowercase()).collect();
     let col = |n: &str| names.iter().position(|h| h == n);
     let date = col("transaction date").or_else(|| col("date"));
     let desc = col("description");
@@ -92,9 +115,8 @@ pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
         return invalid(not_a_statement);
     }
     let mut out = vec![];
-    for (i, line) in lines {
-        let bad = || invalid(format!("Line {} of the statement couldn’t be read.", i + 1));
-        let f = fields(line);
+    for (n, f) in lines {
+        let bad = || invalid(format!("Line {n} of the statement couldn’t be read."));
         let get = |c: usize| f.get(c).map(|s| s.trim()).unwrap_or("");
         let money = |s: &str| if s.is_empty() { Some(0) } else { Money::parse(s).map(|m| m.0) };
         let Some(d) = NaiveDate::parse_from_str(get(date), "%m/%d/%Y").or_else(|_| NaiveDate::parse_from_str(get(date), "%Y-%m-%d")).ok() else {
@@ -110,7 +132,8 @@ pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
         if bank_name.is_empty() {
             return bad();
         }
-        let is_payment = PAYMENTS.contains(&bank_name.to_uppercase().as_str());
+        let up = bank_name.to_uppercase();
+        let is_payment = up.ends_with("PAYMENT - THANK YOU") || (up.starts_with("CAPITAL ONE") && up.ends_with("PYMT"));
         out.push(CardRow { date: d, bank_name, link_name: tidy_bank_name(get(desc).to_string()), amount_cents: cents, is_payment });
     }
     Ok(out)
@@ -206,7 +229,7 @@ impl Ledger {
                 },
             };
             let category_id = if payee.is_empty() { None } else { only_category(&self.conn, &payee)? };
-            out.lines.push(ImportLine { date: r.date, bank_name: r.bank_name, link_name, amount_cents: r.amount_cents, payee, matched, category_id });
+            out.lines.push(ImportLine { date: r.date, bank_name: r.bank_name, link_name, amount_cents: r.amount_cents, payee, matched, category_id, occurrence: *n as u32 });
         }
         Ok(out)
     }
@@ -224,6 +247,15 @@ impl Ledger {
         }
         self.mutate("Import Statement", |t| {
             for l in lines {
+                // Added meanwhile (another Import Statement window, an overlapping file): never enter a line twice.
+                let before: i64 = t.conn().query_row(
+                    "SELECT count(*) FROM statement_imports WHERE account_id = ?1 AND date = ?2 AND amount_cents = ?3 AND bank_name = ?4",
+                    params![account_id, l.date, l.amount_cents, l.bank_name],
+                    |x| x.get(0),
+                )?;
+                if before >= l.occurrence as i64 {
+                    return invalid("Some of these lines were imported meanwhile. Close this window and import the statement again.");
+                }
                 let payee = l.payee.trim().to_string();
                 add_in(
                     t,
@@ -318,7 +350,11 @@ mod tests {
     }
 
     #[test]
-    fn reads_quoted_fields() {
-        assert_eq!(fields(r#"10/01/2026,"ACME, INC ""WEST""",5.00"#), ["10/01/2026", r#"ACME, INC "WEST""#, "5.00"]);
+    fn reads_quoted_fields_and_line_breaks() {
+        let r = records("Date,Description\r\n\n10/01/2026,\"ACME, INC \"\"WEST\"\"\"\n10/02/2026,\"1 MAIN ST\nTOWN\"\n10/03/2026,X");
+        let lines: Vec<usize> = r.iter().map(|x| x.0).collect();
+        assert_eq!(lines, [1, 3, 4, 6], "line numbers for the error message, a quoted break counted");
+        assert_eq!(r[1].1, ["10/01/2026", r#"ACME, INC "WEST""#]);
+        assert_eq!(r[2].1, ["10/02/2026", "1 MAIN ST\nTOWN"]);
     }
 }

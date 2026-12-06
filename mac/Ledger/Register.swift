@@ -242,6 +242,8 @@ struct RegisterView: View {
     /// Relabel's Filter: a magnifier in the toolbar opens the field in a popover (Chris, 2026-12-04), so it can sit left of the actions.
     @State private var isShowingFilter = false
     @Environment(\.openWindow) private var openWindow
+    /// A card's register takes a statement (File > Import Statement, or a CSV dropped on it).
+    private var isCard: Bool { !reg.allAccounts && model.accounts.first { $0.id == reg.accountId }?.kind == .credit }
     @AppStorage(TextSize.key) private var textSize = 1
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
@@ -252,7 +254,8 @@ struct RegisterView: View {
             } else {
                 RegisterTable(reg: reg, version: reg.version,
                               edit: { EditHost(reg: reg, onSave: save, onCancel: cancel, onPayeeDone: reg.payeeDone, onSplit: { splitting = true }) },
-                              open: open, cancel: cancel, menu: menu, setCleared: setCleared)
+                              open: open, cancel: cancel, menu: menu, setCleared: setCleared,
+                              dropStatement: isCard ? { openWindow(value: StatementFile(accountId: reg.accountId, path: $0.path)) } : nil)
                     .id(textSize)  // rebuilt so row heights and widths follow View > Text Size
                     // A filter that matches nothing says so, as Search and the Manage pages do (N15).
                     .overlay {
@@ -315,6 +318,13 @@ struct RegisterView: View {
                 }
                 ToolbarGap()
                 ToolbarItem { filterButton }
+                if isCard {
+                    ToolbarGap()
+                    ToolbarItem {
+                        Button("Import Statement…", systemImage: "square.and.arrow.down") { chooseStatement(reg.accountId, openWindow) }
+                            .help("Import Statement")
+                    }
+                }
                 ToolbarGap()
                 ToolbarItem {
                     Button("Transfer Money…", systemImage: "arrow.left.arrow.right", action: transfer)
@@ -335,7 +345,8 @@ struct RegisterView: View {
             .focusedSceneValue(\.accountActions, AccountActions(
                 newEntry: newEntry, transfer: canTransfer ? transfer : nil, reconcile: reconcile,
                 entry: reg.allAccounts ? nil : reg.shown.first { $0.id == reg.selected },
-                setCleared: setCleared, toggleVoid: toggleVoid, delete: { deletingEntry = $0 }))
+                setCleared: setCleared, toggleVoid: toggleVoid, delete: { deletingEntry = $0 },
+                card: isCard ? reg.accountId : nil))
     }
 
     private func newEntry() { close { reg.beginNew() } }
@@ -480,6 +491,8 @@ struct AccountActions {
     let setCleared: (RegisterLine, Cleared) -> Void
     let toggleVoid: (RegisterLine) -> Void
     let delete: (RegisterLine) -> Void
+    /// The card on screen, for File > Import Statement; nil for other accounts.
+    var card: Int64?
 }
 
 extension FocusedValues {

@@ -17,6 +17,7 @@ let greenDepositsKey = "greenDeposits"
 
 /// Wireframe 1: sidebar of accounts, register on the right (the register arrives in M3.3).
 struct MainView: View {
+    @Environment(\.openWindow) private var openWindow
     @Bindable var model: AppModel
     @AppStorage(showClosedKey) private var showClosed = false
     /// The page on screen: an account id, or `dashboardTag`.
@@ -94,6 +95,7 @@ struct MainView: View {
                 .contextMenu(forSelectionType: Int64.self) { ids in
                     if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
                         Button("Edit Account…") { renaming = a }
+                        if a.kind == .credit && !a.closed { Button("Import Statement…") { chooseStatement(id, openWindow) } }
                         Button("Move Accounts…") { model.movingAccounts = true }
                         Button(a.closed ? "Reopen Account" : "Close Account") {
                             model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }

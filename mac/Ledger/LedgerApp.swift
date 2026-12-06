@@ -104,6 +104,7 @@ struct LedgerApp: App {
                     Button("Import from Quicken…", action: model.importFile)
                 }
                 .disabled(model.importing || model.pendingImport != nil)
+                ImportStatementButton()
                 Divider()
                 Button("New Account…") { model.creatingAccount = true }.disabled(model.file == nil)
                 Button("Move Accounts…") { model.movingAccounts = true }.disabled(model.file == nil)
@@ -178,6 +179,14 @@ struct LedgerApp: App {
             if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle).font(TextSize.body(textSize)).modelAlert(model, window: "reconcile") }
         }
         .restorationBehavior(.disabled)
+
+        // A card statement's lines, from File > Import Statement or a CSV dropped on a card in the sidebar.
+        WindowGroup("Import Statement", id: "statement", for: StatementFile.self) { $request in
+            if let request { StatementImportWindow(model: model, request: request).font(TextSize.body(textSize)).modelAlert(model, window: "statement") }
+        }
+        .defaultSize(width: 1100, height: 700)  // room for a month of charges and their whole bank names
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
 
         // The balance check after an import, beside the main window so it can sit next to Quicken.
         Window("Import from Quicken", id: "import") {

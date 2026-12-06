@@ -130,6 +130,9 @@ struct PayeeEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var amount = ""
     @State private var category = ""
+    /// Statement bank names linked to this payee (card statement import); Remove takes one out when Save is pressed.
+    @State private var bankNames: [String] = []
+    @State private var removed: Set<String> = []
     @State private var error: String?
 
     var body: some View {
@@ -142,8 +145,21 @@ struct PayeeEditSheet: View {
                     SuggestField(title: "Category", text: $category, names: boxNames.all, pick: boxNames.pick, parts: true, prompt: Text("None")).labelsHidden()
                 }
             }
+            let shown = bankNames.filter { !removed.contains($0) }
+            if !shown.isEmpty {
+                Section {
+                    ForEach(shown, id: \.self) { n in
+                        LabeledContent(n) { Button("Remove") { removed.insert(n) } }
+                    }
+                } header: {
+                    Text("Bank Names")
+                } footer: {
+                    Text("A statement line with one of these names gets this payee.").foregroundStyle(.secondary)
+                }
+            }
         }
         .onAppear {
+            bankNames = (try? model.file?.payeeBankNames(payeeId: payee.id)) ?? []
             amount = payee.amountCents.map(Format.money) ?? ""
             category = RegisterState.categoryText(category: payee.categoryId, transfer: payee.transferAccountId, categoryNames, transferNames)
         }
@@ -163,7 +179,10 @@ struct PayeeEditSheet: View {
             do { try box.setCategory(category, ids(categoryNames), ids(transferNames)) } catch { self.error = error.message; return }
             (cat, xfer) = (box.categoryId, box.transferAccountId)
         }
-        error = model.tried { try $0.editPayee(id: payee.id, amountCents: cents, categoryId: cat, transferAccountId: xfer) }
+        error = model.tried { file in
+            try file.editPayee(id: payee.id, amountCents: cents, categoryId: cat, transferAccountId: xfer)
+            for n in removed { try file.removeBankName(bankName: n) }
+        }
         if error == nil { dismiss() }
     }
 }

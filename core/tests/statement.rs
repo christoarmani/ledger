@@ -68,6 +68,13 @@ fn reads_both_layouts() {
     assert!(c[0].is_payment);
     assert_eq!((c[1].date, c[1].amount_cents), (ymd(2026, 9, 22), -2000), "Transaction Date, Debit is a charge");
     assert_eq!(c[4].amount_cents, 2000, "Credit is a refund");
+    let other = read_card_csv("Date,Description,Amount\n10/01/2026,AUTOPAY PAYMENT - THANK YOU,-9.00\n10/01/2026,ONLINE PAYMENT - THANK YOU,-9.00\n\
+        Transaction Date,x,x\n").err();
+    assert!(other.is_some(), "a second header line is not a statement line");
+    let p = read_card_csv("Date,Description,Amount\n10/01/2026,AUTOPAY PAYMENT - THANK YOU,-9.00\n10/01/2026,ONLINE PAYMENT - THANK YOU,-9.00\n").unwrap();
+    assert!(p.iter().all(|r| r.is_payment), "Amex's other payment wordings");
+    let c1 = read_card_csv("Transaction Date,Posted Date,Card No.,Description,Category,Debit,Credit\n2026-09-01,,0,CAPITAL ONE MOBILE PYMT,Payment/Credit,,9.00\n").unwrap();
+    assert!(c1[0].is_payment);
     assert!(matches!(read_card_csv("Name,Total\nx,1"), Err(Error::Invalid(_))));
     assert!(matches!(read_card_csv("Date,Description,Amount\n13/45/2026,X,1.00"), Err(Error::Invalid(m)) if m.contains("Line 2")));
 }
@@ -132,6 +139,9 @@ fn twin_charges_in_one_file_both_come_in_once() {
     let again = f.l.preview_statement_text(f.card, CAPONE).unwrap();
     assert_eq!(again.duplicates_skipped, 2);
     assert_eq!(again.lines.iter().map(|l| l.bank_name.as_str()).collect::<Vec<_>>(), ["CLOUDHOST", "DESIGNAPP"], "the second twin still comes in");
+    // A second window still holding the first preview can't add the same lines again.
+    assert!(matches!(f.l.add_statement(f.card, &lines), Err(Error::Invalid(_))));
+    f.l.add_statement(f.card, &lines[2..]).unwrap();
 }
 
 #[test]

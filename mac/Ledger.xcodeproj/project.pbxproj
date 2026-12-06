@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0BB112900526D998CA053F7D /* RegisterTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90DEBE651BFF1C93B3006288 /* RegisterTable.swift */; };
 		1176CC00449538BB2CD3BE6C /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B6CC5C64A9D321F63E06C172 /* Sparkle */; };
+		21DB7BD2AF1727D31E1C2982 /* StatementImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E589604FDF03DD7E10F1A5C6 /* StatementImport.swift */; };
 		3169C77A8465374770525B8E /* RegisterState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25584A1DA50740E5D69FB3A5 /* RegisterState.swift */; };
 		3D524C667B329177E864963A /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F89527701EDD5F4FE99945 /* Format.swift */; };
 		53BF3E27628C4CE6E2C35039 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 45CB6D7B4FFBE7C30A602B4F /* AppIcon.icon */; };
@@ -50,6 +51,7 @@
 		B58A729CF0C51D66DEEDC26A /* Ledger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ledger.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D2ED4A0343973724A14F3D5B /* Register.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Register.swift; sourceTree = "<group>"; };
 		E52CCD766E564773A2A9602B /* LedgerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerApp.swift; sourceTree = "<group>"; };
+		E589604FDF03DD7E10F1A5C6 /* StatementImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementImport.swift; sourceTree = "<group>"; };
 		F98EFE791E4A1561FAF7EECB /* FirstRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunView.swift; sourceTree = "<group>"; };
 		FEB11BB62FFAAD32EF874021 /* ledger_core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ledger_core.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -87,6 +89,7 @@
 				A14BC485EC3471B1EF0F3365 /* Settings.swift */,
 				82DC196823BED65AAFA5DF3C /* Shared.swift */,
 				20092E8219E6CF43C6B72837 /* SplitEditor.swift */,
+				E589604FDF03DD7E10F1A5C6 /* StatementImport.swift */,
 				86665B9089FF6316D3AD2560 /* SuggestField.swift */,
 			);
 			path = Ledger;
@@ -233,6 +236,7 @@
 				8EBBEFCB39168D91132F0A81 /* Settings.swift in Sources */,
 				5703E03BD0BDB990BDF91F59 /* Shared.swift in Sources */,
 				C6556EADF34ADDAB0DF02C62 /* SplitEditor.swift in Sources */,
+				21DB7BD2AF1727D31E1C2982 /* StatementImport.swift in Sources */,
 				88CD38C4162C4CA68F2875C4 /* SuggestField.swift in Sources */,
 				58BDA43AFA4B45016D196CCC /* ledger_core.swift in Sources */,
 			);

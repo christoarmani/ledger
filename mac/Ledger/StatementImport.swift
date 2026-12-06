@@ -1,0 +1,194 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A card statement to import into a card account (plans/statement-import.md): opens the Import Statement window.
+struct StatementFile: Codable, Hashable {
+    let accountId: Int64
+    let path: String
+}
+
+/// File > Import Statement…: the card on screen, a CSV chosen in the Open panel.
+struct ImportStatementButton: View {
+    @FocusedValue(\.accountActions) private var a
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Import Statement…") { if let card = a?.card { chooseStatement(card, openWindow) } }
+            .disabled(a?.card == nil)
+    }
+}
+
+/// The Open panel for a card's statement, then its Import Statement window. Shared by the File menu, the register's
+/// toolbar and the sidebar's right-click menu.
+@MainActor func chooseStatement(_ card: Int64, _ openWindow: OpenWindowAction) {
+    let panel = NSOpenPanel()
+    panel.title = "Choose the Card Statement (CSV)"
+    panel.allowedContentTypes = [.commaSeparatedText]
+    if panel.runModal() == .OK, let path = panel.url?.path { openWindow(value: StatementFile(accountId: card, path: path)) }
+}
+
+/// The lines of a card statement, each with its payee and category, then Add. Laid out like the Reconcile window
+/// (its title row, table inset and footer), in its own window so the register stays in view.
+struct StatementImportWindow: View {
+    let model: AppModel
+    let request: StatementFile
+    @Environment(\.dismiss) private var closeWindow
+    private func dismiss() { DispatchQueue.main.async { closeWindow() } }
+
+    struct Row: Identifiable {
+        let id: Int
+        let line: ImportLine
+        var payee: String
+        var category: String
+        /// The category came from the payee, so picking another payee replaces it.
+        var auto: Bool
+    }
+
+    @State private var rows: [Row] = []
+    @State private var skipped: (payments: UInt32, duplicates: UInt32) = (0, 0)
+    @State private var loaded = false
+    /// The file couldn't be read.
+    @State private var problem: String?
+    @State private var error: String?
+    @State private var payeeNames: [String] = []
+    @State private var names = BoxNames()
+    @State private var categoryIds: [String: Int64] = [:]
+    @State private var categoryNames: [Int64: String] = [:]
+
+    private var accountName: String { model.accounts.first { $0.id == request.accountId }?.name ?? "" }
+    private var ready: Bool { !rows.isEmpty && rows.allSatisfy { !$0.payee.trimmed.isEmpty && !$0.category.trimmed.isEmpty } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetTitle(title: "Import Statement: \(accountName)") {
+                Text(URL(fileURLWithPath: request.path).lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            .padding(.bottom, underHeader)
+            Group {
+                if let problem {
+                    ContentUnavailableView("Can’t Read This File", systemImage: "doc.questionmark", description: Text(problem))
+                } else if loaded && rows.isEmpty {
+                    ContentUnavailableView("Nothing New to Add", systemImage: "checkmark.circle",
+                                           description: Text("Every line on this statement is a card payment or was imported before."))
+                } else {
+                    // Edge to edge, so the scroller sits at the window's edge like Manage > Payees (Chris, 2026-12-06).
+                    // Its text starts at the table's own 16 pt inset; contentMargins doesn't move a Mac Table's columns.
+                    table
+                }
+            }
+            .frame(maxHeight: .infinity)
+            Divider().padding(.top, 12)
+            SheetFooter(main: rows.isEmpty ? "Add" : "Add \(rows.count) \(rows.count == 1 ? "Entry" : "Entries")", disabled: !ready,
+                        cancel: { dismiss() }, action: add) {
+                Text(skippedText).foregroundStyle(.secondary)
+            }
+        }
+        .textControlSize()
+        .frame(minWidth: 920, minHeight: 480)
+        .navigationTitle("Import Statement: \(accountName)")
+        .onAppear(perform: load)
+        .onChange(of: model.file.map(ObjectIdentifier.init)) { dismiss() }
+        .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
+    }
+
+    private var table: some View {
+        Table(rows) {
+            // As wide as "Needs category", its longest word (measured at Medium: 96 pt).
+            TableColumn("Status") { r in status(r) }.width(98 * TextSize.scale)
+            TableColumn("Date") { r in Text(Format.date(r.line.date)) }.width(Col.date).alignment(.trailing)
+            TableColumn("Bank Name") { r in Text(r.line.bankName).help(r.line.bankName) }.width(min: 120, ideal: 260)
+            TableColumn("Payee") { r in
+                SuggestField(title: "Payee", text: payeeBinding(r.id), names: payeeNames, prompt: Text("Payee")).labelsHidden()
+            }
+            .width(min: 120, ideal: 160)
+            TableColumn("Category") { r in
+                SuggestField(title: "Category", text: categoryBinding(r.id), names: names.all, pick: names.pick, parts: true, prompt: Text("Category"))
+                    .labelsHidden()
+            }
+            .width(min: 140, ideal: Col.category)
+            // As the statement shows it: a charge positive, a refund with a minus.
+            TableColumn("Amount") { r in MoneyCell(-r.line.amountCents) }.width(Col.amount)
+        }
+        .monospacedDigit()
+    }
+
+    /// What a line still needs, or how its payee was found. Words, not colour alone.
+    @ViewBuilder private func status(_ r: Row) -> some View {
+        if r.payee.trimmed.isEmpty {
+            Text("Needs payee").foregroundStyle(.orange)
+        } else if r.category.trimmed.isEmpty {
+            Text("Needs category").foregroundStyle(.orange)
+        } else if !payeeNames.contains(where: { $0.caseInsensitiveCompare(r.payee.trimmed) == .orderedSame }) {
+            Text("New payee").foregroundStyle(.secondary)
+        } else if r.line.matched == .suggested && r.payee == r.line.payee {
+            Text("Suggested").foregroundStyle(.secondary)
+        }
+    }
+
+    private var skippedText: String {
+        var parts: [String] = []
+        if skipped.payments > 0 { parts.append("\(skipped.payments) \(skipped.payments == 1 ? "payment" : "payments") skipped") }
+        if skipped.duplicates > 0 { parts.append("\(skipped.duplicates) already imported") }
+        return parts.joined(separator: ", ")
+    }
+
+    private func payeeBinding(_ id: Int) -> Binding<String> {
+        Binding(get: { rows.first { $0.id == id }?.payee ?? "" }, set: { new in
+            guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].payee != new else { return }
+            rows[i].payee = new
+            // The payee's one category, or blank for Chris to pick; a category he typed himself stays.
+            if rows[i].auto || rows[i].category.trimmed.isEmpty {
+                let cat = (try? model.file?.payeeCategory(payee: new.trimmed)) ?? nil
+                rows[i].category = cat.flatMap { categoryNames[$0] } ?? ""
+                rows[i].auto = true
+            }
+        })
+    }
+
+    private func categoryBinding(_ id: Int) -> Binding<String> {
+        Binding(get: { rows.first { $0.id == id }?.category ?? "" }, set: { new in
+            guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].category != new else { return }
+            rows[i].category = new
+            rows[i].auto = false
+        })
+    }
+
+    private func load() {
+        guard let file = model.file, !loaded else { return }
+        do {
+            payeeNames = try file.payees(search: "").map(\.name)
+            names = try BoxNames(file, transfers: false)
+            let maps = try RegisterState.categoryMaps(file)
+            (categoryNames, categoryIds) = (maps.0, maps.2)
+            let p = try file.previewStatement(accountId: request.accountId, path: request.path)
+            skipped = (p.paymentsSkipped, p.duplicatesSkipped)
+            let all = p.lines.enumerated().map { i, l in
+                Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { maps.0[$0] } ?? "", auto: true)
+            }
+            // Lines needing an answer on top, in the statement's order; Known lines with a category below (plan, Flow).
+            let answered = { (r: Row) in r.line.matched == .known && !r.category.isEmpty }
+            rows = all.filter { !answered($0) } + all.filter(answered)
+        } catch {
+            problem = AppModel.message(error)
+        }
+        loaded = true
+    }
+
+    private func add() {
+        var lines: [ImportLine] = []
+        for r in rows {
+            guard let cat = categoryIds[r.category.trimmed.lowercased()] else { error = "There’s no category named \(r.category.trimmed)."; return }
+            var l = r.line
+            // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
+            l.payee = payeeNames.first { $0.caseInsensitiveCompare(r.payee.trimmed) == .orderedSame } ?? r.payee.trimmed
+            l.categoryId = cat
+            lines.append(l)
+        }
+        error = model.tried { _ = try $0.addStatement(accountId: request.accountId, lines: lines) }
+        if error == nil { dismiss() }
+    }
+}
+
+private extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespaces) }
+}

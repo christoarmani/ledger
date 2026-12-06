@@ -36,6 +36,8 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
     let cancel: () -> Void
     let menu: (RegisterLine) -> [(String, () -> Void)]
     let setCleared: (RegisterLine, Cleared) -> Void
+    /// A card statement (CSV) dropped on a card's register; nil for other accounts.
+    var dropStatement: ((URL) -> Void)?
     static var rowHeight: CGFloat { (40 * TextSize.scale).rounded() }
     static var editHeight: CGFloat { (64 * TextSize.scale).rounded() }
 
@@ -60,6 +62,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         table.doubleAction = #selector(Coordinator.doubleClicked)
         table.menu = NSMenu()
         table.menu?.delegate = context.coordinator
+        table.registerForDraggedTypes([.fileURL])
         table.onEscape = { [weak c = context.coordinator] in if c?.reg.editing != nil { c?.parent.cancel() } }
         table.onReturn = { [weak table, weak c = context.coordinator] in
             guard let table, let c, table.selectedRow >= 0, table.selectedRow < c.reg.shown.count else { return }
@@ -195,5 +198,24 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
             }
         }
         @objc func menuItem(_ item: NSMenuItem) { actions[item.tag]() }
+
+        // A statement dropped anywhere on the register: AppKit outlines the whole table while it is over it.
+        private func statement(_ info: NSDraggingInfo) -> URL? {
+            guard parent.dropStatement != nil,
+                  let url = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])?.first as? URL,
+                  url.pathExtension.lowercased() == "csv" else { return nil }
+            return url
+        }
+        func tableView(_ t: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                       proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
+            guard statement(info) != nil else { return [] }
+            t.setDropRow(-1, dropOperation: .on)
+            return .copy
+        }
+        func tableView(_ t: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+            guard let url = statement(info) else { return false }
+            parent.dropStatement?(url)
+            return true
+        }
     }
 }
