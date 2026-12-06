@@ -1,7 +1,12 @@
 # PC handoff: card statement import (2026-12-06)
 
-The Windows half of card statement import. The Mac half is in commits `5a28b78` (core) and `626aef3` (Mac) on branch
-`claude/card-statement-import-254097`. Build after that branch is merged. One commit per step.
+The Windows half of card statement import. The Mac half is in commits `5a28b78` (core) and `626aef3` (Mac), on `main`
+and released as **Mac 0.5.0** (`mac-v0.5.0`). One commit per step.
+
+**Urgent: release this as `win-v0.5.0`.** Mac 0.5.0 upgrades a file to version 5 when it opens it, and Windows 0.4.x
+then refuses that file ("This file was made by a newer version of Ledger"). A Windows build with the new core fixes
+that even before the steps below are done, so step 0 alone is worth a release if the rest takes longer.
+From now on Mac and Windows share the middle number (0.<file version>.x); each app bumps its last number on its own.
 
 ## 0. First: the core changed (file version 5)
 
