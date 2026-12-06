@@ -22,6 +22,7 @@ use crate::payees::Payee;
 use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
 use crate::schedules::{MonthSchedules, Schedule, ScheduleInput};
 use crate::search::SearchHit;
+use crate::statement::{ImportLine, StatementPreview};
 use crate::{Account, AccountKind, Cleared, Error, Ledger, RegisterLine, RegisterRow, Txn, TxnInput};
 use crate::backup::BackupStatus;
 use chrono::NaiveDate;
@@ -265,6 +266,23 @@ impl LedgerFile {
     }
     pub fn delete_unused_payees(&self, months: u32, today: NaiveDate) -> Result<u32, Error> {
         Ok(self.l().delete_unused_payees(months, today)? as u32)
+    }
+
+    // card statement import (statement.rs)
+    pub fn preview_statement(&self, account_id: i64, path: String) -> Result<StatementPreview, Error> {
+        self.l().preview_statement(account_id, Path::new(&path))
+    }
+    pub fn payee_category(&self, payee: String) -> Result<Option<i64>, Error> {
+        self.l().payee_category(&payee)
+    }
+    pub fn add_statement(&self, account_id: i64, lines: Vec<ImportLine>) -> Result<u32, Error> {
+        self.l().add_statement(account_id, &lines)
+    }
+    pub fn payee_bank_names(&self, payee_id: i64) -> Result<Vec<String>, Error> {
+        self.l().payee_bank_names(payee_id)
+    }
+    pub fn remove_bank_name(&self, bank_name: String) -> Result<(), Error> {
+        self.l().remove_bank_name(&bank_name)
     }
 
     // categories

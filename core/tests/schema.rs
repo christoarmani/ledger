@@ -12,15 +12,15 @@ fn create_open_roundtrip_and_migration_idempotent() {
     let (_d, p) = tmp();
     {
         let mut l = Ledger::create(&p).unwrap();
-        assert_eq!(l.schema_version().unwrap(), 4);
+        assert_eq!(l.schema_version().unwrap(), 5);
         l.set_setting("k", Some("v")).unwrap();
     }
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 4);
+    assert_eq!(l.schema_version().unwrap(), 5);
     assert_eq!(l.setting("k").unwrap().as_deref(), Some("v"));
     drop(l);
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 4);
+    assert_eq!(l.schema_version().unwrap(), 5);
     match Ledger::create(&p) {
         Err(Error::Invalid(m)) => assert_eq!(m, "Choose a name that isn’t used yet.", "no path in the message"),
         other => panic!("create must not overwrite: {:?}", other.map(|_| ())),
@@ -96,7 +96,7 @@ fn version_2_file_gets_the_balance_indexes() {
         c.pragma_update(None, "user_version", 2).unwrap();
     }
     let l = Ledger::open(&p).unwrap();
-    assert_eq!(l.schema_version().unwrap(), 4);
+    assert_eq!(l.schema_version().unwrap(), 5);
     drop(l);
     let c = Connection::open(&p).unwrap();
     let cols = |idx: &str| -> Vec<String> {

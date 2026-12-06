@@ -89,7 +89,10 @@ impl Ledger {
 
     /// Removes the memorized entry only. Transactions keep their payee text.
     pub fn delete_payee(&mut self, id: i64) -> Result<()> {
-        self.mutate("Delete Payee", |t| t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id]))
+        self.mutate("Delete Payee", |t| {
+            crate::statement::relink(t, id, None)?;
+            t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id])
+        })
     }
 
     /// Merge/Rename: rewrites the payee text on every matching transaction and schedule line to `new_name`,
@@ -122,6 +125,7 @@ impl Ledger {
                          WHERE id = ?1 AND ifnull(last_used_on, '') < (SELECT ifnull(last_used_on, '') FROM payees WHERE id = ?2)",
                         params![keep, id],
                     )?;
+                    crate::statement::relink(t, id, Some(keep))?;
                     t.change("payees", id, "DELETE FROM payees WHERE id = ?1", [id])
                 }
                 None => t.change("payees", id, "UPDATE payees SET name = ?2 WHERE id = ?1", params![id, new_name]),
@@ -143,6 +147,7 @@ impl Ledger {
                 [cutoff],
             )?;
             for id in &ids {
+                crate::statement::relink(t, *id, None)?;
                 t.change("payees", *id, "DELETE FROM payees WHERE id = ?1", [id])?;
             }
             Ok(ids.len())

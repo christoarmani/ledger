@@ -12,6 +12,7 @@ pub mod reconcile;
 pub mod register;
 pub mod schedules;
 pub mod search;
+pub mod statement;
 pub mod text;
 
 pub use ledger::{Error, Ledger, LedgerError, Result, Tx};

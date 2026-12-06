@@ -1,0 +1,155 @@
+//! Card statement import. Every row here is made up.
+use chrono::NaiveDate;
+use ledger_core::statement::{read_card_csv, PayeeMatch};
+use ledger_core::{AccountKind, Cleared, Error, Ledger, SplitInput, TxnInput};
+
+fn ymd(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+}
+
+const AMEX: &str = "Date,Description,Amount\n\
+10/15/2026,AplPay PADDLE.NET* XYZTOWN             NY,30.00\n\
+10/14/2026,SHOP               SMALLTOWN           MI,5.07\n\
+10/14/2026,BIG MARKET NA  PA,102.73\n\
+10/13/2026,NEW PLACE 123      OTHERTOWN           MI,9.99\n\
+10/05/2026,MOBILE PAYMENT - THANK YOU,-500.00\n\
+10/04/2026,BIG MARKET NA  PA,-12.50";
+
+const CAPONE: &str = "Transaction Date,Posted Date,Card No.,Description,Category,Debit,Credit\n\
+2026-09-28,2026-09-28,0000,CAPITAL ONE AUTOPAY PYMT,Payment/Credit,,200.00\n\
+2026-09-22,2026-09-22,0000,DESIGNAPP,Internet,20.00,\n\
+2026-09-08,2026-09-09,0000,CLOUDHOST,Merchandise,10.46,\n\
+2026-09-08,2026-09-09,0000,CLOUDHOST,Merchandise,10.46,\n\
+2026-09-05,2026-09-06,0000,DESIGNAPP,Merchandise,,20.00\n";
+
+struct F {
+    _d: tempfile::TempDir,
+    l: Ledger,
+    card: i64,
+    food: i64,
+    home: i64,
+}
+
+fn setup() -> F {
+    let d = tempfile::tempdir().unwrap();
+    let mut l = Ledger::create(d.path().join("T.ldg")).unwrap();
+    let card = l.create_account("Card", AccountKind::Credit).unwrap();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    let home = l.create_category(None, "Home", false, "").unwrap();
+    let mut add = |payee: &str, cat: i64| {
+        l.add_transaction(&TxnInput {
+            account_id: card,
+            date: ymd(2026, 8, 1),
+            chk_no: String::new(),
+            payee: payee.into(),
+            memo: String::new(),
+            cleared: Cleared::Cleared,
+            splits: vec![SplitInput { category_id: Some(cat), amount_cents: -100, ..Default::default() }],
+        })
+        .unwrap();
+    };
+    add("Paddle", home);
+    add("Paddle", home);
+    add("Big Market", food);
+    add("Big Market", home);
+    add("Burger Spot", food);
+    F { _d: d, l, card, food, home }
+}
+
+#[test]
+fn reads_both_layouts() {
+    let a = read_card_csv(AMEX).unwrap();
+    assert_eq!(a.len(), 6);
+    assert_eq!((a[0].date, a[0].amount_cents, a[0].bank_name.as_str()), (ymd(2026, 10, 15), -3000, "AplPay PADDLE.NET* XYZTOWN NY"));
+    assert!(a[4].is_payment);
+    assert_eq!((a[5].amount_cents, a[5].is_payment), (1250, false), "a refund is money back, kept");
+    let c = read_card_csv(CAPONE).unwrap();
+    assert_eq!(c.len(), 5);
+    assert!(c[0].is_payment);
+    assert_eq!((c[1].date, c[1].amount_cents), (ymd(2026, 9, 22), -2000), "Transaction Date, Debit is a charge");
+    assert_eq!(c[4].amount_cents, 2000, "Credit is a refund");
+    assert!(matches!(read_card_csv("Name,Total\nx,1"), Err(Error::Invalid(_))));
+    assert!(matches!(read_card_csv("Date,Description,Amount\n13/45/2026,X,1.00"), Err(Error::Invalid(m)) if m.contains("Line 2")));
+}
+
+#[test]
+fn preview_matches_payees_and_fills_only_single_categories() {
+    let mut f = setup();
+    let p = f.l.preview_statement_text(f.card, AMEX).unwrap();
+    assert_eq!((p.payments_skipped, p.duplicates_skipped, p.lines.len()), (1, 0, 5));
+    let paddle = &p.lines[0];
+    assert_eq!((paddle.payee.as_str(), paddle.matched, paddle.category_id), ("Paddle", PayeeMatch::Suggested, Some(f.home)));
+    assert_eq!(paddle.link_name, "PADDLE.NET* XYZTOWN");
+    let shop = &p.lines[1];
+    assert_eq!((shop.payee.as_str(), shop.matched, shop.category_id), ("", PayeeMatch::New, None));
+    let market = &p.lines[2];
+    assert_eq!((market.payee.as_str(), market.category_id), ("Big Market", None), "used two categories: left for Chris");
+
+    // Add needs every line answered.
+    assert!(f.l.add_statement(f.card, &p.lines).is_err());
+    let mut lines = p.lines.clone();
+    lines[1].payee = "Burger Spot".into();
+    lines[1].category_id = f.l.payee_category("Burger Spot").unwrap();
+    assert_eq!(lines[1].category_id, Some(f.food));
+    for l in &mut lines {
+        l.payee = if l.payee.is_empty() { "New Place".into() } else { l.payee.clone() };
+        l.category_id = l.category_id.or(Some(f.food));
+    }
+    let before = f.l.register(f.card).unwrap().len();
+    assert_eq!(f.l.add_statement(f.card, &lines).unwrap(), 5);
+    let reg = f.l.register(f.card).unwrap();
+    assert_eq!(reg.len(), before + 5);
+    assert!(reg.iter().filter(|r| r.txn.date >= ymd(2026, 10, 1)).all(|r| r.txn.cleared == Cleared::None), "added uncleared");
+    assert_eq!(f.l.undo_label().unwrap().as_deref(), Some("Import Statement"));
+
+    // Next time: links are Known, the same lines are skipped.
+    let again = f.l.preview_statement_text(f.card, AMEX).unwrap();
+    assert_eq!((again.duplicates_skipped, again.lines.len()), (5, 0));
+    let later = "Date,Description,Amount\n11/02/2026,SHOP               SMALLTOWN           MI,3.71\n";
+    let p2 = f.l.preview_statement_text(f.card, later).unwrap();
+    assert_eq!((p2.lines[0].payee.as_str(), p2.lines[0].matched), ("Burger Spot", PayeeMatch::Known));
+    let burger = f.l.payees("Burger Spot").unwrap()[0].id;
+    assert_eq!(f.l.payee_bank_names(burger).unwrap(), ["SHOP SMALLTOWN"]);
+
+    // One undo takes back the entries, links and history.
+    f.l.undo().unwrap();
+    assert_eq!(f.l.register(f.card).unwrap().len(), before);
+    assert_eq!(f.l.preview_statement_text(f.card, AMEX).unwrap().lines.len(), 5);
+    assert!(f.l.payee_bank_names(burger).unwrap().is_empty());
+}
+
+#[test]
+fn twin_charges_in_one_file_both_come_in_once() {
+    let mut f = setup();
+    let p = f.l.preview_statement_text(f.card, CAPONE).unwrap();
+    assert_eq!((p.payments_skipped, p.lines.len()), (1, 4));
+    let lines: Vec<_> = p.lines.into_iter().map(|mut l| {
+        l.payee = "Host".into();
+        l.category_id = Some(f.home);
+        l
+    }).collect();
+    f.l.add_statement(f.card, &lines[..2]).unwrap(); // DESIGNAPP and the first CLOUDHOST
+    let again = f.l.preview_statement_text(f.card, CAPONE).unwrap();
+    assert_eq!(again.duplicates_skipped, 2);
+    assert_eq!(again.lines.iter().map(|l| l.bank_name.as_str()).collect::<Vec<_>>(), ["CLOUDHOST", "DESIGNAPP"], "the second twin still comes in");
+}
+
+#[test]
+fn links_follow_merge_and_go_with_delete() {
+    let mut f = setup();
+    let p = f.l.preview_statement_text(f.card, "Date,Description,Amount\n10/01/2026,SHOP     SMALLTOWN    MI,1.00\n").unwrap();
+    let mut line = p.lines[0].clone();
+    (line.payee, line.category_id) = ("Burger Place".into(), Some(f.food));
+    f.l.add_statement(f.card, &[line]).unwrap();
+    let place = f.l.payees("Burger Place").unwrap()[0].id;
+    f.l.merge_payee(place, "Burger Spot").unwrap();
+    let spot = f.l.payees("Burger Spot").unwrap()[0].id;
+    assert_eq!(f.l.payee_bank_names(spot).unwrap(), ["SHOP SMALLTOWN"]);
+    f.l.remove_bank_name("SHOP SMALLTOWN").unwrap();
+    assert!(f.l.payee_bank_names(spot).unwrap().is_empty());
+    f.l.undo().unwrap();
+    f.l.delete_payee(spot).unwrap();
+    assert!(f.l.payee_bank_names(spot).unwrap().is_empty());
+    f.l.undo().unwrap();
+    assert_eq!(f.l.payee_bank_names(spot).unwrap(), ["SHOP SMALLTOWN"]);
+}

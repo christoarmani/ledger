@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql"), include_str!("../migrations/0002_payee_transfer.sql"),
     include_str!("../migrations/0003_balance_indexes.sql"), include_str!("../migrations/0004_undo_label.sql"),
+    include_str!("../migrations/0005_statement_import.sql"),
 ];
 const UNDO_KEEP: i64 = 50;
 
@@ -225,7 +226,7 @@ impl Ledger {
 fn table_name(t: &str) -> Result<&'static str> {
     const TABLES: &[&str] = &[
         "accounts", "categories", "payees", "transactions", "splits", "schedules",
-        "schedule_lines", "schedule_line_splits", "reconcile_sessions", "settings",
+        "schedule_lines", "schedule_line_splits", "reconcile_sessions", "settings", "payee_links", "statement_imports",
     ];
     TABLES.iter().find(|x| **x == t).copied().ok_or_else(|| Error::Invalid(format!("unknown table {t}")))
 }
