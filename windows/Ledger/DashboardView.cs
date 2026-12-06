@@ -21,7 +21,7 @@ sealed partial class DashboardView : UserControl, IFilePage
 {
     readonly MainWindow _window;
     readonly Grid _grid = new() { ColumnSpacing = 16, RowSpacing = 16 };
-    readonly StackPanel _page = new() { Padding = new Thickness(32, 24, 32, 32), Spacing = 20 };
+    readonly StackPanel _page = new() { Padding = new Thickness(32), Spacing = 20 }; // the gap above the cards matches the gap beside them (W3-16)
     readonly List<DashboardCard> _cards = [];
     /// Columns at least this wide; as many as fit.
     const double MinCardWidth = 400; // as on the Mac
@@ -244,7 +244,7 @@ sealed class DashboardCard
             UIElement? content = _card switch
             {
                 DashCard.Category => Category(File.SpendingByCategory(f, t, a)),
-                DashCard.Income => Income(File.IncomeExpenseByMonth(f, t, a)),
+                DashCard.Income => Income(Format.Today),
                 DashCard.NetWorth => NetWorth(from, to, a),
                 DashCard.Payees => Payees(File.TopPayees(f, t, a, 10), File.SpendingByCategory(f, t, a).Sum(r => r.Cents)),
                 DashCard.Recent => Transactions(File.DashboardTransactions(f, t, a, false)),
@@ -475,13 +475,16 @@ sealed class DashboardCard
 
     // ---- Income and expense ----
 
-    UIElement? Income(MonthFlow[] months)
+    UIElement? Income(DateOnly today)
     {
+        var (bf, bt, weekly) = Dash.BarRange(Period, today);
+        var months = weekly ? File.IncomeExpenseByWeek(Format.Iso(bf), Format.Iso(bt), Accounts()) : File.IncomeExpenseByMonth(Format.Iso(bf), Format.Iso(bt), Accounts());
         if (months.All(m => m.IncomeCents == 0 && m.ExpenseCents == 0)) return null;
         var (income, expense) = (months.Sum(m => m.IncomeCents), months.Sum(m => m.ExpenseCents));
         _summary.Text = $"Net: {Dash.Dollars(income - expense, sign: true)}";
-        _csv = [["Month", "Income", "Expense"], .. months.Select(m => new[] { m.Month[..7], Format.Money(m.IncomeCents), Format.Money(m.ExpenseCents) })];
-        var labels = months.Select(m => Dash.ShortDate(m.Month)[..3]).ToList();
+        _csv = [[weekly ? "Week" : "Month", "Income", "Expense"], .. months.Select(m => new[] { weekly ? m.Month : m.Month[..7], Format.Money(m.IncomeCents), Format.Money(m.ExpenseCents) })];
+        // A week is labeled by its first day ("Oct 11"); every other label when there are more than 7.
+        var labels = months.Select((m, i) => !weekly ? Dash.ShortDate(m.Month)[..3] : months.Length > 7 && i % 2 == 1 ? "" : Dash.ShortDate(m.Month)).ToList();
         var high = months.Max(m => Math.Max(m.IncomeCents, m.ExpenseCents)) / 100.0;
         var accent = Accent;
         var chart = Plot(0, high, labels, (canvas, left, top, w, h, y) =>
@@ -502,7 +505,7 @@ sealed class DashboardCard
                 }
             }
         });
-        AutomationProperties.SetName(chart, $"Bar chart of income and expense by month. Total income {Dash.Dollars(income)}, total expense {Dash.Dollars(-expense)}");
+        AutomationProperties.SetName(chart, $"Bar chart of income and expense by {(weekly ? "week" : "month")}. Total income {Dash.Dollars(income)}, total expense {Dash.Dollars(-expense)}");
         var net = income - expense;
         return ChartWithFooter(chart,
             [FooterFigure("Total income", income, accent), FooterFigure("Total expense", -expense, Expense)],

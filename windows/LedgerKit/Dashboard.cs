@@ -110,6 +110,29 @@ public static class Dash
         };
     }
 
+    /// Income & Expense's bars (W3-18, Chris 2026-12-06), like Period.barRange on the Mac: weekly for periods under 3 months,
+    /// else monthly. Last N Days rounds out to whole weeks back from today, so no bar is short; Last 6 and 12 Months are whole
+    /// months ending last month, so none is empty.
+    public static (DateOnly From, DateOnly To, bool Weekly) BarRange(Period p, DateOnly today)
+    {
+        var month = new DateOnly(today.Year, today.Month, 1);
+        (DateOnly, DateOnly, bool) Days(int n) => (today.AddDays(1 - 7 * ((n + 6) / 7)), today, true);
+        (DateOnly, DateOnly, bool) Months(int n) => (month.AddMonths(-n), month.AddDays(-1), false);
+        switch (p)
+        {
+            case Period.Last7Days: return Days(7);
+            case Period.Last14Days: return Days(14);
+            case Period.Last30Days: return Days(30);
+            case Period.Last60Days: return Days(60);
+            case Period.Last90Days: return Days(90);
+            case Period.Last6Months: return Months(6);
+            case Period.Last12Months: return Months(12);
+            default:
+                var (from, to) = Range(p, today);
+                return (from, to, to.DayNumber - from.DayNumber < 92);
+        }
+    }
+
     /// The net worth chart's points: each day for a month or less, else the end of each month, and the last day.
     public static List<DateOnly> ChartDays(DateOnly from, DateOnly to)
     {

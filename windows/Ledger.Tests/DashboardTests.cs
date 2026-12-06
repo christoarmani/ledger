@@ -67,4 +67,19 @@ public class DashboardTests
         Assert.Equal(2500, Dash.Step(11000));
         Assert.Equal("\"Joe \"\"J\"\"\",\"1.00\"", Dash.CsvRow(["Joe \"J\"", "1.00"]));
     }
+
+    [Fact]
+    public void BarRange()
+    {
+        var today = new DateOnly(2026, 12, 6);
+        // Last 60 Days: 9 whole weeks ending today.
+        Assert.Equal((new DateOnly(2026, 10, 5), today, true), Dash.BarRange(Period.Last60Days, today));
+        Assert.Equal((new DateOnly(2026, 11, 30), today, true), Dash.BarRange(Period.Last7Days, today));
+        // Last 12 Months: December to November, no partial month.
+        Assert.Equal((new DateOnly(2025, 12, 1), new DateOnly(2026, 11, 30), false), Dash.BarRange(Period.Last12Months, today));
+        Assert.Equal((new DateOnly(2026, 6, 1), new DateOnly(2026, 11, 30), false), Dash.BarRange(Period.Last6Months, today));
+        // Other periods keep their own range: weekly under 92 days.
+        Assert.True(Dash.BarRange(Period.LastQuarter, today).Weekly);
+        Assert.False(Dash.BarRange(Period.YearToDate, today).Weekly);
+    }
 }
