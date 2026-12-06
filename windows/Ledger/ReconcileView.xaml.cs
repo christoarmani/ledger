@@ -17,6 +17,11 @@ public sealed class TickItem
     public string Payee { get; init; } = "";
     public string Amount { get; init; } = "";
     public long Cents { get; init; }
+    /// Only Spending accounts have Chk #. Kept on each row, since the main window's register may show another account.
+    public bool ShowChk { get; init; }
+    public GridLength ChkWidth => ShowChk ? Cols.TickChk : new GridLength(0);
+    public Visibility ChkVisibility => ShowChk ? Visibility.Visible : Visibility.Collapsed;
+    public Thickness PayeeMargin => new(ShowChk ? 0 : -8, 0, 0, 0);
     public override string ToString() => Rows.Spoken(Date, Chk.Length > 0 ? $"check {Chk}" : "", Payee, Amount);
 }
 
@@ -33,6 +38,7 @@ public sealed partial class ReconcileView : UserControl
     ReconcileStatus? _status;
     /// A card's balances are what is owed, shown without a minus, as in Statement Details (W3-5).
     readonly long _sign;
+    readonly bool _showChk;
     List<TickItem> _payments = [], _deposits = [];
 
     /// `changed` runs after each change (sidebar and Undo); `close` puts the register back; `show` puts it back on one
@@ -48,7 +54,9 @@ public sealed partial class ReconcileView : UserControl
         _close = close;
         _show = show;
         TitleText.Text = $"Reconcile: {accountName}";
-        _sign = file.Accounts().Any(a => a.Id == accountId && a.Kind == AccountKind.Credit) ? -1 : 1;
+        var kind = file.Accounts().FirstOrDefault(a => a.Id == accountId)?.Kind;
+        _sign = kind == AccountKind.Credit ? -1 : 1;
+        _showChk = kind is AccountKind.Checking or AccountKind.Cash;
         Loaded += (_, _) => Reload();
     }
 
@@ -66,8 +74,9 @@ public sealed partial class ReconcileView : UserControl
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this reconcile", e); }
     }
 
-    static TickItem Item(Txn t) => new()
+    TickItem Item(Txn t) => new()
     {
+        ShowChk = _showChk,
         Id = t.Id,
         Ticked = t.Cleared != Cleared.None,
         Date = Format.Date(t.Date),

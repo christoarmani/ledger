@@ -24,6 +24,9 @@ public sealed partial class AccountView : UserControl
     internal AccountKind Kind { get; }
     /// An entry to show and select when the register first loads, instead of the blank new row.
     internal long? JumpTo { get; set; }
+    /// With JumpTo: the entry opens to edit (Reconcile's Edit…).
+    internal bool JumpToEdit { get; set; }
+    readonly Action<long, string> _reconcile;
     /// The register page; the reconcile page takes its place while ticking.
     readonly UIElement _register;
 
@@ -39,9 +42,10 @@ public sealed partial class AccountView : UserControl
     /// Kept in memory only: after a restart new entries start at today. Transfer Money reads and sets it too.
     internal static string? LastNewDate;
 
-    /// `goTo` (account, entry) jumps to an entry in its register.
-    internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo, Action<long, long> goTo)
+    /// `goTo` (account, entry) jumps to an entry in its register; `reconcile` (account, name) opens its Reconcile window.
+    internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo, Action<long, long> goTo, Action<long, string> reconcile)
     {
+        _reconcile = reconcile;
         Kind = account.Kind;
         Cols.ShowChk = Kind is AccountKind.Checking or AccountKind.Cash;
         InitializeComponent();
@@ -62,7 +66,7 @@ public sealed partial class AccountView : UserControl
             e.Handled = true;
             CancelEdit();
         };
-        // The account page's keys (N18). On the register, so they're off while Reconcile has taken its place.
+        // The account page's keys (N18).
         Keys.Add(_register, VirtualKey.N, NewEntry);
         Keys.Add(_register, VirtualKey.F, () => FilterBox.Focus(FocusState.Keyboard));
         Keys.Add(_register, VirtualKey.T, () => { if (TransferButton.IsEnabled) Transfer_Click(TransferButton, new RoutedEventArgs()); });
@@ -72,9 +76,11 @@ public sealed partial class AccountView : UserControl
         Loaded += (_, _) =>
         {
             var id = JumpTo;
-            JumpTo = null;
+            var edit = JumpToEdit;
+            (JumpTo, JumpToEdit) = (null, false);
             Reload(id);
             if (id is not null) List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
+            if (id is { } open && edit) BeginEdit(open);
         };
     }
 
@@ -107,13 +113,12 @@ public sealed partial class AccountView : UserControl
     // ---- Loading ----
 
     /// Reads the file again after a change made outside the register, such as Undo, and keeps the place: the search, the
-    /// scroll position and the selected entry stay, and so does the reconcile page while its reconcile is still open.
+    /// scroll position and the selected entry stay.
     /// `focus` false (a change made in the Manage window): nothing here takes the cursor, or this window would come in front
     /// of Manage (Chris, 2026-12-04).
     internal void Refresh(string name, bool focus = true)
     {
         NameText.Text = name;
-        if (Content is ReconcileView reconcile) { reconcile.Reload(); return; }
         // At the bottom it stays at the bottom, on the new row, as after a save.
         if (Scroller(List) is not { } view || view.VerticalOffset >= view.ScrollableHeight - 1) { Reload(focus: focus); return; }
         Reload(keep: (view.VerticalOffset, (List.SelectedItem as ReadItem)?.Id), focus: focus);
@@ -477,7 +482,8 @@ public sealed partial class AccountView : UserControl
 
     // ---- Reconcile ----
 
-    /// An unfinished reconcile (Finish Later) resumes at the ticking page; otherwise the statement details come first.
+    /// An unfinished reconcile (Finish Later) opens its window again; otherwise the statement details come first. Reconcile is
+    /// a window of its own, so the register stays here to look things up (Chris, 2026-12-06).
     async void Reconcile_Click(object sender, RoutedEventArgs e)
     {
         if (!await MayReload()) return;
@@ -494,17 +500,7 @@ public sealed partial class AccountView : UserControl
             }
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't start the reconcile", ex); return; }
-        _edit = null; // asked about already; the register is loaded again on the way back
-        Content = new ReconcileView(_file, AccountId, NameText.Text, _sidebarChanged, () => { Content = _register; Reload(); }, ShowFromReconcile);
-    }
-
-    /// The reconcile page's Show in Register and Edit…: leaves it as Finish Later does, with the entry selected, open to edit if asked.
-    void ShowFromReconcile(long id, bool edit)
-    {
-        Content = _register;
-        Reload(id);
-        List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
-        if (edit) BeginEdit(id);
+        _reconcile(AccountId, NameText.Text);
     }
 
     async void Transfer_Click(object sender, RoutedEventArgs e)

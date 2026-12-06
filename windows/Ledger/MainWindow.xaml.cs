@@ -457,12 +457,15 @@ public sealed partial class MainWindow : Window
     internal void FileChanged() => Refresh(reloadView: false);
 
     /// `focus` false: the page on screen reloads without taking the cursor (a change made in Manage).
-    void Refresh(bool reloadView = true, bool reloadManage = true, bool focus = true)
+    void Refresh(bool reloadView = true, bool reloadManage = true, bool focus = true, ReconcileWindow? from = null)
     {
         Notice.FileChanged();
         UpdateMenus();
         if (_file is null) return;
         if (reloadManage) _manage?.Reload();
+        // Reconcile windows read the reconcile again (Undo, an edit in the register), except the one the change came from,
+        // which keeps its scroll place and selection.
+        foreach (var w in _reconciles.Values.ToList()) if (w != from) w.Reload(_file.Accounts().FirstOrDefault(a => a.Id == w.AccountId)?.Name);
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
         // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).
@@ -631,6 +634,45 @@ public sealed partial class MainWindow : Window
         var m = _manage;
         _manage = null;
         m?.Close();
+        foreach (var w in _reconciles.Values.ToList()) w.Close();
+        _reconciles.Clear();
+    }
+
+    // ---- Reconcile windows ----
+
+    /// One per account, open while its reconcile is (Chris, 2026-12-06).
+    readonly Dictionary<long, ReconcileWindow> _reconciles = [];
+
+    /// From the register's Reconcile, once the reconcile is started: its window, or the one already open brought forward.
+    void OpenReconcile(long accountId, string name)
+    {
+        if (_file is not { } file) return;
+        if (!_reconciles.TryGetValue(accountId, out var w))
+        {
+            ReconcileWindow? made = null;
+            made = new ReconcileWindow(file, accountId, name, () => ReconcileChanged(made), () => Undo_Click(this, new RoutedEventArgs()),
+                (id, edit) => ShowFromReconcile(accountId, id, edit), Root.RasterizationScale);
+            made.Closed += (_, _) => { if (_reconciles.GetValueOrDefault(accountId) == made) _reconciles.Remove(accountId); };
+            _reconciles[accountId] = w = made;
+        }
+        w.BringToFront();
+    }
+
+    /// A tick, Mark All, Done…: the sidebar and the register change, and the Reconcile window stays in front.
+    void ReconcileChanged(ReconcileWindow? from)
+    {
+        _pageIsOld = true;
+        Refresh(reloadView: Main.Content is not AccountView { IsChanged: true }, focus: false, from: from);
+    }
+
+    /// Reconcile's Show in Register and Edit…: the register is in this window, so it comes forward, asking about a
+    /// half-typed entry first. The reconcile stays open in its window.
+    async void ShowFromReconcile(long accountId, long txnId, bool edit)
+    {
+        BringToFront();
+        if (!await MayLeave()) return;
+        GoTo(accountId, txnId);
+        if (edit && Main.Content is AccountView v) v.JumpToEdit = true;
     }
 
     /// A change in the Manage window. The register is read again unless an entry is half-typed; then once it's done (the date timer).
@@ -698,7 +740,7 @@ public sealed partial class MainWindow : Window
         {
             long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => Main.Content is AccountView v && v.AccountId == id && v.OpenFile == file && v.Kind == a.Kind
                 ? Kept(v, a.Name, focus)
-                : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo),
+                : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo, OpenReconcile),
             "settings" => Keep(file, () => new SettingsView(file, this)),
             DashboardTag => Keep(file, () => new DashboardView(file, this)),
             _ => null,
@@ -925,6 +967,7 @@ public sealed partial class MainWindow : Window
         Cols.Use(size);
         SetMinimumSize();
         _manage?.Rebuild();
+        foreach (var w in _reconciles.Values) w.Rebuild();
         if (_shown is not { } tag || Main.Content is SettingsView) return;
         Main.Content = null; // column widths are read once, so nothing on screen is kept
         ShowPage(tag, force: true);

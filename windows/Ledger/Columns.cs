@@ -31,9 +31,7 @@ public static class Cols
     public static GridLength Short => W(56); // one short word: Paused, Income
     // Reconcile's two lists are side by side and have no text boxes, so these only fit the text: 12/31/2026, 12345, 1,234,567.89.
     public static GridLength TickDate => W(76);
-    public static GridLength TickChk => ShowChk ? W(44) : new(0);
-    /// Without Chk #, Payee moves back over the empty column's gap.
-    public static Thickness TickPayee => new(ShowChk ? 0 : -8, 0, 0, 0);
+    public static GridLength TickChk => W(44);
     public static GridLength TickAmount => W(80);
     /// The narrowest the main area can be. The register needs its fixed columns, 160 for Payee (Category and Split… share it),
     /// the gaps and the side padding; 850 leaves room for every page's toolbar.
