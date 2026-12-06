@@ -54,12 +54,21 @@ public sealed partial class EditRow : UserControl
         foreach (var box in new[] { DateBox, PaymentBox, DepositBox }) box.TextChanged += (_, _) => ClearProblem();
         PaymentBox.Tidy();
         DepositBox.Tidy();
+        // An entry has one amount: typing in Payment empties Deposit and the other way round (W3-9, Chris 2026-12-05).
+        // Only typing counts, so loading an entry or a payee's fill changes nothing; a split's boxes are disabled.
+        PaymentBox.TextChanged += (_, _) => OneAmount(PaymentBox, DepositBox);
+        DepositBox.TextChanged += (_, _) => OneAmount(DepositBox, PaymentBox);
         CategoryBox.TextChanged += (_, e) => { if (e.Reason != AutoSuggestionBoxTextChangeReason.ProgrammaticChange) ClearProblem(); };
         // Only while the cursor is in this row (N18): Ctrl+S opens Split…, Ctrl+K steps Clr.
         Keys.Add(this, VirtualKey.S, () => { if (SplitButton.IsEnabled) Split?.Invoke(); }, scope: this);
         Keys.Add(this, VirtualKey.K, StepClr, scope: this);
         ToolTipService.SetToolTip(SplitButton, "Split this entry across categories or accounts (Ctrl+S)");
         ToolTipService.SetToolTip(ClrButton, "Cleared: blank, c (cleared) or R (reconciled). Ctrl+K marks it cleared or not");
+    }
+
+    static void OneAmount(TextBox typed, TextBox other)
+    {
+        if (typed.FocusState != FocusState.Unfocused && typed.IsEnabled && typed.Text.Length > 0 && other.Text.Length > 0) other.Text = "";
     }
 
     /// Uncleared → Cleared → Uncleared. Taking the R off an entry saved as reconciled asks first, as the Clr menu does.
