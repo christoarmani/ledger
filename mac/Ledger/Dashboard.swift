@@ -570,6 +570,7 @@ private struct IncomeBody: View {
 
     var body: some View {
         let income = months.reduce(0) { $0 + $1.incomeCents }, expense = months.reduce(0) { $0 + $1.expenseCents }
+        let scale = moneyScale(months.flatMap { [Double($0.incomeCents) / 100, Double($0.expenseCents) / 100] })
         VStack(spacing: 10) {
             Group {
                 if weekly {
@@ -602,7 +603,8 @@ private struct IncomeBody: View {
             }
             .chartForegroundStyleScale(["Income": Color.blue, "Expense": Color.orange])
             .chartLegend(.hidden)
-            .chartYAxis { AxisMarks(position: .leading) { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(axisMoney(d)) } } } }
+            .chartYScale(domain: scale.domain)
+            .chartYAxis { AxisMarks(position: .leading, values: scale.ticks) { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(axisMoney(d)) } } } }
             HStack(alignment: .bottom, spacing: 16) {
                 FooterFigure(title: "Total Income", cents: income, color: .blue)
                 FooterFigure(title: "Total Expense", cents: -expense, color: .orange)
@@ -617,6 +619,17 @@ private struct IncomeBody: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
     }
+}
+
+/// The bar chart's money axis: steps of 1, 2 or 5 × 10ⁿ from $0. A small negative bar gets just the room it needs below $0,
+/// not a whole step with a "−$5K" label (Chris, 2026-12-06).
+private func moneyScale(_ values: [Double]) -> (domain: ClosedRange<Double>, ticks: [Double]) {
+    let hi = max(values.max() ?? 0, 0), lo = min(values.min() ?? 0, 0)
+    let raw = max(hi - lo, 100) / 4, p = pow(10, floor(log10(raw)))
+    let step = [1.0, 2, 5, 10].map { $0 * p }.first { $0 >= raw } ?? 10 * p
+    let top = max((hi / step).rounded(.up), 1) * step
+    let bottom = -lo >= step / 2 ? (lo / step).rounded(.down) * step : lo * 1.2
+    return (bottom...top, Array(stride(from: (bottom / step).rounded(.up) * step, through: top, by: step)))
 }
 
 /// "$6K", "−$2K" on a chart's money axis.
