@@ -302,6 +302,10 @@ struct ScheduleEditor: View {
     @State private var confirmDelete = false
     /// Saving would enter more than one missed entry at once: ask first.
     @State private var catchUp: MissedEntries?
+    /// Payees renamed on the saved schedule whose old name entries and the payee list still use: ask to rename them too.
+    @State private var renames: [Rename] = []
+
+    struct Rename { let old: Payee; let new: String; let merge: Bool }
 
     struct Line: Identifiable {
         let id = UUID()
@@ -397,6 +401,37 @@ struct ScheduleEditor: View {
             if error == nil { dismiss() }
         }
         .missedEntriesDialog($catchUp) { _, input in commit(input) }
+        .confirmationDialog(renameTitle, isPresented: Binding(get: { !renames.isEmpty }, set: { if !$0 { renames = []; dismiss() } })) {
+            let todo = renames  // read now: closing the dialog empties `renames`
+            Button(renameMerges ? "Merge Everywhere" : "Rename Everywhere") {
+                for r in todo { model.run { try $0.mergePayee(id: r.old.id, newName: r.new) } }
+            }
+            Button("Only This Schedule", role: .cancel) {}
+        } message: {
+            Text("Entries already made and the payee list still use \(renames.map { "“\($0.old.name)”" }.formatted(.list(type: .and))).")
+        }
+    }
+
+    private var renameMerges: Bool { renames.contains(where: \.merge) }
+    private var renameTitle: String {
+        guard renames.count == 1, let r = renames.first else { return "Rename \(renames.count) payees everywhere?" }
+        return r.merge ? "Merge “\(r.old.name)” into “\(r.new)” everywhere?" : "Rename “\(r.old.name)” to “\(r.new)” everywhere?"
+    }
+
+    /// Lines whose payee was changed, where the old name is still a payee (Chris, 2026-12-06). Lines are matched by position,
+    /// so only when no line was added or removed. A new name that is another payee in other capitals takes that payee's name,
+    /// as Merge/Rename does.
+    private func renamed(from old: Schedule?, to new: ScheduleInput, _ file: LedgerFile) throws -> [Rename] {
+        guard let old, old.input.lines.count == new.lines.count else { return [] }
+        let payees = try file.payees(search: "")
+        var out: [Rename] = []
+        for (o, n) in zip(old.input.lines, new.lines) {
+            let to = n.payee.trimmingCharacters(in: .whitespaces)
+            guard !to.isEmpty, to != o.payee, let p = payees.first(where: { $0.name == o.payee }), !out.contains(where: { $0.old.id == p.id }) else { continue }
+            let into = payees.first { $0.name == to } ?? payees.first { $0.id != p.id && $0.name.caseInsensitiveCompare(to) == .orderedSame }
+            out.append(Rename(old: p, new: into?.name ?? to, merge: into != nil))
+        }
+        return out
     }
 
     private func load() {
@@ -479,7 +514,8 @@ struct ScheduleEditor: View {
             // A schedule due today or earlier is entered right away, as it would be at the next launch.
             model.runDueSchedules()
             model.changed()
-            dismiss()
+            renames = try renamed(from: schedule, to: input, file)
+            if renames.isEmpty { dismiss() }
         } catch {
             self.error = AppModel.message(error)
         }
