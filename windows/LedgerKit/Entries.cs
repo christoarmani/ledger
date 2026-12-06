@@ -164,4 +164,34 @@ internal static class Entries
         var fill = deleting || !atEnd ? null : suggest(text)?.Find(n => n.StartsWith(text, StringComparison.OrdinalIgnoreCase));
         return (text, fill);
     }
+
+    /// A payee renamed on a saved schedule: `Old` keeps its name in entries already made and the payee list.
+    internal readonly record struct Rename(Payee Old, string New, bool Merge);
+
+    /// Lines whose payee was changed, where the old name is still a payee (W3-17, Chris 2026-12-06). Lines are matched by
+    /// position, so only when no line was added or removed. A new name that is another payee, in any capitals, takes that
+    /// payee's name and merges, as Merge/Rename does. Like `renamed` in mac/Ledger/Scheduled.swift.
+    internal static List<Rename> Renamed(ScheduleInput? old, ScheduleInput now, Payee[] payees)
+    {
+        var out_ = new List<Rename>();
+        if (old is null || old.Lines.Length != now.Lines.Length) return out_;
+        foreach (var (o, n) in old.Lines.Zip(now.Lines))
+        {
+            var to = n.Payee.Trim();
+            if (to.Length == 0 || to == o.Payee || payees.FirstOrDefault(p => p.Name == o.Payee) is not { } p || out_.Any(r => r.Old.Id == p.Id)) continue;
+            var into = payees.FirstOrDefault(x => x.Name == to) ?? payees.FirstOrDefault(x => x.Id != p.Id && string.Equals(x.Name, to, StringComparison.OrdinalIgnoreCase));
+            out_.Add(new Rename(p, into?.Name ?? to, into is not null));
+        }
+        return out_;
+    }
+
+    /// The question's title and main button for those renames.
+    internal static (string Title, string Text, string Yes) RenameQuestion(IReadOnlyList<Rename> r) => (
+        r.Count == 1 ? r[0].Merge ? $"Merge “{r[0].Old.Name}” into “{r[0].New}” everywhere?" : $"Rename “{r[0].Old.Name}” to “{r[0].New}” everywhere?"
+                     : $"Rename {r.Count} payees everywhere?",
+        $"Entries already made and the payee list still use {And(r.Select(x => $"“{x.Old.Name}”").ToList())}.",
+        r.Any(x => x.Merge) ? "Merge Everywhere" : "Rename Everywhere");
+
+    /// "a", "a and b", "a, b and c".
+    static string And(List<string> items) => items.Count < 2 ? string.Concat(items) : $"{string.Join(", ", items[..^1])} and {items[^1]}";
 }

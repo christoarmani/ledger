@@ -571,4 +571,26 @@ public class CoreTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void ScheduleRenames()
+    {
+        static Payee P(long id, string name) => new(id, name, null, null, null, false, null);
+        static ScheduleInput S(params string[] payees) => new("Rent", "bill", Frequency.Monthly, 1, "2026-12-01", true,
+            [.. payees.Select(p => new ScheduleLine(1, p, "", "", []))]);
+        var payees = new[] { P(1, "Landlord Co"), P(2, "Water Co") };
+        var r = Assert.Single(Entries.Renamed(S("Landlord Co"), S("Landlord Company"), payees));
+        Assert.Equal(("Landlord Co", "Landlord Company", false), (r.Old.Name, r.New, r.Merge));
+        Assert.Equal("Rename “Landlord Co” to “Landlord Company” everywhere?", Entries.RenameQuestion([r]).Title);
+        // Another payee's name in other capitals merges and takes its name.
+        r = Assert.Single(Entries.Renamed(S("Landlord Co"), S("water co"), payees));
+        Assert.Equal(("Water Co", true), (r.New, r.Merge));
+        Assert.Equal("Merge Everywhere", Entries.RenameQuestion([r]).Yes);
+        // Nothing to ask: a new schedule, a line added, an old name that isn't a payee, or no change.
+        Assert.Empty(Entries.Renamed(null, S("Landlord Company"), payees));
+        Assert.Empty(Entries.Renamed(S("Landlord Co"), S("Landlord Company", "Water Co"), payees));
+        Assert.Empty(Entries.Renamed(S("Gas Co"), S("Gas Company"), payees));
+        Assert.Empty(Entries.Renamed(S("Landlord Co"), S("Landlord Co"), payees));
+        Assert.Equal("Rename 2 payees everywhere?", Entries.RenameQuestion(Entries.Renamed(S("Landlord Co", "Water Co"), S("A", "B"), payees)).Title);
+    }
 }

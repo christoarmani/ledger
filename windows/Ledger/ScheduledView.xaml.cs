@@ -344,5 +344,15 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         _changed();
         Reload();
         if (editor.Deleted) ShowDeleted(schedule!.Input.Name);
+        // The payee was renamed on the schedule: Rename (or Merge) Everywhere, or Only This Schedule (W3-17, Chris 2026-12-06).
+        if (editor.Renames is { Count: > 0 } renames)
+        {
+            var q = Entries.RenameQuestion(renames);
+            if (!await Dialogs.Confirm(XamlRoot, q.Title, q.Text, q.Yes, "Only This Schedule")) return;
+            try { foreach (var r in renames) File.MergePayee(r.Old.Id, r.New); }
+            catch (LedgerException e) { await Dialogs.Error(XamlRoot, "Couldn't rename the payee", e); }
+            _changed();
+            Reload();
+        }
     }
 }

@@ -35,6 +35,8 @@ sealed partial class ScheduleEditor : Dialog
     readonly StackPanel _rows = new() { Spacing = 6 };
 
     internal bool Saved { get; private set; }
+    /// After Save: payees renamed on the schedule whose old name is still used, to ask about (W3-17).
+    internal List<Entries.Rename> Renames { get; private set; } = [];
     internal bool Deleted { get; private set; }
 
     internal static string FrequencyName(Frequency f) => f == Frequency.Biweekly ? "Every 2 weeks" : f.ToString();
@@ -240,6 +242,7 @@ sealed partial class ScheduleEditor : Dialog
             if (_schedule is { } s) _file.EditSchedule(s.Id, input);
             else _file.CreateSchedule(input);
             Saved = true;
+            Renames = Entries.Renamed(_schedule?.Input, input, _file.Payees(""));
             args.Cancel = false;
         }
         catch (LedgerException e)
