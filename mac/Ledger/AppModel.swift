@@ -327,5 +327,5 @@ final class AppModel {
     }
 }
 
-/// The card just reconciled and what its statement says is owed.
-struct CardPayment: Identifiable { let id: Int64; let cents: Int64 }
+/// The card being reconciled, what its statement says is owed, and whether its reconcile adds an adjustment when it finishes.
+struct CardPayment: Identifiable { let id: Int64; let cents: Int64; let adjust: Bool }

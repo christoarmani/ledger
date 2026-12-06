@@ -106,7 +106,11 @@ struct TransferMoneySheet: View {
     let model: AppModel
     let account: Account
     var payCents: Int64?
+    /// After a card's reconcile: Record Payment finishes it first (with an adjustment if true); Cancel leaves it unfinished.
+    var finishReconcile: Bool?
     @Environment(\.dismiss) private var dismiss
+    /// The reconcile finished but the transfer failed: a second Record Payment doesn't finish it again.
+    @State private var reconciled = false
     @State private var from: Int64 = 0
     @State private var to: Int64 = 0
     @State private var amount = ""
@@ -126,6 +130,10 @@ struct TransferMoneySheet: View {
                   disabled: from == 0 || to == 0 || from == to || (parseMoney(text: amount) ?? 0) <= 0 || Format.iso(date) == nil, action: {
             guard let cents = parseMoney(text: amount), let iso = Format.iso(date) else { return }
             error = model.tried {
+                if let adjust = finishReconcile, !reconciled {
+                    try $0.finishReconcile(accountId: account.id, createAdjustment: adjust)
+                    reconciled = true
+                }
                 try $0.setSetting(key: payCents == nil ? "transfer.to.\(from)" : payFromKey, value: String(payCents == nil ? to : from))
                 _ = try $0.transferMoney(from: from, to: to, amountCents: cents, date: iso, memo: memo)
             }

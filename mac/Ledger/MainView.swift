@@ -142,7 +142,7 @@ struct MainView: View {
             if let from = model.accounts.first(where: { $0.id == selection }) { TransferMoneySheet(model: model, account: from).textControlSize() }
         }
         .sheet(item: $model.payingCard) { p in
-            if let card = model.accounts.first(where: { $0.id == p.id }) { TransferMoneySheet(model: model, account: card, payCents: p.cents).textControlSize() }
+            if let card = model.accounts.first(where: { $0.id == p.id }) { TransferMoneySheet(model: model, account: card, payCents: p.cents, finishReconcile: p.adjust).textControlSize() }
         }
     }
 }

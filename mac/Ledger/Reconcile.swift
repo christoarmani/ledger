@@ -339,14 +339,17 @@ struct ReconcileWindow: View {
 
     private func finish(adjust: Bool) {
         let owed = isCredit ? -(session?.endingBalanceCents ?? 0) : 0
+        // A card: ask which account paid the statement, and when (Chris, 2026-12-05). The reconcile finishes only when the
+        // payment is recorded; Cancel leaves it as Finish Later does, the entries cleared (Chris, 2026-12-06).
+        if owed > 0 {
+            dismiss()
+            openWindow(id: "main")
+            model.payingCard = CardPayment(id: accountId, cents: owed, adjust: adjust)
+            return
+        }
         error = model.tried { try $0.finishReconcile(accountId: accountId, createAdjustment: adjust) }
         guard error == nil else { return }
         dismiss()
-        // A card: ask which account paid the statement, and when (Chris, 2026-12-05).
-        if owed > 0 {
-            openWindow(id: "main")
-            model.payingCard = CardPayment(id: accountId, cents: owed)
-        }
     }
 }
 
