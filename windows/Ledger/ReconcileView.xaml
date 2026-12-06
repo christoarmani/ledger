@@ -45,7 +45,7 @@
                               ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" PreviewKeyDown="List_PreviewKeyDown" />
                 </Grid>
                 <!-- What's ticked, to check against the statement's count and total (W3-6, Chris 2026-12-05). -->
-                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="8,8,8,0">
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="8,8,8,14">
                     <TextBlock x:Name="PaymentsCount" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="PaymentsTotal" Grid.Column="1" TextAlignment="Right" />
                 </Grid>
@@ -57,7 +57,7 @@
                               ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" PreviewKeyDown="List_PreviewKeyDown" />
                 </Grid>
                 <!-- What's ticked, to check against the statement's count and total (W3-6, Chris 2026-12-05). -->
-                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="8,8,8,0">
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="8,8,8,14">
                     <TextBlock x:Name="DepositsCount" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="DepositsTotal" Grid.Column="1" TextAlignment="Right" />
                 </Grid>

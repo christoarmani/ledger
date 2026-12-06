@@ -24,9 +24,9 @@ sealed partial class ReconcileStartDialog : Dialog
     (object Title, object Content, string Primary, string Secondary)? _asked;
 
     readonly TextBox _date = new() { Header = "Ending statement date" };
-    readonly TextBox _prior = new TextBox { Header = "Prior balance" }.Tidy();
-    readonly TextBox _ending = new TextBox { Header = "Ending balance", PlaceholderText = "Amount" }.Tidy();
-    readonly TextBox _scAmount = Small("Amount").Tidy(), _scDate = Small("Date"), _intAmount = Small("Amount").Tidy(), _intDate = Small("Date");
+    readonly TextBox _prior = new TextBox { Header = "Prior balance", TextAlignment = TextAlignment.Right }.Tidy();
+    readonly TextBox _ending = new TextBox { Header = "Ending balance", PlaceholderText = "Amount", TextAlignment = TextAlignment.Right }.Tidy();
+    readonly TextBox _scAmount = Money(), _scDate = Small("Date"), _intAmount = Money(), _intDate = Small("Date");
     readonly AutoSuggestBox _scCategory = Category(), _intCategory = Category();
     readonly StackPanel _optional = new() { Spacing = 12 };
     /// A card's balances are what is owed, typed and shown without a minus (W3-5, Chris 2026-12-05).
@@ -108,6 +108,7 @@ sealed partial class ReconcileStartDialog : Dialog
     }
 
     static TextBox Small(string placeholder) => new() { PlaceholderText = placeholder };
+    static TextBox Money() => new TextBox { PlaceholderText = "Amount", TextAlignment = TextAlignment.Right }.Tidy();
     static AutoSuggestBox Category() => new() { PlaceholderText = "Category", UpdateTextOnSelect = true };
 
     /// Amount first, on the label's line under Ending balance, so Tab from Ending balance lands on it; Category and Date
