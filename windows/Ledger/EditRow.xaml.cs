@@ -157,18 +157,17 @@ public sealed partial class EditRow : UserControl
             e.Handled = true;
             Undo();
         }
-        else if (ReferenceEquals(e.OriginalSource, DateBox) && DateKey(e.Key) is { } shift)
-        {
-            e.Handled = true;
-            var today = Format.Today;
-            var date = shift == 0 ? today : (Format.ParseDate(DateBox.Text, today) ?? today).AddDays(shift);
-            DateBox.Text = Format.Date(date);
-            DateBox.SelectionStart = DateBox.Text.Length;
-        }
+        else if (ReferenceEquals(e.OriginalSource, DateBox) && DateKeys.Apply(DateBox, e.Key)) e.Handled = true;
     }
 
+    void DateBox_BeforeTextChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args) => DateKeys.Refuse(args);
+}
+
+/// + / − move a date box a day, T makes it today: the register's Date and Transfer Money's (Chris, 2026-12-05).
+static class DateKeys
+{
     /// +1 / −1 day, or 0 for today.
-    static int? DateKey(VirtualKey k) => k switch
+    static int? Shift(VirtualKey k) => k switch
     {
         VirtualKey.Add or (VirtualKey)187 => 1,         // numpad + or the =/+ key
         VirtualKey.Subtract or (VirtualKey)189 => -1,   // numpad − or the −/_ key
@@ -176,7 +175,25 @@ public sealed partial class EditRow : UserControl
         _ => null,
     };
 
+    /// Moves the date for one of the keys; false for any other key.
+    internal static bool Apply(TextBox box, VirtualKey key)
+    {
+        if (Shift(key) is not { } shift) return false;
+        var today = Format.Today;
+        var date = shift == 0 ? today : (Format.ParseDate(box.Text, today) ?? today).AddDays(shift);
+        box.Text = Format.Date(date);
+        box.SelectionStart = box.Text.Length;
+        return true;
+    }
+
     // The keys above never end up as text in the date.
-    void DateBox_BeforeTextChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args) =>
+    internal static void Refuse(TextBoxBeforeTextChangingEventArgs args) =>
         args.Cancel = args.NewText.IndexOfAny(['+', '-', '=', '_', 't', 'T']) >= 0;
+
+    /// For a date box outside the register's edit row.
+    internal static void Attach(TextBox box)
+    {
+        box.PreviewKeyDown += (_, e) => { if (Apply(box, e.Key)) e.Handled = true; };
+        box.BeforeTextChanging += (_, args) => Refuse(args);
+    }
 }

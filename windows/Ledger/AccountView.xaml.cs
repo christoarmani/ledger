@@ -36,8 +36,8 @@ public sealed partial class AccountView : UserControl
     string _filter = "";
     /// The date of the last new entry saved in any register, so a batch of older (or future) entries keeps its date. An entry
     /// dated today leaves null, so new rows follow the calendar past midnight.
-    /// Kept in memory only: after a restart new entries start at today.
-    static string? _lastNewDate;
+    /// Kept in memory only: after a restart new entries start at today. Transfer Money reads and sets it too.
+    internal static string? LastNewDate;
 
     /// `goTo` (account, entry) jumps to an entry in its register.
     internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo, Action<long, long> goTo)
@@ -236,7 +236,7 @@ public sealed partial class AccountView : UserControl
     void AddNewRow(bool focus)
     {
         var row = MakeEditRow();
-        row.DateBox.Text = Format.Date(_lastNewDate ?? Format.Iso(Format.Today));
+        row.DateBox.Text = Format.Date(LastNewDate ?? Format.Iso(Format.Today));
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -396,7 +396,7 @@ public sealed partial class AccountView : UserControl
         if (!saved) return false;
         // Only a back-dated or future date sticks: after an entry dated today new rows follow the calendar, so past
         // midnight they start on the new day (Chris, 2026-12-04).
-        if (edit.IsNew) _lastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
+        if (edit.IsNew) LastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
         _sidebarChanged();
         Reload(showId); // and a new blank row, cursor in Date
         return true;

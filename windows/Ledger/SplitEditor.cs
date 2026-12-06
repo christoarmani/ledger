@@ -134,45 +134,78 @@ sealed partial class SplitEditor : Dialog
     }
 }
 
-/// Wireframe 4, like the Mac's TransferMoneySheet, but From is always the account on screen. To starts as the
-/// account last used from there (kept in the .ldg file).
+/// Wireframe 4, like the Mac's TransferMoneySheet. From and To start as the last transfer's until Ledger quits, else From is
+/// the account on screen and To the account last used from there (kept in the .ldg file); both can be changed, so money can
+/// come in too (Chris, 2026-12-05). With `payCents` it is Pay <card> after a card's reconcile: the card is To, the statement
+/// balance the amount, From the account last used to pay it, else the first checking or cash account (Chris, 2026-12-06).
 sealed partial class TransferMoneyDialog : Dialog
 {
     readonly LedgerFile _file;
-    readonly Account _from;
-    /// The open accounts other than From, in the order To lists them.
-    readonly Account[] _others;
-    /// The setting that holds the last To account's id.
-    readonly string _key;
+    /// Open accounts, and the one on screen even if it is closed, in the order From and To list them.
+    readonly Account[] _open;
+    readonly Account _account;
+    readonly long? _payCents;
+    /// After a card's reconcile: Record Payment finishes it first (with an adjustment if true); Cancel leaves it unfinished.
+    readonly bool? _finishReconcile;
+    /// The reconcile finished but the transfer failed: a second Record Payment doesn't finish it again.
+    bool _reconciled;
+    readonly ComboBox _from = new() { Header = "From", HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly ComboBox _to = new() { Header = "To", HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox _amount = new TextBox { Header = "Amount", PlaceholderText = "0.00" }.Tidy();
     readonly TextBox _date = new() { Header = "Date" };
     readonly TextBox _memo = new() { Header = "Memo" };
 
+    /// The last transfer's From and To, so a batch of them needs no picking. In memory only: a restart forgets it.
+    static (long From, long To)? _lastPair;
+
     /// The new entry's id in the From account, set after a transfer.
     internal long? Made { get; private set; }
+    /// The reconcile was finished here (Pay <card>), even if the transfer then failed.
+    internal bool Reconciled => _reconciled;
 
-    internal TransferMoneyDialog(XamlRoot root, LedgerFile file, long fromAccount) : base(root, "Transfer Money", "Transfer")
+    internal TransferMoneyDialog(XamlRoot root, LedgerFile file, long account, long? payCents = null, bool? finishReconcile = null)
+        : base(root, "Transfer Money", payCents is null ? "Transfer" : "Record Payment")
     {
         _file = file;
+        _payCents = payCents;
+        _finishReconcile = finishReconcile;
+        _open = file.Accounts().Where(a => !a.Closed || a.Id == account).ToArray();
+        _account = _open.First(a => a.Id == account);
+        if (payCents is not null) Title = $"Pay {_account.Name}";
+        var names = _open.Select(a => a.Name).ToList();
+        _from.ItemsSource = names;
+        _to.ItemsSource = names.ToList();
 
-        var accounts = file.Accounts();
-        _from = accounts.First(a => a.Id == fromAccount);
-        _others = accounts.Where(a => !a.Closed && a.Id != fromAccount).ToArray();
-        _key = $"transfer.to.{fromAccount}";
-        var last = file.Setting(_key);
-        _to.ItemsSource = _others.Select(a => a.Name).ToList();
-        // The last one may have been closed or deleted since; then it's the first in the list, as before any transfer.
-        _to.SelectedIndex = Math.Max(_others.Length > 0 ? 0 : -1, Array.FindIndex(_others, a => a.Id.ToString() == last));
-        _date.Text = Format.Date(Format.Today);
+        if (payCents is { } p)
+        {
+            Select(_to, account);
+            Select(_from, Saved(PayFromKey) ?? _open.FirstOrDefault(a => a.Id != account && a.Kind is AccountKind.Checking or AccountKind.Cash)?.Id);
+            _amount.Text = Format.Money(p);
+        }
+        else if (_lastPair is { } pair && Index(pair.From) >= 0 && Index(pair.To) >= 0)
+        {
+            Select(_from, pair.From);
+            Select(_to, pair.To);
+        }
+        else
+        {
+            Select(_from, account);
+            Select(_to, LastTo(account));
+        }
+        // Like a new register entry: the date of the last new entry or transfer saved, else today (Chris, 2026-12-05).
+        _date.Text = Format.Date(payCents is null ? AccountView.LastNewDate ?? Format.Iso(Format.Today) : Format.Iso(Format.Today));
+        DateKeys.Attach(_date);
 
         var panel = new StackPanel { Spacing = 12, Width = 360 };
-        var from = new StackPanel { Spacing = 4 };
-        from.Children.Add(new TextBlock { Text = "From" });
-        from.Children.Add(new TextBlock { Text = _from.Name, Style = TextStyles.Secondary, TextWrapping = TextWrapping.Wrap });
-        foreach (var e in new FrameworkElement[] { from, _to, _amount, _date, _memo, Error }) panel.Children.Add(e);
+        foreach (var e in new FrameworkElement[] { _from, _to, _amount, _date, _memo, Error }) panel.Children.Add(e);
         Content = panel;
 
+        // A new From starts with the account last sent to from there, unless To is already set to another one.
+        _from.SelectionChanged += (_, _) =>
+        {
+            if (_payCents is null && From is { } f && To?.Id == f.Id) Select(_to, LastTo(f.Id));
+            Update();
+        };
         _to.SelectionChanged += (_, _) => Update();
         _amount.TextChanged += (_, _) => Update();
         _date.TextChanged += (_, _) => Update();
@@ -181,21 +214,42 @@ sealed partial class TransferMoneyDialog : Dialog
         Opened += (_, _) => _amount.Focus(FocusState.Keyboard);
     }
 
+    string PayFromKey => $"transfer.payFrom.{_account.Id}";
+    Account? From => _from.SelectedIndex >= 0 ? _open[_from.SelectedIndex] : null;
+    Account? To => _to.SelectedIndex >= 0 ? _open[_to.SelectedIndex] : null;
     DateOnly? Date => Format.ParseDate(_date.Text, Format.Today);
     long? Cents => LedgerCoreMethods.ParseMoney(_amount.Text);
 
-    void Update() => IsPrimaryButtonEnabled =
-        _to.SelectedIndex >= 0 && Cents > 0 && Date is not null;
+    int Index(long? id) => Array.FindIndex(_open, a => a.Id == id);
+    void Select(ComboBox box, long? id) => box.SelectedIndex = Index(id);
+
+    /// A saved account id, if that account is still listed.
+    long? Saved(string key) => long.TryParse(_file.Setting(key), out var id) && Index(id) >= 0 ? id : null;
+
+    /// The last one may have been closed since; then it's the first other account in the list.
+    long? LastTo(long from) => Saved($"transfer.to.{from}") is { } id && id != from ? id : _open.FirstOrDefault(a => a.Id != from)?.Id;
+
+    // Transfer is off while From and To are the same.
+    void Update() => IsPrimaryButtonEnabled = From is { } f && To is { } t && f.Id != t.Id && Cents > 0 && Date is not null;
 
     void Transfer(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
-        var to = _others[_to.SelectedIndex];
+        var (from, to) = (From!, To!);
+        var iso = Format.Iso(Date!.Value);
         try
         {
+            if (_finishReconcile is { } adjust && !_reconciled)
+            {
+                _file.FinishReconcile(_account.Id, adjust);
+                _reconciled = true;
+            }
             // Before the transfer: if this fails, trying again can't make the transfer twice.
-            _file.SetSetting(_key, to.Id.ToString());
-            Made = _file.TransferMoney(_from.Id, to.Id, Cents!.Value, Format.Iso(Date!.Value), _memo.Text);
+            _file.SetSetting(_payCents is null ? $"transfer.to.{from.Id}" : PayFromKey, (_payCents is null ? to.Id : from.Id).ToString());
+            Made = _file.TransferMoney(from.Id, to.Id, Cents!.Value, iso, _memo.Text);
         }
-        catch (LedgerException e) { Error.Text = e.Message; args.Cancel = true; }
+        catch (LedgerException e) { Error.Text = e.Message; args.Cancel = true; return; }
+        // A transfer sets the date for the next new entry too.
+        AccountView.LastNewDate = iso == Format.Iso(Format.Today) ? null : iso;
+        if (_payCents is null) _lastPair = (from.Id, to.Id);
     }
 }
