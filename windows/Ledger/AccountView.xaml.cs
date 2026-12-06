@@ -330,10 +330,25 @@ public sealed partial class AccountView : UserControl
             if (e.ChosenSuggestion is not string name) return;
             row.PayeeHighlighted = false;
             box.Text = name;
-            PayeeDone(row);
-            row.PaymentBox.Focus(FocusState.Keyboard);
+            var filled = PayeeDone(row);
+            (filled ?? row.PaymentBox).Focus(FocusState.Keyboard);
+            filled?.SelectAll();
         };
-        row.PayeeBox.LostFocus += (_, _) => { PayeeDone(row); row.PayeePick = null; };
+        row.PayeeBox.LostFocus += (_, _) =>
+        {
+            var filled = PayeeDone(row);
+            row.PayeePick = null;
+            // Tab out of Payee: the cursor goes to the amount it filled (Payment or Deposit), all of it selected, so typing
+            // replaces it, as in the date box (W3-3, Chris 2026-12-05). A click anywhere else keeps the cursor there.
+            if (filled is not null) DispatcherQueue.TryEnqueue(() =>
+            {
+                if (FocusManager.GetFocusedElement(XamlRoot) is TextBox now && (now == row.PaymentBox || now == row.DepositBox))
+                {
+                    filled.Focus(FocusState.Keyboard);
+                    filled.SelectAll();
+                }
+            });
+        };
         row.FinishCategory = Typeahead.Add(row.CategoryBox, q => _names?.Suggest(q, AccountId), parts: true);
         CategoryArrow.Add(row.CategoryBox, () => _names?.All(AccountId) ?? []);
         return row;
@@ -355,20 +370,23 @@ public sealed partial class AccountView : UserControl
     /// Leaving Payee with the whole name of a memorized payee, typed or filled in by the box: its name, and what the core's
     /// rule fills (N5): the amount and category only on an entry with no amount yet, so an old entry is never overwritten,
     /// and never over a category already typed. A saved payee that wasn't retyped stays as it is.
-    void PayeeDone(EditRow row)
+    /// Returns the amount box it filled, if it filled one.
+    TextBox? PayeeDone(EditRow row)
     {
-        if (row.PayeePick is null && row.PayeeUntouched) return;
+        if (row.PayeePick is null && row.PayeeUntouched) return null;
         var typed = row.PayeePick ?? row.PayeeBox.Text.Trim();
-        if (typed.Length == 0) return;
+        if (typed.Length == 0) return null;
         Payee? match;
         try { match = _file.PayeeDefaults(typed); }
-        catch (LedgerException) { return; }
-        if (match is null) return;
+        catch (LedgerException) { return null; }
+        if (match is null) return null;
         row.PayeeBox.Text = match.Name;
         var hasAmount = row.PaymentBox.Text.Length > 0 || row.DepositBox.Text.Length > 0 || !row.PaymentBox.IsEnabled; // disabled: a split
         var fill = LedgerCoreMethods.PayeeFill(match, AccountId, hasAmount, row.CategoryBox.Text.Trim().Length > 0);
-        if (fill.AmountCents is { } a) (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
         if (fill.CategoryId is not null || fill.TransferAccountId is not null) row.CategoryBox.Text = _names?.Of(fill.CategoryId, fill.TransferAccountId) ?? "";
+        if (fill.AmountCents is not { } a) return null;
+        (row.PaymentBox.Text, row.DepositBox.Text) = Format.Columns(a);
+        return row.DepositBox.Text.Length > 0 ? row.DepositBox : row.PaymentBox;
     }
 
     // ---- Saving ----
