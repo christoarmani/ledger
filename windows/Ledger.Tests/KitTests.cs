@@ -406,12 +406,13 @@ public class CoreTests
                 new(account, date, "", "Store", "", Cleared.None, [new SplitInput(null, null, cents, "")]);
             f.AddTransaction(Entry(chk, "2026-11-02", 100000));
             f.AddTransaction(Entry(chk, "2026-11-10", -2500));
-            f.AddTransaction(Entry(chk, "2026-12-20", -999)); // after the statement: listed, but Mark All skips it
+            f.AddTransaction(Entry(chk, "2026-12-20", -999)); // after the statement: not listed (Chris, 2026-12-05)
 
             // Statement: 1,000.00 in, 25.00 out, 2.50 service charge → 972.50.
             f.StartReconcile(chk, "2026-11-30", 0, 97250, new StatementLine(250, "2026-11-30", fees), null);
             Assert.NotNull(f.ReconcileSession(chk)); // Finish Later just leaves; the session is still there
-            Assert.Equal(4, f.ReconcileItems(chk).Length); // the three entries and the service charge
+            Assert.Equal(3, f.ReconcileItems(chk).Length); // the two entries up to the statement and the service charge
+            Assert.DoesNotContain(f.ReconcileItems(chk), t => t.AmountCents == -999);
             Assert.Equal(97500L, f.ReconcileStatus(chk).DifferenceCents); // the service charge entry starts ticked
             f.MarkAll(chk);
             Assert.Equal(0L, f.ReconcileStatus(chk).DifferenceCents);
