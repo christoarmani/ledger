@@ -6,6 +6,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using uniffi.ledger_core;
@@ -37,6 +38,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Nav.PreviewKeyDown += Nav_PreviewKeyDown;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
@@ -644,6 +646,29 @@ public sealed partial class MainWindow : Window
     {
         BringToFront();
         if (await MayLeave()) GoTo(accountId, txnId);
+    }
+
+    /// Tab and Shift+Tab move down and up the list of pages as the arrow keys do, opening each (W3-11, Chris 2026-12-05).
+    /// Past the first or last, Tab leaves the list as usual.
+    void Nav_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Tab || e.OriginalSource is not NavigationViewItem from) return;
+        var items = Nav.MenuItems.OfType<NavigationViewItem>().ToList();
+        var at = items.IndexOf(from);
+        if (at < 0) return;
+        var back = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var next = at + (back ? -1 : 1);
+        if (next < 0 || next >= items.Count) return;
+        e.Handled = true;
+        var item = items[next];
+        Nav.SelectedItem = item;
+        item.Focus(FocusState.Keyboard);
+        // A register puts the cursor in its new row once it loads; the cursor stays here, so Tab can go on.
+        if (Main.Content is FrameworkElement { IsLoaded: false } page)
+        {
+            void Back(object s, RoutedEventArgs a) { page.Loaded -= Back; DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => item.Focus(FocusState.Keyboard)); }
+            page.Loaded += Back;
+        }
     }
 
     async void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
