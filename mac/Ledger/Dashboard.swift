@@ -142,7 +142,7 @@ struct DashboardView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 4)
+                    .padding(.top, 20)  // same as the sides, like Lumenor (Chris, 2026-12-06)
                     .padding(.bottom, 20)
                 }
             }
