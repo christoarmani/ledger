@@ -579,6 +579,7 @@ public sealed partial class MainWindow : Window
     void FillAccountMenu(MenuFlyout menu, Account a)
     {
         menu.Items.Add(MenuItem("Edit Account…", () => EditAccount(a)));
+        if (a.Kind == AccountKind.Credit && !a.Closed) menu.Items.Add(MenuItem("Import Statement…", () => ImportStatement(a.Id)));
         menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
         menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -636,6 +637,39 @@ public sealed partial class MainWindow : Window
         m?.Close();
         foreach (var w in _reconciles.Values.ToList()) w.Close();
         _reconciles.Clear();
+        foreach (var w in _statements.Values.ToList()) w.Close();
+        _statements.Clear();
+    }
+
+    // ---- Import Statement windows ----
+
+    /// One per card, like Reconcile (plans/statement-import-windows-handoff.md, S-1).
+    readonly Dictionary<long, StatementWindow> _statements = [];
+
+    /// File > Import Statement…, the card register's button, the sidebar's menu, or a CSV dropped on the register (`path`).
+    /// A card's window already open comes forward instead.
+    internal async void ImportStatement(long accountId, string? path = null)
+    {
+        if (_file is not { } file || file.Accounts().FirstOrDefault(a => a.Id == accountId) is not { Kind: AccountKind.Credit, Closed: false } card) return;
+        if (_statements.TryGetValue(accountId, out var open)) { open.BringToFront(); return; }
+        if (path is null)
+        {
+            var picker = new FileOpenPicker(AppWindow.Id) { Title = "Choose the Card Statement (CSV)", CommitButtonText = "Choose" };
+            picker.FileTypeFilter.Add(".csv");
+            if (await picker.PickSingleFileAsync() is not { } csv) return;
+            path = csv.Path;
+            if (_file != file || _statements.ContainsKey(accountId)) return; // changed while the picker was up
+        }
+        StatementWindow? made = null;
+        made = new StatementWindow(file, accountId, card.Name, path, () => ReconcileChanged(null), () => Undo_Click(this, new RoutedEventArgs()), Root.RasterizationScale);
+        made.Closed += (_, _) => { if (_statements.GetValueOrDefault(accountId) == made) _statements.Remove(accountId); };
+        _statements[accountId] = made;
+        made.BringToFront();
+    }
+
+    void ImportStatement_Click(object sender, RoutedEventArgs e)
+    {
+        if (Main.Content is AccountView view) ImportStatement(view.AccountId);
     }
 
     // ---- Reconcile windows ----
@@ -740,11 +774,12 @@ public sealed partial class MainWindow : Window
         {
             long id when file.Accounts().FirstOrDefault(a => a.Id == id) is { } a => Main.Content is AccountView v && v.AccountId == id && v.OpenFile == file && v.Kind == a.Kind
                 ? Kept(v, a.Name, focus)
-                : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo, OpenReconcile),
+                : new AccountView(file, a, () => Refresh(reloadView: false), () => Undo_Click(this, new RoutedEventArgs()), GoTo, OpenReconcile, ImportStatement),
             "settings" => Keep(file, () => new SettingsView(file, this)),
             DashboardTag => Keep(file, () => new DashboardView(file, this)),
             _ => null,
         };
+        UpdateMenus(); // File > Import Statement follows the page
     }
 
     /// The register on screen is kept too, so Undo doesn't move it to the bottom, clear its search or leave Reconcile (review step 16).
@@ -868,6 +903,9 @@ public sealed partial class MainWindow : Window
         ManageScheduledItem.IsEnabled = ManagePayeesItem.IsEnabled = ManageCategoriesItem.IsEnabled = _file is not null;
         NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
+        // Only with a card's register on screen.
+        ImportStatementItem.IsEnabled = Main.Content is AccountView { Kind: AccountKind.Credit } view
+            && _file?.Accounts().FirstOrDefault(a => a.Id == view.AccountId) is { Closed: false };
     }
 
     /// From the menu, Ctrl+Z and the bar. It would throw away a half-typed entry, so it asks first.

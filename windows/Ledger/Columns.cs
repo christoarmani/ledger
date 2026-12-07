@@ -33,6 +33,9 @@ public static class Cols
     public static GridLength TickDate => W(76);
     public static GridLength TickChk => W(44);
     public static GridLength TickAmount => W(80);
+    // Import Statement: "Needs category", its longest status, and a payee box.
+    public static GridLength ImportStatus => W(116);
+    public static GridLength ImportPayee => W(190);
     /// The narrowest the main area can be. The register needs its fixed columns, 160 for Payee (Category and Split… share it),
     /// the gaps and the side padding; 850 leaves room for every page's toolbar.
     public static double MinWidth => Math.Max(850,

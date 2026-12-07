@@ -29,6 +29,7 @@ public sealed class Prefs
     public WindowPlace? ManageWindow { get; set; }
     /// The last Reconcile window closed, for the next one (Chris, 2026-12-06).
     public WindowPlace? ReconcileWindow { get; set; }
+    public WindowPlace? StatementWindow { get; set; }
     /// Manage: the Hidden section of Categories and the Paused section of Scheduled are open (Chris, 2026-12-04).
     public bool HiddenCategoriesOpen { get; set; } = true;
     public bool PausedSchedulesOpen { get; set; } = true;

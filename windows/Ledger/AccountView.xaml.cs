@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using uniffi.ledger_core;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace Ledger;
@@ -27,6 +28,8 @@ public sealed partial class AccountView : UserControl
     /// With JumpTo: the entry opens to edit (Reconcile's Edit…).
     internal bool JumpToEdit { get; set; }
     readonly Action<long, string> _reconcile;
+    /// (card, statement path or null to choose one): its Import Statement window.
+    readonly Action<long, string?> _importStatement;
     /// The register page; the reconcile page takes its place while ticking.
     readonly UIElement _register;
 
@@ -42,10 +45,12 @@ public sealed partial class AccountView : UserControl
     /// Kept in memory only: after a restart new entries start at today. Transfer Money reads and sets it too.
     internal static string? LastNewDate;
 
-    /// `goTo` (account, entry) jumps to an entry in its register; `reconcile` (account, name) opens its Reconcile window.
-    internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo, Action<long, long> goTo, Action<long, string> reconcile)
+    /// `goTo` (account, entry) jumps to an entry in its register; `reconcile` (account, name) opens its Reconcile window;
+    /// `importStatement` (card, path) its Import Statement window.
+    internal AccountView(LedgerFile file, Account account, Action sidebarChanged, Action undo, Action<long, long> goTo, Action<long, string> reconcile, Action<long, string?> importStatement)
     {
         _reconcile = reconcile;
+        _importStatement = importStatement;
         Kind = account.Kind;
         Cols.ShowChk = Kind is AccountKind.Checking or AccountKind.Cash;
         InitializeComponent();
@@ -73,6 +78,8 @@ public sealed partial class AccountView : UserControl
         Keys.Add(_register, VirtualKey.R, () => Reconcile_Click(this, new RoutedEventArgs()));
         Keys.Add(_register, VirtualKey.V, () => { if (Target() is { } t) ToggleVoid(t); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
         Rows.Headings(Header);
+        if (Kind == AccountKind.Credit) AcceptStatements();
+        else ImportButton.Visibility = Visibility.Collapsed;
         Loaded += (_, _) =>
         {
             var id = JumpTo;
@@ -83,6 +90,35 @@ public sealed partial class AccountView : UserControl
             if (id is { } open && edit) BeginEdit(open);
         };
     }
+
+    /// A card's statement (CSV) dropped anywhere on its register opens its Import Statement window (S-2).
+    void AcceptStatements()
+    {
+        RegisterPage.AllowDrop = true;
+        RegisterPage.DragOver += async (_, e) =>
+        {
+            var deferral = e.GetDeferral();
+            if (ImportButton.IsEnabled && await DroppedCsv(e.DataView) is not null)
+            {
+                e.AcceptedOperation = DataPackageOperation.Copy;
+                e.DragUIOverride.Caption = "Import Statement";
+            }
+            deferral.Complete();
+        };
+        RegisterPage.Drop += async (_, e) =>
+        {
+            if (ImportButton.IsEnabled && await DroppedCsv(e.DataView) is { } path) _importStatement(AccountId, path);
+        };
+    }
+
+    static async Task<string?> DroppedCsv(DataPackageView data)
+    {
+        if (!data.Contains(StandardDataFormats.StorageItems)) return null;
+        var items = await data.GetStorageItemsAsync();
+        return items.Count == 1 && items[0] is Windows.Storage.StorageFile f && f.FileType.Equals(".csv", StringComparison.OrdinalIgnoreCase) ? f.Path : null;
+    }
+
+    void Import_Click(object sender, RoutedEventArgs e) => _importStatement(AccountId, null);
 
     /// Runs something that changes the register's height, and keeps the new row in view if it was.
     internal void KeepEnd(Action resize)
@@ -136,6 +172,7 @@ public sealed partial class AccountView : UserControl
             // Transfers go from this account, so it must be open, with another open one to send to.
             var open = _file.Accounts().Where(a => !a.Closed).ToArray();
             TransferButton.IsEnabled = open.Length >= 2 && open.Any(a => a.Id == AccountId);
+            ImportButton.IsEnabled = open.Any(a => a.Id == AccountId);
             _nextCheck = _file.NextCheckNumber(AccountId);
             var balance = _rows.Length == 0 ? 0 : _rows[^1].BalanceCents;
             BalanceText.Text = Format.Money(balance);

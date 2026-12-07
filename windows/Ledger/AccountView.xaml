@@ -63,6 +63,7 @@
                 </SelectorBar>
                 <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Filter register" AutomationProperties.Name="Filter register" Width="200" QueryIcon="Find" TextChanged="FilterBox_TextChanged"
                                 ToolTipService.ToolTip="Filter (Ctrl+F)" />
+                <Button x:Name="ImportButton" Content="Import Statement…" Click="Import_Click" ToolTipService.ToolTip="Import a card statement (CSV). You can also drop the file on the register." />
                 <Button x:Name="TransferButton" Content="Transfer Money…" Click="Transfer_Click" ToolTipService.ToolTip="Transfer Money (Ctrl+T)" />
                 <Button Content="Reconcile" Style="{StaticResource AccentButtonStyle}" Click="Reconcile_Click" ToolTipService.ToolTip="Reconcile (Ctrl+R)" />
             </StackPanel>

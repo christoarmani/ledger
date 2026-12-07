@@ -13,6 +13,7 @@
                 <MenuFlyoutItem Text="New File…" Click="NewFile_Click" />
                 <MenuFlyoutItem Text="Open File…" Click="OpenFile_Click" />
                 <MenuFlyoutItem Text="Import from Quicken…" Click="Import_Click" />
+                <MenuFlyoutItem x:Name="ImportStatementItem" Text="Import Statement…" Click="ImportStatement_Click" IsEnabled="False" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="NewAccountItem" Text="New Account…" Click="NewAccount_Click" />
                 <MenuFlyoutItem x:Name="MoveAccountsItem" Text="Move Accounts…" Click="MoveAccounts_Click" />
