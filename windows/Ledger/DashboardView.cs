@@ -408,10 +408,7 @@ sealed class DashboardCard
     /// `draw` gets the canvas, the plot's left, top, width and height, and a function from dollars to y.
     static Canvas Plot(double low, double high, IReadOnlyList<string> labels, Action<Canvas, double, double, double, double, Func<double, double>> draw)
     {
-        var step = Dash.Step(high - low);
-        var lo = Math.Floor(low / step) * step;
-        var hi = Math.Ceiling(high / step) * step;
-        if (hi <= lo) hi = lo + step;
+        var (lo, hi, step, first) = Dash.Axis(low, high);
         var canvas = new Canvas();
         canvas.SizeChanged += (_, e) =>
         {
@@ -420,7 +417,7 @@ sealed class DashboardCard
             var (w, h) = (e.NewSize.Width - left, e.NewSize.Height - top - bottomRoom);
             if (w <= 0 || h <= 0) return;
             double Y(double dollars) => top + (hi - dollars) / (hi - lo) * h;
-            for (var v = lo; v <= hi + step / 2; v += step)
+            for (var v = first; v <= hi + step / 2; v += step)
             {
                 var y = Y(v);
                 canvas.Children.Add(new Line { X1 = left, X2 = left + w, Y1 = y, Y2 = y, StrokeThickness = 1, Stroke = DashboardView.Brush(Math.Abs(v) < step / 2 ? "TextFillColorTertiaryBrush" : "DividerStrokeColorDefaultBrush") });
@@ -485,9 +482,11 @@ sealed class DashboardCard
         _csv = [[weekly ? "Week" : "Month", "Income", "Expense"], .. months.Select(m => new[] { weekly ? m.Month : m.Month[..7], Format.Money(m.IncomeCents), Format.Money(m.ExpenseCents) })];
         // A week is labeled by its first day ("Oct 11"); every other label when there are more than 7.
         var labels = months.Select((m, i) => !weekly ? Dash.ShortDate(m.Month)[..3] : months.Length > 7 && i % 2 == 1 ? "" : Dash.ShortDate(m.Month)).ToList();
-        var high = months.Max(m => Math.Max(m.IncomeCents, m.ExpenseCents)) / 100.0;
+        // A week or month can come out below $0 (more refunds than spending); its bar goes down (Chris, 2026-12-06).
+        var high = Math.Max(0, months.Max(m => Math.Max(m.IncomeCents, m.ExpenseCents))) / 100.0;
+        var low = Math.Min(0, months.Min(m => Math.Min(m.IncomeCents, m.ExpenseCents))) / 100.0;
         var accent = Accent;
-        var chart = Plot(0, high, labels, (canvas, left, top, w, h, y) =>
+        var chart = Plot(low, high, labels, (canvas, left, top, w, h, y) =>
         {
             var slot = w / months.Length;
             var bar = Math.Clamp(slot * 0.3, 2, 14);
@@ -496,20 +495,64 @@ sealed class DashboardCard
                 var middle = left + slot * i + slot / 2;
                 foreach (var (cents, color, x) in new[] { (months[i].IncomeCents, accent, middle - bar - 1), (months[i].ExpenseCents, Expense, middle + 1) })
                 {
-                    if (cents <= 0) continue;
-                    var y0 = y(cents / 100.0);
-                    var r = new Rectangle { Width = bar, Height = Math.Max(1, y(0) - y0), Fill = Fill(color), RadiusX = 2, RadiusY = 2 };
+                    if (cents == 0) continue;
+                    var (y0, y1) = (y(Math.Max(cents, 0) / 100.0), y(Math.Min(cents, 0) / 100.0));
+                    var r = new Rectangle { Width = bar, Height = Math.Max(1, y1 - y0), Fill = Fill(color), RadiusX = 2, RadiusY = 2 };
                     Canvas.SetLeft(r, x);
                     Canvas.SetTop(r, y0);
                     canvas.Children.Add(r);
                 }
             }
+            HoverAmounts(canvas, left, top, w, h, months, weekly);
         });
         AutomationProperties.SetName(chart, $"Bar chart of income and expense by {(weekly ? "week" : "month")}. Total income {Dash.Dollars(income)}, total expense {Dash.Dollars(-expense)}");
         var net = income - expense;
         return ChartWithFooter(chart,
             [FooterFigure("Total income", income, accent), FooterFigure("Total expense", -expense, Expense)],
             [FooterFigure("Net income", net, null, net < 0 ? TextStyles.Negative : TextStyles.Deposit, sign: true)]);
+    }
+
+    /// Pointing at a bar shows its week or month with its income and expense, signed as in the footer (Chris, 2026-12-07).
+    static void HoverAmounts(Canvas canvas, double left, double top, double w, double h, MonthFlow[] months, bool weekly)
+    {
+        var slot = w / months.Length;
+        var rule = new Rectangle { Width = 1, Height = h, Fill = DashboardView.Brush("DividerStrokeColorDefaultBrush"), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        Canvas.SetTop(rule, top);
+        var title = new TextBlock { Style = TextStyles.SecondaryCaption };
+        var income = new TextBlock { FontSize = 12 };
+        var expense = new TextBlock { FontSize = 12 };
+        var tip = new Border
+        {
+            Padding = new Thickness(8, 6, 8, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+            Background = DashboardView.Brush("SolidBackgroundFillColorTertiaryBrush"), BorderBrush = DashboardView.Brush("SurfaceStrokeColorFlyoutBrush"),
+            Child = new StackPanel { Spacing = 2, Children = { title, income, expense } },
+            Visibility = Visibility.Collapsed, IsHitTestVisible = false,
+        };
+        for (var i = 0; i < months.Length; i++)
+        {
+            var (m, middle) = (months[i], left + slot * i + slot / 2);
+            var hit = new Rectangle { Width = slot, Height = h, Fill = new SolidColorBrush(Colors.Transparent) };
+            Canvas.SetLeft(hit, left + slot * i);
+            Canvas.SetTop(hit, top);
+            hit.PointerEntered += (_, _) =>
+            {
+                var day = DateOnly.ParseExact(m.Month, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                title.Text = weekly ? $"Week of {Dash.ShortDate(m.Month)}" : day.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+                income.Text = $"Income {Dash.Dollars(m.IncomeCents)}";
+                expense.Text = $"Expense {Dash.Dollars(-m.ExpenseCents)}";
+                Canvas.SetLeft(rule, middle);
+                rule.Visibility = tip.Visibility = Visibility.Visible;
+                tip.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                // Beside the bar, kept inside the chart.
+                var x = middle + 8 + tip.DesiredSize.Width <= left + w ? middle + 8 : middle - 8 - tip.DesiredSize.Width;
+                Canvas.SetLeft(tip, Math.Max(left, x));
+                Canvas.SetTop(tip, top);
+            };
+            hit.PointerExited += (_, _) => rule.Visibility = tip.Visibility = Visibility.Collapsed;
+            canvas.Children.Add(hit);
+        }
+        canvas.Children.Add(rule);
+        canvas.Children.Add(tip);
     }
 
     // ---- Net worth ----

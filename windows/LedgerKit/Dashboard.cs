@@ -179,6 +179,17 @@ public static class Dash
         return 10 * ten;
     }
 
+    /// A chart's money axis for values from `low` to `high`: its ends, its step and the first gridline. A small dip below $0
+    /// gets just the room it needs, not a whole step with a "−$5K" label (Chris, 2026-12-06).
+    public static (double Low, double High, double Step, double First) Axis(double low, double high)
+    {
+        var step = Step(high - low);
+        var hi = Math.Ceiling(high / step) * step;
+        var lo = low < 0 && -low < step / 2 ? low * 1.2 : Math.Floor(low / step) * step;
+        if (hi <= lo) hi = lo + step;
+        return (lo, hi, step, Math.Ceiling(lo / step) * step);
+    }
+
     /// "Mar 4" for a list row.
     public static string ShortDate(string iso) => DateOnly.ParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("MMM d", CultureInfo.InvariantCulture);
 

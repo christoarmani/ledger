@@ -65,6 +65,12 @@ public class DashboardTests
         Assert.Equal(1000, Dash.Step(5000));
         Assert.Equal(2000, Dash.Step(5800));
         Assert.Equal(2500, Dash.Step(11000));
+        // A small dip below $0 gets just the room it needs; a big one gets whole steps.
+        var small = Dash.Axis(-100, 4800);
+        Assert.Equal(-120, small.Low, 6);
+        Assert.Equal((5000, 1000, 0), (small.High, small.Step, small.First));
+        Assert.Equal((-2000, 6000, 2000, -2000), Dash.Axis(-1500, 4800));
+        Assert.Equal((0, 5000, 1000, 0), Dash.Axis(0, 4800));
         Assert.Equal("\"Joe \"\"J\"\"\",\"1.00\"", Dash.CsvRow(["Joe \"J\"", "1.00"]));
     }
 
