@@ -567,6 +567,9 @@ private struct IncomeBody: View {
     let months: [MonthFlow]
     /// Each bar is a week, labeled by its first day ("Oct 11"); every other label when there are more than 7.
     var weekly = false
+    /// The bar under the pointer, which shows its amounts (Chris, 2026-12-07).
+    @State private var hoverWeek: String?
+    @State private var hoverMonth: Date?
 
     var body: some View {
         let income = months.reduce(0) { $0 + $1.incomeCents }, expense = months.reduce(0) { $0 + $1.expenseCents }
@@ -583,7 +586,14 @@ private struct IncomeBody: View {
                         BarMark(x: .value("Week", label), y: .value("Amount", Double(m.expenseCents) / 100))
                             .foregroundStyle(by: .value("Kind", "Expense"))
                             .position(by: .value("Kind", "Expense"))
+                        if label == hoverWeek {
+                            RuleMark(x: .value("Week", label)).foregroundStyle(.quaternary)
+                                .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                                    HoverAmounts(title: "Week of \(label)", flow: m)
+                                }
+                        }
                     }
+                    .chartXSelection(value: $hoverWeek)
                     .chartXAxis {
                         AxisMarks { v in
                             AxisValueLabel { if let l = v.as(String.self), (labels.firstIndex(of: l) ?? 0) % step == 0 { Text(l) } }
@@ -597,7 +607,14 @@ private struct IncomeBody: View {
                         BarMark(x: .value("Month", day(m.month), unit: .month), y: .value("Amount", Double(m.expenseCents) / 100))
                             .foregroundStyle(by: .value("Kind", "Expense"))
                             .position(by: .value("Kind", "Expense"))
+                        if let h = hoverMonth, Calendar.current.isDate(h, equalTo: day(m.month), toGranularity: .month) {
+                            RuleMark(x: .value("Month", day(m.month), unit: .month)).foregroundStyle(.quaternary)
+                                .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                                    HoverAmounts(title: day(m.month).formatted(.dateTime.month(.wide).year()), flow: m)
+                                }
+                        }
                     }
+                    .chartXSelection(value: $hoverMonth)
                     .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated), centered: true) } }
                 }
             }
@@ -618,6 +635,24 @@ private struct IncomeBody: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+}
+
+/// A bar's amounts while the pointer is over it, signed as in the card's footer.
+private struct HoverAmounts: View {
+    let title: String
+    let flow: MonthFlow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).foregroundStyle(.secondary)
+            Text("Income \(dollars(flow.incomeCents))")
+            Text("Expense \(dollars(-flow.expenseCents))")
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .padding(6)
+        .background(.regularMaterial, in: .rect(cornerRadius: 6))
     }
 }
 
