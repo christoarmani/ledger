@@ -127,6 +127,34 @@ public sealed partial class PayeesView : UserControl, IFilePage
         }
         Typeahead.Add(category, q => names.Suggest(q), parts: true);
         CategoryArrow.Add(category, () => names.All());
+        // Card statement bank names linked to this payee; Remove takes one out when Save is pressed (S-3).
+        string[] bankNames = [];
+        try { bankNames = _file.PayeeBankNames(payee.Id); } catch (LedgerException) { }
+        var removed = new HashSet<string>();
+        var fields = new List<UIElement> { amount, category };
+        if (bankNames.Length > 0)
+        {
+            var section = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
+            section.Children.Add(new TextBlock { Text = "Bank names" });
+            foreach (var n in bankNames)
+            {
+                var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+                row.Children.Add(new TextBlock { Text = n, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                var remove = new Button { Content = "Remove" };
+                AutomationProperties.SetName(remove, $"Remove {n}");
+                remove.Click += (_, _) =>
+                {
+                    removed.Add(n);
+                    section.Children.Remove(row);
+                    if (removed.Count == bankNames.Length) section.Visibility = Visibility.Collapsed;
+                };
+                Grid.SetColumn(remove, 1);
+                row.Children.Add(remove);
+                section.Children.Add(row);
+            }
+            section.Children.Add(new TextBlock { Text = "A statement line with one of these names gets this payee.", Style = TextStyles.SecondaryCaption, TextWrapping = TextWrapping.Wrap });
+            fields.Add(section);
+        }
         var saved = await Dialogs.Form(XamlRoot, $"Edit {payee.Name}", "Save", () =>
         {
             long? cents = null;
@@ -139,8 +167,9 @@ public sealed partial class PayeesView : UserControl, IFilePage
             }
             // The core drops the split mark on any edit, so an unchanged payee is left alone.
             if (cents != payee.AmountCents || to != (payee.CategoryId, payee.TransferAccountId)) _file.EditPayee(payee.Id, cents, to.Category, to.Transfer);
+            foreach (var n in removed) _file.RemoveBankName(n);
             return null;
-        }, amount, category);
+        }, [.. fields]);
         if (saved) Changed();
     }
 
