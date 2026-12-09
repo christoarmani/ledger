@@ -32,6 +32,8 @@ public sealed partial class MainWindow : Window
     bool _pageIsOld;
     /// This window is the one in front.
     bool _isActive;
+    /// Reconcile changed the file: the page is read again when this window is next in front, not on every tick (R3-W8).
+    bool _readOnActivate;
     Prefs Prefs => App.Current!.Prefs;
     XamlRoot Root => Content.XamlRoot;
 
@@ -93,10 +95,17 @@ public sealed partial class MainWindow : Window
             }
             // Nobody asked to leave the page, so a half-typed entry or an open dialog isn't disturbed: the page is read again after it.
             // Without the cursor unless this window is in front: taking it would bring the window over Manage (R2-W4).
-            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh(focus: _isActive);
+            // After Reconcile's ticks it waits until this window is in front again (R3-W8).
+            if (_pageIsOld && (_isActive || !_readOnActivate) && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh(focus: _isActive);
         };
         _dateTimer.Start();
-        Activated += (_, e) => _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
+        Activated += (_, e) =>
+        {
+            _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (!_isActive || !_readOnActivate) return;
+            _readOnActivate = false;
+            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
+        };
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
         Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); _file = null; SavePlace(); };
@@ -699,11 +708,13 @@ public sealed partial class MainWindow : Window
         w.BringToFront();
     }
 
-    /// A tick, Mark All, Done…: the sidebar and the register change, and the Reconcile window stays in front.
+    /// A tick, Mark All, Done…: the sidebar changes at once and the page behind when this window is next in front: reading a
+    /// 50,000-entry register or the Dashboard again took 150–180 ms a tick (R3-W8). The Reconcile window stays in front.
     void ReconcileChanged(ReconcileWindow? from)
     {
         _pageIsOld = true;
-        Refresh(reloadView: Main.Content is not AccountView { IsChanged: true }, focus: false, from: from);
+        _readOnActivate = true;
+        Refresh(reloadView: false, focus: false, from: from);
     }
 
     /// Reconcile's Show in Register and Edit…: the register is in this window, so it comes forward, asking about a
