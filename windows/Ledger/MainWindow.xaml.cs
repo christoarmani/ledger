@@ -310,12 +310,14 @@ public sealed partial class MainWindow : Window
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
-        if (Dialog.IsOpen || !await MayLeave()) return;
+        if (Dialog.IsOpen) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
         if (IsOpenFile(result.Path)) return;
         if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
+        // Asked once a file is picked, so cancelling the picker leaves a half-typed entry alone.
+        if (!await MayLeave()) return;
         try { await Use(LedgerFile.Open(result.Path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't open this file", ex); }
     }
@@ -388,7 +390,7 @@ public sealed partial class MainWindow : Window
     /// The core copies the current file aside first. Entries due since the backup are then made again.
     internal async void Restore_Click(object sender, RoutedEventArgs e)
     {
-        if (_file is null || !await MayLeave()) return;
+        if (_file is null) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Restore" };
         // A sleeping network drive isn't waited for: the picker then starts where it last was.
         if (_file.Setting("backup.folder") is { } folder)
@@ -403,6 +405,8 @@ public sealed partial class MainWindow : Window
             await Dialogs.Message(Root, "Pick a backup", "That's the file you have open.");
             return;
         }
+        // Asked once a backup is picked, so cancelling the picker leaves a half-typed entry alone.
+        if (!await MayLeave() || _file is null) return;
         var name = Path.GetFileNameWithoutExtension(_file.Path());
         if (!await Dialogs.Confirm(Root, $"Restore from “{Path.GetFileName(result.Path)}”?",
             $"This replaces everything in {name}. Your current file is copied beside it first (“{name} before-restore …”), so you can go back to it.", "Restore")) return;
