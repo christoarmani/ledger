@@ -99,7 +99,7 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) => _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
-        Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); SavePlace(); };
+        Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); _file = null; SavePlace(); };
     }
 
     WindowPlacer _place = null!;
@@ -933,6 +933,8 @@ public sealed partial class MainWindow : Window
     bool MayCloseNow()
     {
         if (_importing) { BringToFront(); return false; }
+        // A question open in another window (Reconcile's adjustment, Manage) would go unanswered: nothing happens until it is.
+        if (Dialog.IsOpen) return false;
         var leave = MayLeave();
         if (leave.IsCompletedSuccessfully && leave.Result) return true;
         AskThenClose(leave);
@@ -1092,7 +1094,7 @@ public sealed partial class MainWindow : Window
 
     internal async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (_updater.Ready is null || _importing || !await MayLeave()) return;
+        if (_updater.Ready is null || _importing || Dialog.IsOpen || !await MayLeave()) return;
         try { _updater.InstallAfterClose(); }
         catch (Exception ex) { await Dialogs.Error(Root, "Couldn't start the update", ex); return; }
         Close();
