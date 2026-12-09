@@ -282,9 +282,8 @@ sealed partial class StatementWindow : Window
                 r.Category.Focus(FocusState.Programmatic);
                 return;
             }
-            // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
-            var payee = _payeeNames.FirstOrDefault(n => n.Equals(r.PayeeText, StringComparison.OrdinalIgnoreCase)) ?? r.PayeeText;
-            lines.Add(r.Line with { Payee = payee, CategoryId = category });
+            // A payee typed in other capitals is matched to the existing one by the core (R3-5).
+            lines.Add(r.Line with { Payee = r.PayeeText, CategoryId = category });
         }
         try { _file.AddStatement(_accountId, [.. lines]); }
         catch (LedgerException ex) { await Dialogs.Error(_main.XamlRoot, "Couldn't add the entries", ex); return; }

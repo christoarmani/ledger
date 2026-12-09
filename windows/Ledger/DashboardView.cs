@@ -683,10 +683,11 @@ sealed class DashboardCard
         if (await picker.PickSaveFileAsync() is not { } result) return;
         try
         {
-            await System.IO.File.WriteAllTextAsync(result.Path, string.Join("\r\n", _csv.Select(Dash.CsvRow)) + "\r\n");
+            // File > Export's quoting, byte-order mark and formula guard (R3-7).
+            LedgerCoreMethods.WriteCsv(result.Path, [.. _csv]);
             Notice.Saved("Exported", $"{Format.Count(_csv.Count - 1, "row", "rows")} saved as {result.Path}.", result.Path);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Dialogs.Message(_page.XamlRoot, "Couldn't export", e.Message); }
+        catch (LedgerException e) { await Dialogs.Error(_page.XamlRoot, "Couldn't export", e); }
     }
 
     /// Which accounts the card follows: all of them, or the ones ticked. Kept in the file, as on the Mac.

@@ -192,7 +192,4 @@ public static class Dash
 
     /// "Mar 4" for a list row.
     public static string ShortDate(string iso) => DateOnly.ParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("MMM d", CultureInfo.InvariantCulture);
-
-    /// One CSV row; every field quoted, quotes doubled.
-    public static string CsvRow(IEnumerable<string> fields) => string.Join(",", fields.Select(f => $"\"{f.Replace("\"", "\"\"")}\""));
 }
