@@ -24,9 +24,9 @@ Recognised by the header line.
 3. **Already imported skipped**: same date, amount and bank name as an earlier import, so overlapping
    files don't double up.
 4. Each line gets a payee:
-   - **Known**: bank name has a saved link → payee filled in (e.g. `STORE HOWELL MI` → McDonald's).
+   - **Known**: bank name has a saved link → payee filled in (e.g. `SHOP SMALLTOWN MI` → Corner Shop).
    - **Suggested**: no link yet, but a payee's name is in the bank name
-     (`AplPay PADDLE.NET* DASTORIA NY` → Paddle). Chris confirms.
+     (`AplPay PADDLE.NET* XYZTOWN NY` → Paddle). Chris confirms.
    - **New**: nothing fits. Chris picks a payee from his list or types a new one.
    Confirming saves the link, so next time it's Known.
 5. Category: if the payee has always used one category, it's filled in. If the payee has used more than
@@ -48,4 +48,4 @@ suggestion field. Add stays off until every line has a payee and a category.
 7. Windows after the Mac half is approved (same core).
 
 ## Decided
-- One bank name → one payee (STORE HOWELL MI has only ever been McDonald's). Still changeable per line.
+- One bank name → one payee (SHOP SMALLTOWN MI has only ever been Corner Shop). Still changeable per line.

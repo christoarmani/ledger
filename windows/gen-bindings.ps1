@@ -14,7 +14,7 @@ function Copy-IfChanged($from, $to) {
 
 # Built for another chip than this PC's, Rust needs that chip's standard library first.
 if ((rustup target list --installed) -notcontains $target) { throw "Building for $Arch needs Rust's $target target. Install it with: rustup target add $target" }
-cargo build -p ledger_core --release --target $target --manifest-path "$root\Cargo.toml" --quiet
+cargo build -p ledger_core --release --locked --target $target --manifest-path "$root\Cargo.toml" --quiet
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $dll = "$root\target\$target\release\ledger_core.dll"
 

@@ -1,5 +1,5 @@
 -- File version 5: card statement import. Older Ledger refuses a version 5 file, so both apps ship it together.
--- payee_links       A tidied bank name ("STORE HOWELL") → the payee it always means. One payee per bank name.
+-- payee_links       A tidied bank name ("SHOP SMALLTOWN") → the payee it always means. One payee per bank name.
 -- statement_imports One row per imported statement line (bank text as the file wrote it), so a later file
 --                   that overlaps this one skips the lines already added.
 CREATE TABLE payee_links (

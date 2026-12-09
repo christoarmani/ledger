@@ -9,14 +9,14 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// What card networks put in front of the merchant ("AplPay TST* CHI JERS…").
+/// What card networks put in front of the merchant ("AplPay TST* CORNER CAFE…").
 const PREFIXES: &[&str] = &["APLPAY ", "TST* ", "TST*", "DD *", "DD*", "SQ *", "SQ*"];
 
 /// One line of a card statement, from the account's point of view (a charge is negative).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardRow {
     pub date: NaiveDate,
-    /// The file's description with the padding squeezed out ("STORE HOWELL MI").
+    /// The file's description with the padding squeezed out ("SHOP SMALLTOWN MI").
     pub bank_name: String,
     /// `tidy_bank_name` of the description as the file wrote it (it needs Amex's padding).
     pub link_name: String,
@@ -39,9 +39,9 @@ pub enum PayeeMatch {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImportLine {
     pub date: NaiveDate,
-    /// As the statement shows it, for display ("AplPay PADDLE.NET* DASTORIA NY").
+    /// As the statement shows it, for display ("AplPay PADDLE.NET* XYZTOWN NY").
     pub bank_name: String,
-    /// The tidied name links are saved under ("PADDLE.NET* DASTORIA").
+    /// The tidied name links are saved under ("PADDLE.NET* XYZTOWN").
     pub link_name: String,
     pub amount_cents: i64,
     pub payee: String,
@@ -151,7 +151,7 @@ pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
 }
 
 /// The name a bank name's link is saved under: capitals, padding squeezed, the network prefix (AplPay, TST*, DD *,
-/// SQ *) and Amex's padded trailing state dropped. "AplPay TST* CHI JERSCHICAGO   IL" → "CHI JERSCHICAGO".
+/// SQ *) and Amex's padded trailing state dropped. "AplPay TST* CORNER CAFESPRINGFIELD   IL" → "CORNER CAFESPRINGFIELD".
 pub fn tidy_bank_name(raw: String) -> String {
     let mut t = raw.trim();
     // Amex pads the state into its own column: two or more spaces, then two capitals.
@@ -168,7 +168,7 @@ pub fn tidy_bank_name(raw: String) -> String {
 }
 
 /// The payee whose name is in the tidied bank name as whole words (ignoring capitals), longest first:
-/// "PADDLE.NET* DASTORIA" → Paddle. Names shorter than three letters never match.
+/// "PADDLE.NET* XYZTOWN" → Paddle. Names shorter than three letters never match.
 pub fn suggest_payee<'a>(link_name: &str, payees: &'a [String]) -> Option<&'a String> {
     let hay = link_name.to_lowercase();
     let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
@@ -354,7 +354,7 @@ mod tests {
     #[test]
     fn suggests_whole_word_payees_longest_first() {
         let p: Vec<String> = ["Paddle", "Pad", "Al", "Door", "Apple Store", "Apple"].map(String::from).into();
-        assert_eq!(suggest_payee("PADDLE.NET* DASTORIA", &p).map(|s| s.as_str()), Some("Paddle"));
+        assert_eq!(suggest_payee("PADDLE.NET* XYZTOWN", &p).map(|s| s.as_str()), Some("Paddle"));
         assert_eq!(suggest_payee("APPLE STORE NYC", &p).map(|s| s.as_str()), Some("Apple Store"));
         assert_eq!(suggest_payee("DOORDASH TACOS", &p), None, "Door is not a whole word there");
         assert_eq!(suggest_payee("AL FRESCO", &p), None, "too short to trust");
