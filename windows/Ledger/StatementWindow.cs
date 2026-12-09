@@ -31,11 +31,19 @@ sealed partial class StatementWindow : Window
         internal required TextBlock Status;
         /// The category came from the payee, so picking another payee replaces it.
         internal bool Auto = true;
+        /// The category the line opened with.
+        internal required string FirstCategory;
         internal string PayeeText => Payee.Text.Trim();
         internal string CategoryText => Category.Text.Trim();
     }
 
     readonly List<Row> _rows = [];
+    readonly string _name;
+    /// A payee or category differs from what the line opened with: Cancel and the close button ask before it is lost (R3-W13).
+    /// Compared, not counted from events, so a payee emptied with Esc counts too.
+    bool Edited => _rows.Any(r => r.Payee.Text != r.Line.Payee || r.Category.Text != r.FirstCategory);
+    /// Discard Import was answered: the close button may close it now.
+    bool _discarded;
     /// The heading and each line: their columns and text follow View > Text Size.
     readonly List<Grid> _grids = [];
     string[] _payeeNames = [];
@@ -49,6 +57,7 @@ sealed partial class StatementWindow : Window
         _file = file;
         _accountId = accountId;
         _path = path;
+        _name = name;
         _changed = changed;
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
@@ -71,7 +80,12 @@ sealed partial class StatementWindow : Window
         SetTitleBar(_bar);
 
         Place(scale);
-        AppWindow.Closing += (_, e) => e.Cancel = VisualTreeHelper.GetOpenPopupsForXamlRoot(_main.XamlRoot).Any(p => p.Child is ContentDialog);
+        AppWindow.Closing += (_, e) =>
+        {
+            // WinUI can't grey out the close button as the Mac does, so it asks Cancel's question instead.
+            e.Cancel = VisualTreeHelper.GetOpenPopupsForXamlRoot(_main.XamlRoot).Any(p => p.Child is ContentDialog) || (Edited && !_discarded);
+            if (e.Cancel && !Dialog.IsOpen) Cancel();
+        };
         Closed += (_, _) => SavePlace();
     }
 
@@ -141,7 +155,7 @@ sealed partial class StatementWindow : Window
         page.Children.Add(body);
 
         var cancel = new Button { Content = "Cancel" };
-        cancel.Click += (_, _) => Close();
+        cancel.Click += (_, _) => Cancel();
         _add.Click += async (_, _) => await Add();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, _add } };
         Grid.SetColumn(buttons, 1);
@@ -219,11 +233,13 @@ sealed partial class StatementWindow : Window
 
     Row MakeRow(ImportLine line)
     {
+        var category = line.CategoryId is { } c ? _names.Category(c) : "";
         var row = new Row
         {
             Line = line,
             Payee = new AutoSuggestBox { PlaceholderText = "Payee", Text = line.Payee },
-            Category = new AutoSuggestBox { PlaceholderText = "Category", Text = line.CategoryId is { } c ? _names.Category(c) : "" },
+            Category = new AutoSuggestBox { PlaceholderText = "Category", Text = category },
+            FirstCategory = category,
             Status = new TextBlock { VerticalAlignment = VerticalAlignment.Center },
         };
         AutomationProperties.SetName(row.Payee, $"Payee for {line.BankName}");
@@ -267,6 +283,24 @@ sealed partial class StatementWindow : Window
             grid.Children.Add(e);
         }
         return grid;
+    }
+
+    /// Unchanged, it closes at once; once a payee or category was filled in, it asks first. Keep Importing is the default.
+    async void Cancel()
+    {
+        if (Edited)
+        {
+            if (Dialog.IsOpen) return;
+            var ask = new Dialog(_main.XamlRoot, "Discard this import?", "Discard Import")
+            {
+                Content = new TextBlock { Text = $"The payees and categories you filled in are lost. Nothing has been added to {_name}.", TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "Keep Importing",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
+        }
+        _discarded = true;
+        Close();
     }
 
     void Changed(Row r)
