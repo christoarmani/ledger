@@ -44,6 +44,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      # The Swift bindings are gitignored, and xcodebuild wants them before its own script phase runs (as mac-release.yml).
       - run: |
+          ARCHS="$(uname -m)" mac/build-core.sh
           xcodebuild -project mac/Ledger.xcodeproj -scheme Ledger -configuration Debug -derivedDataPath mac/build \
             -destination 'generic/platform=macOS' -quiet ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
