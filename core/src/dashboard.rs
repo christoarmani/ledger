@@ -66,12 +66,7 @@ fn in_accounts(ids: &[i64]) -> String {
 impl Ledger {
     /// Spending per top-level expense category, largest first.
     pub fn spending_by_category(&self, from: NaiveDate, to: NaiveDate, accounts: &[i64]) -> Result<Vec<CategorySpend>> {
-        let mut parent: HashMap<i64, (Option<i64>, String)> = HashMap::new();
-        let mut st = self.conn.prepare("SELECT id, parent_id, name FROM categories")?;
-        for r in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, String>(2)?)))? {
-            let (id, p, n) = r?;
-            parent.insert(id, (p, n));
-        }
+        let parent = crate::categories::parents(&self.conn)?;
         let top = |mut id: i64| {
             for _ in 0..4 {
                 match parent.get(&id) {
@@ -159,26 +154,37 @@ impl Ledger {
         Ok(out)
     }
 
-    /// Balances at the end of each of `dates`.
+    /// Balances at the end of each of `dates`, in the order given. One pass over the history, not one sum per date.
     pub fn balance_history(&self, dates: &[NaiveDate], accounts: &[i64]) -> Result<Vec<BalancePoint>> {
+        let Some(last) = dates.iter().max() else { return Ok(vec![]) };
         let kinds: HashMap<i64, AccountKind> = self.accounts()?.into_iter().map(|a| (a.id, a.kind)).collect();
         let sql = format!(
-            "SELECT t.account_id, sum(s.amount_cents) FROM splits s JOIN transactions t ON t.id = s.transaction_id
-             WHERE t.date <= ?1 {} GROUP BY 1",
+            "SELECT t.account_id, t.date, sum(s.amount_cents) FROM splits s JOIN transactions t ON t.id = s.transaction_id
+             WHERE t.date <= ?1 {} GROUP BY 1, 2 ORDER BY 2",
             in_accounts(accounts)
         );
         let mut st = self.conn.prepare(&sql)?;
-        dates
+        // Running (assets, liabilities) at the end of each day that has entries, oldest first.
+        let mut days: Vec<(NaiveDate, i64, i64)> = Vec::new();
+        for r in st.query_map([last], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, NaiveDate>(1)?, r.get::<_, i64>(2)?)))? {
+            let (a, day, c) = r?;
+            let (mut assets, mut liabilities) = days.last().map_or((0, 0), |x| (x.1, x.2));
+            if kinds.get(&a) == Some(&AccountKind::Credit) { liabilities += c } else { assets += c }
+            match days.last_mut() {
+                Some(x) if x.0 == day => *x = (day, assets, liabilities),
+                _ => days.push((day, assets, liabilities)),
+            }
+        }
+        Ok(dates
             .iter()
             .map(|d| {
-                let mut p = BalancePoint { date: *d, assets_cents: 0, liabilities_cents: 0 };
-                for r in st.query_map([d], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
-                    let (a, c) = r?;
-                    if kinds.get(&a) == Some(&AccountKind::Credit) { p.liabilities_cents += c } else { p.assets_cents += c }
-                }
-                Ok(p)
+                let (assets_cents, liabilities_cents) = match days.partition_point(|x| x.0 <= *d) {
+                    0 => (0, 0),
+                    i => (days[i - 1].1, days[i - 1].2),
+                };
+                BalancePoint { date: *d, assets_cents, liabilities_cents }
             })
-            .collect()
+            .collect())
     }
 
     /// The payees with the most spending, largest first.

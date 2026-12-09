@@ -13,6 +13,13 @@ target/
 *.OFX
 *.csv
 *.CSV
+*.pdf
+*.PDF
+*.xlsx
+*.XLSX
+*.xls
+*.XLS
+*.numbers
 import-details.txt
 !core/tests/fixtures/*.qif
 .DS_Store

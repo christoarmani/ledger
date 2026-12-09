@@ -40,6 +40,10 @@ enum DashCard: String, CaseIterable, Identifiable {
 
     /// Where the card's accounts are kept: in the file, since account ids belong to it.
     var accountsKey: String { "dashboard.accounts.\(rawValue)" }
+    /// The accounts this card follows; empty = all.
+    func accounts(_ file: LedgerFile) throws -> [Int64] {
+        try file.setting(key: accountsKey)?.split(separator: ",").compactMap { Int64($0) } ?? []
+    }
 
     static let orderKey = "dashboard.order"
     static let hiddenKey = "dashboard.hidden"
@@ -50,88 +54,18 @@ enum DashCard: String, CaseIterable, Identifiable {
     }
 }
 
-enum Period: String, CaseIterable, Identifiable {
-    case monthToDate = "Month to Date", quarterToDate = "Quarter to Date", yearToDate = "Year to Date"
-    case lastMonth = "Last Month", lastQuarter = "Last Quarter", lastYear = "Last Year"
-    case last7Days = "Last 7 Days", last14Days = "Last 14 Days", last30Days = "Last 30 Days"
-    case last60Days = "Last 60 Days", last90Days = "Last 90 Days", last6Months = "Last 6 Months", last12Months = "Last 12 Months"
-    var id: String { rawValue }
+/// The core's YYYY-MM-DD as a day for the charts.
+private func day(_ s: String) -> Date { Format.day(iso: s) ?? Date() }
 
-    /// First and last day, inclusive.
-    func range(today: Date = Date()) -> (Date, Date) {
-        let c = Format.calendar
-        let day = c.startOfDay(for: today)
-        func start(_ unit: Calendar.Component) -> Date { c.dateInterval(of: unit, for: day)!.start }
-        func previous(_ unit: Calendar.Component) -> (Date, Date) {
-            let i = c.dateInterval(of: unit, for: c.date(byAdding: unit, value: -1, to: day)!)!
-            return (i.start, c.date(byAdding: .day, value: -1, to: i.end)!)
-        }
-        func back(_ n: Int, _ unit: Calendar.Component) -> (Date, Date) {
-            (c.date(byAdding: .day, value: 1, to: c.date(byAdding: unit, value: -n, to: day)!)!, day)
-        }
-        switch self {
-        case .monthToDate: return (start(.month), day)
-        case .quarterToDate: return (start(.quarter), day)
-        case .yearToDate: return (start(.year), day)
-        case .lastMonth: return previous(.month)
-        case .lastQuarter: return previous(.quarter)
-        case .lastYear: return previous(.year)
-        case .last7Days: return back(7, .day)
-        case .last14Days: return back(14, .day)
-        case .last30Days: return back(30, .day)
-        case .last60Days: return back(60, .day)
-        case .last90Days: return back(90, .day)
-        case .last6Months: return back(6, .month)
-        case .last12Months: return back(12, .month)
-        }
-    }
-
-    /// Income & Expense's bars (Chris, 2026-12-06): weekly for periods under 3 months (13–14 bars at most), else monthly. Last N Days rounds out to whole weeks
-    /// back from today, so no bar is short; Last 6 and 12 Months are whole months ending last month, so none is empty.
-    func barRange(today: Date = Date()) -> (from: Date, to: Date, weekly: Bool) {
-        let c = Format.calendar
-        let day = c.startOfDay(for: today)
-        func days(_ n: Int) -> (Date, Date, Bool) { (c.date(byAdding: .day, value: 1 - 7 * ((n + 6) / 7), to: day)!, day, true) }
-        func months(_ n: Int) -> (Date, Date, Bool) {
-            let thisMonth = c.dateInterval(of: .month, for: day)!.start
-            return (c.date(byAdding: .month, value: -n, to: thisMonth)!, c.date(byAdding: .day, value: -1, to: thisMonth)!, false)
-        }
-        switch self {
-        case .last7Days: return days(7)
-        case .last14Days: return days(14)
-        case .last30Days: return days(30)
-        case .last60Days: return days(60)
-        case .last90Days: return days(90)
-        case .last6Months: return months(6)
-        case .last12Months: return months(12)
-        default:
-            let (from, to) = range(today: today)
-            return (from, to, c.dateComponents([.day], from: from, to: to).day! < 92)
-        }
-    }
-}
-
-/// The core's YYYY-MM-DD for a day, and back.
-private func iso(_ d: Date) -> String {
-    let c = Format.calendar.dateComponents([.year, .month, .day], from: d)
-    return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
-}
-private func day(_ s: String) -> Date {
-    let p = s.split(separator: "-").compactMap { Int($0) }
-    return Format.calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) ?? Date()
+extension View {
+    /// A card body's inset from the card's edges.
+    fileprivate func cardPadding() -> some View { padding(.horizontal, 16).padding(.vertical, 12) }
 }
 
 /// "$1,234.56", "−$12.00": the design's money, built on the core's number text.
 func dollars(_ cents: Int64, sign: Bool = false) -> String {
     (cents < 0 ? "−" : sign && cents > 0 ? "+" : "") + "$" + Format.money(abs(cents))
 }
-
-private let shortDate: DateFormatter = {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US")
-    f.setLocalizedDateFormatFromTemplate("MMM d")
-    return f
-}()
 
 // MARK: - Page
 
@@ -261,11 +195,6 @@ private struct DashboardCard: View {
         _period = AppStorage(wrappedValue: card.defaultPeriod, "dashboard.period.\(card.rawValue)")
     }
 
-    /// The accounts this card follows; empty = all.
-    private var accounts: [Int64] {
-        ((try? model.file?.setting(key: card.accountsKey)) ?? nil)?.split(separator: ",").compactMap { Int64($0) } ?? []
-    }
-
     private var empty: Bool { data?.isEmpty ?? true }
 
     var body: some View {
@@ -291,7 +220,7 @@ private struct DashboardCard: View {
         }
         .frame(height: 304)
         .background(.quinary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .task(id: "\(model.revision) \(period.rawValue) \(accounts)") { load() }
+        .task(id: "\(model.revision) \(period.rawValue)") { load() }
         .sheet(isPresented: $customizing) { CustomizeCardSheet(model: model, card: card).textControlSize() }
     }
 
@@ -345,19 +274,25 @@ private struct DashboardCard: View {
 
     private func load() {
         guard let file = model.file else { data = nil; return }
+        #if DEBUG
+        let started = Date()
+        defer { print(String(format: "dashboard: %@ loaded in %.0f ms", card.rawValue, Date().timeIntervalSince(started) * 1000)) }
+        #endif
         let (from, to) = period.range()
-        let f = iso(from), t = iso(to), a = accounts
+        let f = Format.iso(from), t = Format.iso(to)
         do {
+            // Customize Card saves through the model, so a new list comes with a new revision.
+            let a = try card.accounts(file)
             switch card {
             case .category: data = .category(try file.spendingByCategory(from: f, to: t, accounts: a))
             case .income:
                 let (bf, bt, weekly) = period.barRange()
-                data = .income(weekly ? try file.incomeExpenseByWeek(from: iso(bf), to: iso(bt), accounts: a)
-                                      : try file.incomeExpenseByMonth(from: iso(bf), to: iso(bt), accounts: a), weekly: weekly)
+                data = .income(weekly ? try file.incomeExpenseByWeek(from: Format.iso(bf), to: Format.iso(bt), accounts: a)
+                                      : try file.incomeExpenseByMonth(from: Format.iso(bf), to: Format.iso(bt), accounts: a), weekly: weekly)
             case .netWorth:
                 // All Accounts adds up the open accounts, as the sidebar's Net Worth row does: closed ones never count (N6).
                 let shown = a.isEmpty ? model.accounts.filter { !$0.closed } : model.accounts.filter { a.contains($0.id) }
-                data = .netWorth(shown.isEmpty ? [] : try file.balanceHistory(dates: chartDays(from, to).map(iso), accounts: shown.map(\.id)))
+                data = .netWorth(shown.isEmpty ? [] : try file.balanceHistory(dates: chartDays(from, to).map(Format.iso), accounts: shown.map(\.id)))
             case .payees:
                 let total = try file.spendingByCategory(from: f, to: t, accounts: a).reduce(0) { $0 + $1.cents }
                 data = .payees(try file.topPayees(from: f, to: t, accounts: a, limit: 10), total: total)
@@ -413,8 +348,7 @@ private struct DashboardCard: View {
         panel.nameFieldStringValue = card.title
         panel.allowedContentTypes = [.commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let csv = rows.map { $0.map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\""))\"" }.joined(separator: ",") }.joined(separator: "\n") + "\n"
-        do { try csv.write(to: url, atomically: true, encoding: .utf8) } catch { model.alert = AppModel.message(error) }
+        do { try writeCsv(path: url.path, rows: rows) } catch { model.alert = AppModel.message(error) }
     }
 }
 
@@ -439,7 +373,7 @@ private struct CustomizeCardSheet: View {
             if !all {
                 Section("Accounts") {
                     ForEach(model.accounts, id: \.id) { a in
-                        Toggle(a.closed ? "\(a.name) (closed)" : a.name, isOn: Binding(
+                        Toggle(a.shownName, isOn: Binding(
                             get: { picked.contains(a.id) },
                             set: { if $0 { picked.insert(a.id) } else { picked.remove(a.id) } }))
                     }
@@ -448,9 +382,13 @@ private struct CustomizeCardSheet: View {
         }
         .toggleStyle(.checkbox)
         .onAppear {
-            let ids = ((try? model.file?.setting(key: card.accountsKey)) ?? nil)?.split(separator: ",").compactMap { Int64($0) } ?? []
-            all = ids.isEmpty
-            picked = Set(ids)
+            do {
+                let ids = try model.file.map(card.accounts) ?? []
+                all = ids.isEmpty
+                picked = Set(ids)
+            } catch {
+                self.error = AppModel.message(error)
+            }
         }
     }
 }
@@ -482,12 +420,12 @@ private struct CategoryBody: View {
     let rows: [CategorySpend]
     private static let colors: [Color] = [.blue, .yellow, .purple, .green, .orange, .teal, .pink]
 
-    /// The seven largest, then "Other" in grey.
-    private var slices: [(name: String, count: Int64, cents: Int64, color: Color)] {
-        var out = rows.prefix(7).enumerated().map { (name: $1.name, count: $1.count, cents: $1.cents, color: Self.colors[$0]) }
+    /// The seven largest, then "Other" in grey. Told apart by position, as a category may be named Other too.
+    private var slices: [(id: Int, name: String, count: Int64, cents: Int64, color: Color)] {
+        var out = rows.prefix(7).enumerated().map { (id: $0, name: $1.name, count: $1.count, cents: $1.cents, color: Self.colors[$0]) }
         let rest = rows.dropFirst(7)
         if !rest.isEmpty {
-            out.append((name: "Other", count: rest.reduce(0) { $0 + $1.count }, cents: rest.reduce(0) { $0 + $1.cents }, color: Color(nsColor: .systemGray)))
+            out.append((id: 7, name: "Other", count: rest.reduce(0) { $0 + $1.count }, cents: rest.reduce(0) { $0 + $1.cents }, color: Color(nsColor: .systemGray)))
         }
         return out
     }
@@ -496,7 +434,7 @@ private struct CategoryBody: View {
         let s = slices
         let total = max(s.reduce(0) { $0 + $1.cents }, 1)
         HStack(alignment: .center, spacing: 20) {
-            Chart(s, id: \.name) {
+            Chart(s, id: \.id) {
                 SectorMark(angle: .value("Value", $0.cents), innerRadius: .ratio(0.62), angularInset: 1)
                     .foregroundStyle($0.color)
             }
@@ -518,7 +456,7 @@ private struct CategoryBody: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 Divider()
-                ForEach(s, id: \.name) { r in
+                ForEach(s, id: \.id) { r in
                     GridRow {
                         HStack(spacing: 8) {
                             Circle().fill(r.color).frame(width: 10, height: 10).accessibilityHidden(true)
@@ -534,8 +472,7 @@ private struct CategoryBody: View {
             }
             .font(.callout)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .cardPadding()
     }
 
     /// "$47.2K" for the middle of the donut.
@@ -549,14 +486,17 @@ private struct CategoryBody: View {
 private struct FooterFigure: View {
     let title: String
     let cents: Int64
+    /// The capsule beside the figure; nil for none.
     let color: Color?
+    var amountColor: Color = .primary
+    var alignment: HorizontalAlignment = .leading
 
     var body: some View {
         HStack(spacing: 8) {
             if let color { Capsule().fill(color).frame(width: 3).accessibilityHidden(true) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: alignment, spacing: 1) {
                 Text(title).font(.caption).foregroundStyle(.secondary)
-                Text(dollars(cents)).font(.callout).monospacedDigit()
+                Text(dollars(cents)).font(.callout).monospacedDigit().foregroundStyle(amountColor)
             }
         }
         .fixedSize()
@@ -577,7 +517,7 @@ private struct IncomeBody: View {
         VStack(spacing: 10) {
             Group {
                 if weekly {
-                    let labels = months.map { shortDate.string(from: day($0.month)) }
+                    let labels = months.map { Format.shortDate(day($0.month)) }
                     let step = labels.count > 7 ? 2 : 1
                     Chart(Array(zip(labels, months)), id: \.0) { label, m in
                         BarMark(x: .value("Week", label), y: .value("Amount", Double(m.incomeCents) / 100))
@@ -626,15 +566,11 @@ private struct IncomeBody: View {
                 FooterFigure(title: "Total Income", cents: income, color: .blue)
                 FooterFigure(title: "Total Expense", cents: -expense, color: .orange)
                 Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("Net Income").font(.caption).foregroundStyle(.secondary)
-                    Text(dollars(income - expense)).font(.callout).monospacedDigit().foregroundStyle(.green)
-                }
+                FooterFigure(title: "Net Income", cents: income - expense, color: nil, amountColor: .green, alignment: .trailing)
             }
             .frame(height: 30)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .cardPadding()
     }
 }
 
@@ -654,17 +590,6 @@ private struct HoverAmounts: View {
         .padding(6)
         .background(.regularMaterial, in: .rect(cornerRadius: 6))
     }
-}
-
-/// The bar chart's money axis: steps of 1, 2 or 5 × 10ⁿ from $0. A small negative bar gets just the room it needs below $0,
-/// not a whole step with a "−$5K" label (Chris, 2026-12-06).
-private func moneyScale(_ values: [Double]) -> (domain: ClosedRange<Double>, ticks: [Double]) {
-    let hi = max(values.max() ?? 0, 0), lo = min(values.min() ?? 0, 0)
-    let raw = max(hi - lo, 100) / 4, p = pow(10, floor(log10(raw)))
-    let step = [1.0, 2, 5, 10].map { $0 * p }.first { $0 >= raw } ?? 10 * p
-    let top = max((hi / step).rounded(.up), 1) * step
-    let bottom = -lo >= step / 2 ? (lo / step).rounded(.down) * step : lo * 1.2
-    return (bottom...top, Array(stride(from: (bottom / step).rounded(.up) * step, through: top, by: step)))
 }
 
 /// "$6K", "−$2K" on a chart's money axis.
@@ -701,8 +626,7 @@ private struct NetWorthBody: View {
             }
             .frame(height: 30)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .cardPadding()
     }
 }
 
@@ -722,8 +646,7 @@ private struct PayeesBody: View {
                 }
             }
             .font(.callout)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .cardPadding()
         }
     }
 }
@@ -738,11 +661,11 @@ private struct TransactionsBody: View {
             LazyVStack(spacing: 0) {
                 ForEach(rows, id: \.id) { t in
                     HStack(spacing: 12) {
-                        Tinted(text: shortDate.string(from: day(t.date)), color: uncategorized ? .purple : .blue, width: 52)
+                        Tinted(text: Format.shortDate(day(t.date)), color: uncategorized ? .purple : .blue, width: 52)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(t.payee.isEmpty ? "No Payee" : t.payee).lineLimit(1)
                             if uncategorized {
-                                Button(t.accountName) { model.jump = .init(accountId: t.accountId, txnId: t.id) }
+                                Button(t.accountName) { model.leaving { model.jump = .init(accountId: t.accountId, txnId: t.id) } }
                                     .buttonStyle(.link)
                                     .font(.callout)
                                     .help("Show in \(t.accountName)")

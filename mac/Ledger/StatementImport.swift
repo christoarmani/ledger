@@ -33,7 +33,8 @@ struct StatementImportWindow: View {
     let model: AppModel
     let request: StatementFile
     @Environment(\.dismiss) private var closeWindow
-    private func dismiss() { DispatchQueue.main.async { closeWindow() } }
+    /// Turns the close button back on first: while it is off, closing from code is refused too.
+    private func dismiss() { changed = false; DispatchQueue.main.async { closeWindow() } }
 
     struct Row: Identifiable {
         let id: Int
@@ -54,6 +55,9 @@ struct StatementImportWindow: View {
     @State private var names = BoxNames()
     @State private var categoryIds: [String: Int64] = [:]
     @State private var categoryNames: [Int64: String] = [:]
+    /// A payee or category was changed, so Cancel asks before throwing that away (C3, Chris 2026-12-08).
+    @State private var changed = false
+    @State private var confirmCancel = false
 
     private var accountName: String { model.accounts.first { $0.id == request.accountId }?.name ?? "" }
     private var ready: Bool { !rows.isEmpty && rows.allSatisfy { !$0.payee.trimmed.isEmpty && !$0.category.trimmed.isEmpty } }
@@ -79,7 +83,7 @@ struct StatementImportWindow: View {
             .frame(maxHeight: .infinity)
             Divider().padding(.top, 12)
             SheetFooter(main: rows.isEmpty ? "Add" : "Add \(rows.count) \(rows.count == 1 ? "Entry" : "Entries")", disabled: !ready,
-                        cancel: { dismiss() }, action: add) {
+                        cancel: { if changed { confirmCancel = true } else { dismiss() } }, escCancels: false, action: add) {
                 Text(skippedText).foregroundStyle(.secondary)
             }
         }
@@ -88,13 +92,25 @@ struct StatementImportWindow: View {
         .navigationTitle("Import Statement: \(accountName)")
         .onAppear(perform: load)
         .onChange(of: model.file.map(ObjectIdentifier.init)) { dismiss() }
+        // A payee or category made elsewhere meanwhile (Manage) is accepted; the rows stay as they are.
+        .onChange(of: model.revision) {
+            guard let file = model.file else { return }
+            do { try readNames(file) } catch { self.error = AppModel.message(error) }
+        }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
+        // Once something was changed, the close button is off: Cancel asks first, as in the Quicken import window.
+        .windowDismissBehavior(changed ? .disabled : .automatic)
+        .confirmationDialog("Discard this import?", isPresented: $confirmCancel) {
+            Button("Discard Import", role: .destructive) { dismiss() }
+            Button("Keep Importing", role: .cancel) {}
+        } message: {
+            Text("The payees and categories you filled in are lost. Nothing has been added to \(accountName).")
+        }
     }
 
     private var table: some View {
         Table(rows) {
-            // As wide as "Needs category", its longest word (measured at Medium: 96 pt).
-            TableColumn("Status") { r in status(r) }.width(98 * TextSize.scale)
+            TableColumn("Status") { r in status(r) }.width(Col.statementStatus)
             TableColumn("Date") { r in Text(Format.date(r.line.date)) }.width(Col.date).alignment(.trailing)
             TableColumn("Bank Name") { r in Text(r.line.bankName).help(r.line.bankName) }.width(min: 120, ideal: 260)
             TableColumn("Payee") { r in
@@ -136,10 +152,15 @@ struct StatementImportWindow: View {
         Binding(get: { rows.first { $0.id == id }?.payee ?? "" }, set: { new in
             guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].payee != new else { return }
             rows[i].payee = new
+            changed = true
             // The payee's one category, or blank for Chris to pick; a category he typed himself stays.
             if rows[i].auto || rows[i].category.trimmed.isEmpty {
-                let cat = (try? model.file?.payeeCategory(payee: new.trimmed)) ?? nil
-                rows[i].category = cat.flatMap { categoryNames[$0] } ?? ""
+                do {
+                    let cat = try model.file?.payeeCategory(payee: new.trimmed)
+                    rows[i].category = cat.flatMap { categoryNames[$0] } ?? ""
+                } catch {
+                    self.error = AppModel.message(error)
+                }
                 rows[i].auto = true
             }
         })
@@ -150,20 +171,18 @@ struct StatementImportWindow: View {
             guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].category != new else { return }
             rows[i].category = new
             rows[i].auto = false
+            changed = true
         })
     }
 
     private func load() {
         guard let file = model.file, !loaded else { return }
         do {
-            payeeNames = try file.payees(search: "").map(\.name)
-            names = try BoxNames(file, transfers: false)
-            let maps = try RegisterState.categoryMaps(file)
-            (categoryNames, categoryIds) = (maps.0, maps.2)
+            try readNames(file)
             let p = try file.previewStatement(accountId: request.accountId, path: request.path)
             skipped = (p.paymentsSkipped, p.duplicatesSkipped)
             let all = p.lines.enumerated().map { i, l in
-                Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { maps.0[$0] } ?? "", auto: true)
+                Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { categoryNames[$0] } ?? "", auto: true)
             }
             // Lines needing an answer on top, in the statement's order; Known lines with a category below (plan, Flow).
             let answered = { (r: Row) in r.line.matched == .known && !r.category.isEmpty }
@@ -174,21 +193,23 @@ struct StatementImportWindow: View {
         loaded = true
     }
 
+    private func readNames(_ file: LedgerFile) throws {
+        payeeNames = try file.payees(search: "").map(\.name)
+        names = try BoxNames(file, transfers: false)
+        let maps = try RegisterState.categoryMaps(file)
+        (categoryNames, categoryIds) = (maps.0, maps.2)
+    }
+
     private func add() {
         var lines: [ImportLine] = []
         for r in rows {
             guard let cat = categoryIds[r.category.trimmed.lowercased()] else { error = "There’s no category named \(r.category.trimmed)."; return }
             var l = r.line
-            // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
-            l.payee = payeeNames.first { $0.caseInsensitiveCompare(r.payee.trimmed) == .orderedSame } ?? r.payee.trimmed
+            l.payee = r.payee.trimmed
             l.categoryId = cat
             lines.append(l)
         }
         error = model.tried { _ = try $0.addStatement(accountId: request.accountId, lines: lines) }
         if error == nil { dismiss() }
     }
-}
-
-private extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespaces) }
 }

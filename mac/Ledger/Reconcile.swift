@@ -28,7 +28,7 @@ struct ReconcileStartSheet: View {
     @State private var openingOff: Int64?
     @State private var error: String?
     /// A card's balances are what is owed, typed and shown without a minus (Chris, 2026-12-05).
-    private var sign: Int64 { model.accounts.first { $0.id == accountId }?.kind == .credit ? -1 : 1 }
+    private var sign: Int64 { model.accounts.first { $0.id == accountId }?.kind.shownSign ?? 1 }
 
     var body: some View {
         FormSheet(title: "\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)",
@@ -43,7 +43,7 @@ struct ReconcileStartSheet: View {
                 TextField("Ending balance", text: $ending, prompt: Text("Amount")).moneyField($ending)
                 Section("Optional") {
                     // A credit card's interest is a charge; the core subtracts it there (N2).
-                    lineFields(model.accounts.first { $0.id == accountId }?.kind == .credit ? "Interest charged" : "Interest earned",
+                    lineFields(model.accounts.isCard(accountId) ? "Interest charged" : "Interest earned",
                                $intAmount, $intDate, $intCategory)
                     lineFields("Service charge", $scAmount, $scDate, $scCategory)
                 }
@@ -199,9 +199,9 @@ struct ReconcileWindow: View {
     private var deposits: [Txn] { items.filter { $0.amountCents >= 0 } }
     private var accountName: String { model.accounts.first { $0.id == accountId }?.name ?? "" }
     private var showsChk: Bool { model.accounts.first { $0.id == accountId }?.kind.hasChecks ?? true }
-    private var isCredit: Bool { model.accounts.first { $0.id == accountId }?.kind == .credit }
+    private var isCredit: Bool { model.accounts.isCard(accountId) }
     /// A card's balances are what is owed, shown without a minus, as in Statement Details.
-    private var sign: Int64 { isCredit ? -1 : 1 }
+    private var sign: Int64 { model.accounts.first { $0.id == accountId }?.kind.shownSign ?? 1 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -260,7 +260,7 @@ struct ReconcileWindow: View {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}
         } message: {
-            Text("Ledger can add a Balance Adjustment entry of \(Format.money(status?.differenceCents ?? 0)) so the account matches the statement.")
+            Text("Ledger can add a Balance Adjustment entry of \(Format.money((status?.differenceCents ?? 0) * sign)) so the account matches the statement.")
         }
     }
 
@@ -273,13 +273,11 @@ struct ReconcileWindow: View {
                         .labelsHidden()
                 }
                 .width(14)  // the checkbox's own width, so Payee gets the rest (Chris, 2026-12-04)
-                // Narrower than the shared Col widths, so Payee has room at the window's minimum width (Chris, 2026-12-05).
-                // Measured at Medium: 12/31/2026 and 999,999.99 are 73 pt, Chk # 44 as before, so its header shows whole (TXFR, EFT, DEP fit).
-                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(74 * TextSize.scale).alignment(.trailing)
-                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(44 * TextSize.scale) }
+                TableColumn("Date") { t in Text(Format.date(t.date)) }.width(Col.reconcileDate).alignment(.trailing)
+                if showsChk { TableColumn("Chk #") { t in Text(t.chkNo) }.width(Col.reconcileChk) }
                 TableColumn("Payee") { t in Text(t.payee) }.width(min: 60)
                 TableColumn("Amount") { t in MoneyCell(abs(t.amountCents)) }
-                    .width(74 * TextSize.scale)
+                    .width(Col.reconcileAmount)
             }
             .contextMenu(forSelectionType: Txn.ID.self) { ids in
                 if let id = ids.first {

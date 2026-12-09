@@ -25,3 +25,17 @@ fn register_lines_name_categories_transfers_and_splits() {
     assert_eq!(lines.last().unwrap().balance_cents, 4_000);
     assert_eq!(lines.len(), f.register(chk).unwrap().len());
 }
+
+#[test]
+fn dashboard_export_uses_the_formula_guard() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("card.csv");
+    let row = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+    let rows = vec![row("Payee", "Spending"), row("=1+1", "-1,234.56"), row("\tTAB", "5.00"), row("\rCR", "-x"), row("Café, \"Ltd\"", "0.00")];
+    ledger_core::ffi::write_csv(path.to_string_lossy().into(), rows).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        text,
+        "\u{feff}Payee,Spending\r\n'=1+1,\"-1,234.56\"\r\n'\tTAB,5.00\r\n\"'\rCR\",'-x\r\n\"Café, \"\"Ltd\"\"\",0.00\r\n"
+    );
+}

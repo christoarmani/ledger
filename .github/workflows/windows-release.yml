@@ -19,6 +19,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false # only Publish gets the token
+          fetch-depth: 0 # the tag check needs main and the earlier tags
+      - name: Check the tag
+        run: |
+          [[ "$TAG" =~ ^win-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like win-v1.2.3"; exit 1; }
+          echo "VERSION=${TAG#win-v}" >> "$GITHUB_ENV"
+          # As the Mac release: only a tag on main, and higher than the last one, publishes.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$TAG is not on main"; exit 1; }
+            last=$(git tag -l 'win-v*' | grep -vx "$TAG" | sort -V | tail -1)
+            [ -z "$last" ] || [ "$(printf '%s\n' "$last" "$TAG" | sort -V | tail -1)" = "$TAG" ] || { echo "$TAG is not higher than $last"; exit 1; }
+          fi
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: x86_64-pc-windows-msvc
@@ -27,9 +38,7 @@ jobs:
           dotnet-version: 10.0.x
       - name: Test
         run: |
-          [[ "$TAG" =~ ^win-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like win-v1.2.3"; exit 1; }
-          echo "VERSION=${TAG#win-v}" >> "$GITHUB_ENV"
-          cargo test -p ledger_core
+          cargo test -p ledger_core --locked
           dotnet test windows/Ledger.Tests
       - name: Build the installer
         run: |

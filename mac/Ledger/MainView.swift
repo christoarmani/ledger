@@ -94,9 +94,10 @@ struct MainView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
                 .contextMenu(forSelectionType: Int64.self) { ids in
                     if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
-                        Button("Edit Account…") { renaming = a }
+                        // A new type can rebuild the register, so a half-typed entry is asked about first.
+                        Button("Edit Account…") { model.leaving { renaming = a } }
                         if a.kind == .credit && !a.closed { Button("Import Statement…") { chooseStatement(id, openWindow) } }
-                        Button("Move Accounts…") { model.movingAccounts = true }
+                        Button("Move Accounts…") { model.leaving { model.movingAccounts = true } }
                         Button(a.closed ? "Reopen Account" : "Close Account") {
                             model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
                         }
@@ -341,7 +342,7 @@ struct MoveAccountsSheet: View {
                     Section(k.title) {
                         ForEach($items) { $i in
                             if i.account.kind == k {
-                                Toggle(i.account.closed ? "\(i.account.name) (closed)" : i.account.name, isOn: $i.ticked)
+                                Toggle(i.account.shownName, isOn: $i.ticked)
                             }
                         }
                     }

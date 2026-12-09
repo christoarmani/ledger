@@ -216,17 +216,6 @@ struct EditRow: View {
 
 }
 
-/// A date box's keys, as in Quicken: + or = a day later, − a day earlier, T today. Register and Transfer Money.
-func shiftedDate(_ text: String, _ k: String) -> String {
-    let base = Format.day(text) ?? Date()
-    let new: Date = switch k {
-    case "+", "=": Format.calendar.date(byAdding: .day, value: 1, to: base)!
-    case "-": Format.calendar.date(byAdding: .day, value: -1, to: base)!
-    default: Date()
-    }
-    return Format.date(new)
-}
-
 struct RegisterView: View {
     let model: AppModel
     @State var reg: RegisterState
@@ -243,8 +232,9 @@ struct RegisterView: View {
     @State private var isShowingFilter = false
     @Environment(\.openWindow) private var openWindow
     /// A card's register takes a statement (File > Import Statement, or a CSV dropped on it).
-    private var isCard: Bool { !reg.allAccounts && model.accounts.first { $0.id == reg.accountId }?.kind == .credit }
+    private var isCard: Bool { !reg.allAccounts && model.accounts.isCard(reg.accountId) }
     @AppStorage(TextSize.key) private var textSize = 1
+    /// Holds closures, so it isn't Sendable and its dialog can't use Binding(isSet:).
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
     var body: some View {
@@ -353,10 +343,14 @@ struct RegisterView: View {
 
     private func reconcile() {
         // An unfinished reconcile (Finish Later) resumes at the ticking step.
-        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
-            openWindow(id: "reconcile", value: reg.accountId)
-        } else {
-            reconciling = true
+        do {
+            if try model.file?.reconcileSession(accountId: reg.accountId) != nil {
+                openWindow(id: "reconcile", value: reg.accountId)
+            } else {
+                reconciling = true
+            }
+        } catch {
+            model.alert = AppModel.message(error)
         }
     }
 

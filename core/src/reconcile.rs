@@ -5,7 +5,7 @@
 //! Done is one undo op.
 
 use crate::ledger::{ids, invalid, Error, Ledger, Result, Tx};
-use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
+use crate::register::{add_one_line, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
 use crate::schedules::{advance, Frequency};
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, OptionalExtension};
@@ -111,18 +111,8 @@ fn reconciled_sum(c: &rusqlite::Connection, account: i64) -> Result<i64> {
 }
 
 fn statement_txn(t: &mut Tx, account: i64, line: &StatementLine, payee: &str, sign: i64) -> Result<i64> {
-    add_in(
-        t,
-        &TxnInput {
-            account_id: account,
-            date: line.date,
-            chk_no: String::new(),
-            payee: payee.into(),
-            memo: String::new(),
-            cleared: Cleared::Cleared,
-            splits: vec![SplitInput { category_id: line.category_id, amount_cents: sign * line.amount_cents.abs(), ..Default::default() }],
-        },
-    )
+    let split = SplitInput { category_id: line.category_id, amount_cents: sign * line.amount_cents.abs(), ..Default::default() };
+    add_one_line(t, account, line.date, payee, Cleared::Cleared, split)
 }
 
 /// Makes a service charge or interest entry match `new` and returns its id. An unchanged line leaves the entry alone,
@@ -236,18 +226,8 @@ impl Ledger {
         }
         self.mutate("Add Opening Adjustment", |t| {
             let last: Option<NaiveDate> = t.conn().query_row("SELECT last_reconciled_on FROM accounts WHERE id = ?1", [account], |r| r.get(0))?;
-            let id = add_in(
-                t,
-                &TxnInput {
-                    account_id: account,
-                    date: last.unwrap_or(date),
-                    chk_no: String::new(),
-                    payee: "Opening Balance Adjustment".into(),
-                    memo: String::new(),
-                    cleared: Cleared::Cleared,
-                    splits: vec![SplitInput { amount_cents: diff, ..Default::default() }],
-                },
-            )?;
+            let split = SplitInput { amount_cents: diff, ..Default::default() };
+            let id = add_one_line(t, account, last.unwrap_or(date), "Opening Balance Adjustment", Cleared::Cleared, split)?;
             set_cleared_in(t, id, Cleared::Reconciled)
         })?;
         Ok(diff)
@@ -359,41 +339,29 @@ impl Ledger {
 
     /// Done. With a non-zero difference, `create_adjustment` must be true (the app offers it first).
     pub fn finish_reconcile(&mut self, account: i64, create_adjustment: bool) -> Result<()> {
+        let (diff, old_day) = self.finish_checks(account, create_adjustment)?;
+        self.mutate("Reconcile", |t| finish_in(t, account, diff, old_day))
+    }
+
+    /// Record Payment after a card's reconcile: finishes it and adds the payment (`transfer_money` from `from` to `to`,
+    /// normally the card) as one undo step, so one Undo takes back both.
+    #[allow(clippy::too_many_arguments)]
+    pub fn finish_reconcile_and_pay(&mut self, account: i64, create_adjustment: bool, from: i64, to: i64, amount_cents: i64, date: NaiveDate, memo: &str) -> Result<i64> {
+        let (diff, old_day) = self.finish_checks(account, create_adjustment)?;
+        let payee = self.transfer_payee(to, amount_cents)?;
+        self.mutate("Record Payment", |t| {
+            finish_in(t, account, diff, old_day)?;
+            crate::register::transfer_in(t, from, to, amount_cents, date, memo, payee)
+        })
+    }
+
+    /// The difference to adjust by and the statement day saved before, or an error if Done isn't allowed.
+    fn finish_checks(&self, account: i64, create_adjustment: bool) -> Result<(i64, Option<u32>)> {
         let status = self.reconcile_status(account)?;
         if status.difference_cents != 0 && !create_adjustment {
             return invalid("The difference isn’t zero");
         }
-        let old_day: Option<u32> = self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok());
-        self.mutate("Reconcile", |t| {
-            let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
-            // The statement day to come back to. A 30th that landed on 2/28 keeps 30; choosing a month-end means month-ends.
-            let d = s.statement_date;
-            let day = if month_end(d) { old_day.filter(|o| *o >= d.day()).unwrap_or(31) } else { d.day() };
-            t.tx.execute(
-                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![statement_day_key(account), day.to_string()],
-            )?;
-            if status.difference_cents != 0 {
-                add_in(
-                    t,
-                    &TxnInput {
-                        account_id: account,
-                        date: s.statement_date,
-                        chk_no: String::new(),
-                        payee: "Balance Adjustment".into(),
-                        memo: String::new(),
-                        cleared: Cleared::Cleared,
-                        splits: vec![SplitInput { amount_cents: status.difference_cents, ..Default::default() }],
-                    },
-                )?;
-            }
-            let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'", [account])?;
-            for id in ids {
-                set_cleared_in(t, id, Cleared::Reconciled)?;
-            }
-            t.change("accounts", account, "UPDATE accounts SET last_reconciled_on = ?2 WHERE id = ?1", params![account, s.statement_date])?;
-            t.change("reconcile_sessions", account, "DELETE FROM reconcile_sessions WHERE account_id = ?1", [account])
-        })
+        Ok((status.difference_cents, self.setting(&statement_day_key(account))?.and_then(|d| d.parse().ok())))
     }
 
     /// Update Balance: adds an adjustment entry so the balance on `date` equals `target`. Returns its id,
@@ -404,21 +372,30 @@ impl Ledger {
             return Ok(None);
         }
         self.mutate("Update Balance", |t| {
-            add_in(
-                t,
-                &TxnInput {
-                    account_id: account,
-                    date,
-                    chk_no: String::new(),
-                    payee: "Balance Adjustment".into(),
-                    memo: String::new(),
-                    cleared: Cleared::None,
-                    splits: vec![SplitInput { amount_cents: diff, ..Default::default() }],
-                },
-            )
-            .map(Some)
+            add_one_line(t, account, date, "Balance Adjustment", Cleared::None, SplitInput { amount_cents: diff, ..Default::default() }).map(Some)
         })
     }
+}
+
+fn finish_in(t: &mut Tx, account: i64, difference_cents: i64, old_day: Option<u32>) -> Result<()> {
+    let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+    // The statement day to come back to. A 30th that landed on 2/28 keeps 30; choosing a month-end means month-ends.
+    let d = s.statement_date;
+    let day = if month_end(d) { old_day.filter(|o| *o >= d.day()).unwrap_or(31) } else { d.day() };
+    t.tx.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![statement_day_key(account), day.to_string()],
+    )?;
+    if difference_cents != 0 {
+        let split = SplitInput { amount_cents: difference_cents, ..Default::default() };
+        add_one_line(t, account, s.statement_date, "Balance Adjustment", Cleared::Cleared, split)?;
+    }
+    let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'", [account])?;
+    for id in ids {
+        set_cleared_in(t, id, Cleared::Reconciled)?;
+    }
+    t.change("accounts", account, "UPDATE accounts SET last_reconciled_on = ?2 WHERE id = ?1", params![account, s.statement_date])?;
+    t.change("reconcile_sessions", account, "DELETE FROM reconcile_sessions WHERE account_id = ?1", [account])
 }
 
 /// Drops a deleted entry from any open session. SQLite can give its id to the next new entry, and Cancel would then

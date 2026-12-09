@@ -1,7 +1,9 @@
 #!/bin/sh
 # Rejects real financial data: anything under private/, bank and Quicken files, .ldg files with their journals and partial copies,
-# CSV exports and import details. Only *.qif in core/tests/fixtures/ is allowed.
-bad=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n' | grep -iE '(^|/)private/|\.(qif|qdf|qfx|ofx|csv|restore-tmp)$|\.ldg(-|$)|(^|/)import-details\.txt$' | grep -vE '^core/tests/fixtures/[^/]+\.qif$' | grep -iE '(^|/)private/|\.(qif|qdf|qfx|ofx|csv|restore-tmp)$|\.ldg(-|$)|(^|/)import-details\.txt$')
+# CSV exports, spreadsheets and PDFs (statements), and import details. Only *.qif in core/tests/fixtures/ is allowed.
+# With --all (CI), checks every tracked file instead of what is about to be committed.
+if [ "$1" = --all ]; then files=$(git ls-files); else files=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n'); fi
+bad=$(printf '%s\n' "$files" | grep -iE '(^|/)private/|\.(qif|qdf|qfx|ofx|csv|restore-tmp|pdf|xlsx|xls)$|\.numbers(/|$)|\.ldg(-|$)|(^|/)import-details\.txt$' | grep -vE '^core/tests/fixtures/[^/]+\.qif$')
 if [ -n "$bad" ]; then
   echo "pre-commit: refusing to commit possible financial data:" >&2
   echo "$bad" >&2

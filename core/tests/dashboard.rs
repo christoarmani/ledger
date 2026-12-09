@@ -54,6 +54,14 @@ fn dashboard_figures() {
     let b = l.balance_history(&[d(1, 31), d(2, 28)], all).unwrap();
     assert_eq!((b[0].assets_cents, b[0].liabilities_cents), (200_000, 0));
     assert_eq!((b[1].assets_cents, b[1].liabilities_cents), (199_300, -8_000));
+    // Dates in any order, before the first entry, on an entry's day, and one account only.
+    let b = l.balance_history(&[d(2, 28), d(1, 2), NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(), d(2, 4), d(1, 3)], all).unwrap();
+    assert_eq!(b.iter().map(|p| (p.date, p.assets_cents, p.liabilities_cents)).collect::<Vec<_>>(), vec![
+        (d(2, 28), 199_300, -8_000), (d(1, 2), 300_000, 0), (NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(), 0, 0),
+        (d(2, 4), 200_000, -6_000), (d(1, 3), 200_000, 0)]);
+    let b = l.balance_history(&[d(2, 28)], &[card]).unwrap();
+    assert_eq!((b[0].assets_cents, b[0].liabilities_cents), (0, -8_000));
+    assert!(l.balance_history(&[], all).unwrap().is_empty());
 
     let p = l.top_payees(d(1, 1), d(2, 28), all, 10).unwrap();
     assert_eq!(p.iter().map(|x| (x.payee.as_str(), x.cents)).collect::<Vec<_>>(), vec![("Landlord", 100_000), ("Market", 8_000)]);

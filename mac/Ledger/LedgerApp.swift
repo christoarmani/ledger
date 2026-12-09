@@ -77,6 +77,7 @@ struct LedgerApp: App {
             .sheet(isPresented: Binding(get: { model.importing }, set: { _ in })) {
                 ProgressView("Importing from Quicken…").padding().interactiveDismissDisabled()
             }
+            // Not Binding(isSet:): SyncedAsk holds a closure, so it isn't Sendable.
             .confirmationDialog(
                 "This folder is synced by \(model.syncedAsk?.service ?? "")",
                 isPresented: Binding(get: { model.syncedAsk != nil }, set: { if !$0 { model.syncedAsk = nil } }), presenting: model.syncedAsk
@@ -107,7 +108,7 @@ struct LedgerApp: App {
                 ImportStatementButton()
                 Divider()
                 Button("New Account…") { model.creatingAccount = true }.disabled(model.file == nil)
-                Button("Move Accounts…") { model.movingAccounts = true }.disabled(model.file == nil)
+                Button("Move Accounts…") { model.leaving { model.movingAccounts = true } }.disabled(model.file == nil)
                 Button("Close File") { model.leaving { model.close() } }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(model.file == nil)
@@ -180,7 +181,7 @@ struct LedgerApp: App {
         }
         .restorationBehavior(.disabled)
 
-        // A card statement's lines, from File > Import Statement or a CSV dropped on a card in the sidebar.
+        // A card statement's lines, from File > Import Statement, the card's toolbar or sidebar menu, or a CSV dropped on its register.
         WindowGroup("Import Statement", id: "statement", for: StatementFile.self) { $request in
             if let request { StatementImportWindow(model: model, request: request).font(TextSize.body(textSize)).modelAlert(model, window: "statement") }
         }

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Checks the app's plain logic (suggestions, look-alike payees, dates, the register's rules, synced folders, account order)
+# Checks the app's plain logic (suggestions, look-alike payees, dates, the register's rules, synced folders, account order,
+# the Dashboard's periods and money axis, date keys, the card sign, schedule renames)
 # without Xcode's build.
 # The register's rules run on the real core, built first for this Mac.
 set -e

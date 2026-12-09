@@ -185,7 +185,7 @@ struct ScheduledView: View {
                 .frame(maxHeight: .infinity)  // keeps the month arrows at the top
             } else {
                 Table(entered?.transactions ?? [], selection: $selectedEntry) {
-                    TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
+                    TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(Col.enteredStatus)
                     TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
                     TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
                     TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(Col.type)
@@ -305,8 +305,6 @@ struct ScheduleEditor: View {
     /// Payees renamed on the saved schedule whose old name entries and the payee list still use: ask to rename them too.
     @State private var renames: [Rename] = []
 
-    struct Rename { let old: Payee; let new: String; let merge: Bool }
-
     struct Line: Identifiable {
         let id = UUID()
         var account: Int64 = 0
@@ -364,7 +362,7 @@ struct ScheduleEditor: View {
                             Picker("Account", selection: $l.account) {
                                 // A line saved on an account closed since still shows it.
                                 ForEach(model.accounts.filter { !$0.closed || $0.id == l.account }, id: \.id) {
-                                    Text($0.closed ? "\($0.name) (closed)" : $0.name).tag($0.id)
+                                    Text($0.shownName).tag($0.id)
                                 }
                             }
                             .labelsHidden().frame(width: 130)
@@ -418,20 +416,9 @@ struct ScheduleEditor: View {
         return r.merge ? "Merge “\(r.old.name)” into “\(r.new)” everywhere?" : "Rename “\(r.old.name)” to “\(r.new)” everywhere?"
     }
 
-    /// Lines whose payee was changed, where the old name is still a payee (Chris, 2026-12-06). Lines are matched by position,
-    /// so only when no line was added or removed. A new name that is another payee in other capitals takes that payee's name,
-    /// as Merge/Rename does.
     private func renamed(from old: Schedule?, to new: ScheduleInput, _ file: LedgerFile) throws -> [Rename] {
         guard let old, old.input.lines.count == new.lines.count else { return [] }
-        let payees = try file.payees(search: "")
-        var out: [Rename] = []
-        for (o, n) in zip(old.input.lines, new.lines) {
-            let to = n.payee.trimmingCharacters(in: .whitespaces)
-            guard !to.isEmpty, to != o.payee, let p = payees.first(where: { $0.name == o.payee }), !out.contains(where: { $0.old.id == p.id }) else { continue }
-            let into = payees.first { $0.name == to } ?? payees.first { $0.id != p.id && $0.name.caseInsensitiveCompare(to) == .orderedSame }
-            out.append(Rename(old: p, new: into?.name ?? to, merge: into != nil))
-        }
-        return out
+        return Rename.all(from: old.input.lines.map(\.payee), to: new.lines.map(\.payee), payees: try file.payees(search: ""))
     }
 
     private func load() {

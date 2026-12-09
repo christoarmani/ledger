@@ -24,7 +24,8 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 2. Windows app (the second user moves off Quicken)
 3. Mac app
 4. Linux app
-5. Later: reports (Account Balances; Year-end Itemized Categories; Itemized Payees filtered to Chk # = TXFR in checking) and a lightweight PDF-statement modal
+5. Since built: the Dashboard (six summary cards, below) and card statement import from CSV (below). The itemized reports once listed
+   here (Account Balances; Year-end Itemized Categories; Itemized Payees filtered to Chk # = TXFR in checking) and PDF statements are not scheduled.
 
 ## MVP features
 
@@ -146,7 +147,30 @@ The stock Settings window (Ledger > Settings…, ⌘,): a sidebar of sections on
 - **Capitals:** buttons, menu items, tabs and the titles of dialogs named after them use Title Case (Back Up Now…). Row labels, field labels, column headings and messages use sentence case (Back up now).
 
 ### Dashboard
+- The first page in the sidebar and the page a file opens on. Six cards in two columns: Spending by Category, Income & Expense,
+  Net Worth, Top Spending Payees, Recent Transactions and Uncategorized Transactions. Each card has its own period (Month to Date
+  through Last 12 Months; Recent starts at Last 90 Days, the others at Last 12 Months) and an options menu: Export as CSV… (the
+  card's figures, written by the core with File → Export's quoting and formula guard), Customize Card… (which accounts it counts:
+  all, or the ones ticked, kept in the file) and Hide Card. Customize Dashboard in the toolbar orders the cards by dragging and
+  shows hidden ones again. An uncategorized entry's account name goes to the entry in its register.
 - Income & Expense draws weekly bars for periods under 3 months and monthly bars for longer ones. Last 7/14/30/60/90 Days round out to whole weeks counted back from today (Last 60 Days = 9 weeks), so no bar is short; Last 6 and 12 Months are whole months ending last month, so the current month never shows as a nearly empty bar. Other periods keep their dates; their first week can be short. More than 7 weeks label every other bar. Net, Total Income and Total Expense add up exactly the bars shown. The other cards keep the period's own dates (Chris, 2026-12-06). Its money axis fits the bars: a small negative bar gets only the room it needs below $0, not a whole step with a "−$5K" label (Chris, 2026-12-06). Pointing at a bar shows its week or month with its income and expense (Chris, 2026-12-07).
+
+### Import Statement (credit cards)
+- A card's statement as a CSV file: American Express (`Date`, `Description`, `Amount`) or Capital One (`Transaction Date`, `Debit`,
+  `Credit`), recognised by the header line. Any other file, and a line that can't be read (an open quote, a blank amount, a
+  two-digit year), is refused with a message naming the line; nothing is added.
+- Ways in: drop the CSV on the card's register, File → Import Statement…, the card's toolbar button or its sidebar menu. It opens a
+  window of its own for that card.
+- Payments on the statement are skipped (they come in at Reconcile); refunds are kept. Lines already imported from an earlier
+  statement are skipped too (same date, amount and bank name; two equal charges on one day count as two).
+- Each line shows its status, date, bank name, payee, category and amount. The payee is filled when that bank name has been linked
+  before (Known) or a payee's name is in it (Suggested); otherwise Chris picks or types one. The category is filled when the payee
+  has always used one. Every line needs both before **Add N Entries**, which adds them as uncleared entries in one undo step and
+  links each bank name to its payee for next time. A payee typed in other capitals is the existing one.
+- Esc doesn't close the window. Once a payee or category was changed, Cancel asks **Discard this import?** (Discard Import /
+  Keep Importing), and the close button is greyed out, as in the Quicken import window (Chris, 2026-12-09). Edit Payee in Manage lists the bank names linked
+  to a payee, each with Remove.
+- Needs file version 5, which older Ledger apps refuse; both apps ship it together.
 
 ## Mac register (decided 2026-11-30)
 - A hand-built two-line SwiftUI row. Rows are plain text; only the row being edited swaps to fields.

@@ -25,10 +25,13 @@ final class AppModel {
     private(set) var netWorth: Int64 = 0
     /// What Edit > Undo would reverse in the file ("Delete Payee"); nil when nothing, "" for a change with no name.
     private(set) var undoLabel: String?
-    /// A text field has been typed in and not left yet, so Edit > Undo may mean the typing.
+    /// A text box in the key window has the cursor, so Edit > Undo means its typing and ⌘⌫ deletes text, not an entry.
     private(set) var typing = false
     /// Bumped after every change so open views reload from the core.
     private(set) var revision = 0
+    /// Transfer Money's last From and To, so a batch of them needs no picking (Chris, 2026-12-05). In memory only, and
+    /// forgotten with the file, as the last new entry's date is: account ids belong to the file.
+    @ObservationIgnored var lastTransfer: (from: Int64, to: Int64)?
     /// Set by Search across accounts; the sidebar opens the account and its register scrolls to the entry.
     var jump: Jump?
     struct Jump: Equatable { let accountId: Int64; let txnId: Int64; var edit = false }
@@ -61,9 +64,13 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.runDueSchedules(); self?.backupIfDue(); self?.changed() }
         }
-        for (name, on) in [(NSControl.textDidBeginEditingNotification, true), (NSControl.textDidEndEditingNotification, false)] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.typing = on }
+        // The cursor in a text box, typed in or not: a box only reports editing from its first key, so Undo and ⌘⌫ went to the
+        // file from a box not yet typed in (N4).
+        NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let now = NSApp.keyWindow?.firstResponder is NSTextView
+                if self.typing != now { self.typing = now }
             }
         }
     }
@@ -84,6 +91,7 @@ final class AppModel {
     private func use(_ new: LedgerFile, _ path: String) {
         closeEntry = nil  // these hold the last register, and it holds the old file
         beforeUndo = nil
+        forgetRemembered()
         file = new
         UserDefaults.standard.set(path, forKey: Self.lastFileKey)
     }
@@ -225,8 +233,15 @@ final class AppModel {
     func close() {
         closeEntry = nil  // these hold the last register, and it holds the file
         beforeUndo = nil
+        forgetRemembered()
         file = nil  // dropping the last reference closes the SQLite file
         UserDefaults.standard.removeObject(forKey: Self.lastFileKey)
+    }
+
+    /// What Transfer Money and a new entry start from belongs to the file closed.
+    private func forgetRemembered() {
+        lastTransfer = nil
+        RegisterState.lastNewDate = nil
     }
 
     // MARK: Changes
@@ -308,11 +323,13 @@ final class AppModel {
         return panel.runModal() == .OK ? panel.url?.path : nil
     }
 
-    /// "manage", "reconcile", "settings" or "main" (also for anything else), from the window's scene id; a sheet counts as its window.
+    /// "manage", "reconcile", "statement", "settings" or "main" (also for anything else), from the window's scene id; a sheet
+    /// counts as its window.
     static func windowKind(_ window: NSWindow?) -> String {
         let id = (window?.sheetParent ?? window)?.identifier?.rawValue ?? ""
         if id.hasPrefix("manage") { return "manage" }
         if id.hasPrefix("reconcile") { return "reconcile" }
+        if id.hasPrefix("statement") { return "statement" }
         if id.contains("Settings") { return "settings" }
         return "main"
     }

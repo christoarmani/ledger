@@ -163,3 +163,54 @@ fn links_follow_merge_and_go_with_delete() {
     f.l.undo().unwrap();
     assert_eq!(f.l.payee_bank_names(spot).unwrap(), ["SHOP SMALLTOWN"]);
 }
+
+fn line_error(r: Result<Vec<ledger_core::statement::CardRow>, Error>) -> String {
+    match r {
+        Err(Error::Invalid(m)) => m,
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+#[test]
+fn other_banks_layouts_are_refused() {
+    // Same column names, other signs: these would come in with every amount backwards (R3-1).
+    let chase = "Transaction Date,Post Date,Description,Category,Type,Amount,Memo\n10/01/2026,10/02/2026,GROCERY STORE,Groceries,Sale,-45.67,\n";
+    let citi = "Status,Date,Description,Debit,Credit\nCleared,10/01/2026,GROCERY STORE,45.67,\n";
+    for f in [chase, citi] {
+        assert!(line_error(read_card_csv(f)).contains("isn’t one of those"), "{f}");
+    }
+}
+
+#[test]
+fn broken_lines_are_errors() {
+    // A quote left open would swallow the rest of the file into one line (R3-2).
+    let open = "Date,Description,Amount\n10/01/2026,SHOP,1.00\n10/02/2026,\"OPEN SHOP,2.00\n10/03/2026,OTHER,3.00\n";
+    assert!(line_error(read_card_csv(open)).contains("Line 3"));
+    assert!(line_error(read_card_csv("Date,Description,Amount\n10/01/2026,SHOP,\n")).contains("Line 2"), "a blank Amex amount");
+    let both_blank = "Transaction Date,Posted Date,Card No.,Description,Category,Debit,Credit\n2026-09-22,2026-09-22,0000,DESIGNAPP,Internet,,\n";
+    assert!(line_error(read_card_csv(both_blank)).contains("Line 2"), "Capital One with no Debit and no Credit");
+    // A two-digit year is refused, not read as the year 26 (R3-3).
+    assert!(line_error(read_card_csv("Date,Description,Amount\n10/15/26,SHOP,1.00\n")).contains("Line 2"));
+}
+
+#[test]
+fn lines_of_only_commas_are_skipped() {
+    // What a spreadsheet leaves at the end after a row is cleared (R3-4).
+    let rows = read_card_csv("Date,Description,Amount\n10/01/2026,SHOP,1.00\n,,\n , , \n").unwrap();
+    assert_eq!(rows.len(), 1);
+}
+
+#[test]
+fn a_payee_in_other_capitals_is_the_existing_one() {
+    let mut f = setup();
+    let p = f.l.preview_statement_text(f.card, "Date,Description,Amount\n10/01/2026,SOMEWHERE NEW,1.00\n").unwrap();
+    let mut line = p.lines[0].clone();
+    (line.payee, line.category_id) = ("  paddle ".into(), Some(f.home));
+    f.l.add_statement(f.card, &[line]).unwrap();
+    let names: Vec<String> = f.l.payees("paddle").unwrap().into_iter().map(|p| p.name).collect();
+    assert_eq!(names, ["Paddle"], "no second payee");
+    let reg = f.l.register(f.card).unwrap();
+    assert!(reg.iter().any(|r| r.txn.date == ymd(2026, 10, 1) && r.txn.payee == "Paddle"));
+    let paddle = f.l.payees("Paddle").unwrap()[0].id;
+    assert_eq!(f.l.payee_bank_names(paddle).unwrap(), ["SOMEWHERE NEW"], "the link goes to the existing payee");
+}
