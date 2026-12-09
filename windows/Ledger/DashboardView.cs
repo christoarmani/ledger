@@ -52,6 +52,8 @@ sealed partial class DashboardView : UserControl, IFilePage
         Content = new ScrollViewer { Content = _page };
         _grid.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) Arrange(); };
         Keys.Add(this, Windows.System.VirtualKey.N, () => _window.AddTransaction());
+        // The charts take their colours as plain colours, which don't follow a switch between light and dark: draw them again (R3-W10).
+        ActualThemeChanged += (_, _) => Reload();
         Build();
     }
 
