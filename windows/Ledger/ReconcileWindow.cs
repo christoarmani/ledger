@@ -74,11 +74,12 @@ sealed partial class ReconcileWindow : Window
     /// Made again when the text size changes: column widths are read once.
     internal void Rebuild() => _page.Content = new ReconcileView(_file, _accountId, _name, _changed, Close, _show);
 
-    /// After a change made elsewhere (the register, Undo): reads the reconcile again, or closes if it is gone.
+    /// After a change made elsewhere (the register, Undo): reads the reconcile again, keeping each list's place, or closes if
+    /// it is gone.
     internal void Reload(string? name = null)
     {
         if (name is not null && name != _name) SetName(name);
-        (_page.Content as ReconcileView)?.Reload();
+        (_page.Content as ReconcileView)?.Reload(keepPlace: true);
     }
 
     internal void BringToFront()

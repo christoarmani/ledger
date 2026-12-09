@@ -60,8 +60,11 @@ public sealed partial class ReconcileView : UserControl
         Loaded += (_, _) => Reload();
     }
 
-    internal void Reload()
+    /// `keepPlace` (a change made outside this window, such as an entry added in the register): each list keeps its scroll
+    /// place and its selected entries.
+    internal void Reload(bool keepPlace = false)
     {
+        var places = keepPlace ? new[] { Payments, Deposits }.Select(Place).ToArray() : null;
         try
         {
             if (_file.ReconcileSession(_accountId) is not { } session) { _close(); return; }
@@ -71,7 +74,20 @@ public sealed partial class ReconcileView : UserControl
             Deposits.ItemsSource = _deposits = items.Where(t => t.AmountCents >= 0).Select(Item).ToList();
             ShowStatus();
         }
-        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this reconcile", e); }
+        catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't show this reconcile", e); return; }
+        if (places is null) return;
+        Restore(Payments, places[0]);
+        Restore(Deposits, places[1]);
+    }
+
+    static (double Offset, HashSet<long> Selected) Place(ListView list) =>
+        (AccountView.Scroller(list)?.VerticalOffset ?? 0, [.. list.SelectedItems.OfType<TickItem>().Select(i => i.Id)]);
+
+    static void Restore(ListView list, (double Offset, HashSet<long> Selected) place)
+    {
+        foreach (var item in list.Items.OfType<TickItem>().Where(i => place.Selected.Contains(i.Id))) list.SelectedItems.Add(item);
+        list.UpdateLayout();
+        AccountView.Scroller(list)?.ChangeView(null, place.Offset, null, disableAnimation: true);
     }
 
     TickItem Item(Txn t) => new()

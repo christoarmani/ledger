@@ -597,7 +597,8 @@ public sealed partial class AccountView : UserControl
         }
     }
 
-    static ScrollViewer? Scroller(DependencyObject o)
+    /// A list's own scroll viewer (Reconcile's lists use it too).
+    internal static ScrollViewer? Scroller(DependencyObject o)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
         {
