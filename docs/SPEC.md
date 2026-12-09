@@ -168,7 +168,7 @@ The stock Settings window (Ledger > Settings…, ⌘,): a sidebar of sections on
   has always used one. Every line needs both before **Add N Entries**, which adds them as uncleared entries in one undo step and
   links each bank name to its payee for next time. A payee typed in other capitals is the existing one.
 - Esc doesn't close the window. Once a payee or category was changed, Cancel asks **Discard this import?** (Discard Import /
-  Keep Importing); the close button still closes without asking (Chris, 2026-12-08). Edit Payee in Manage lists the bank names linked
+  Keep Importing), and the close button is greyed out, as in the Quicken import window (Chris, 2026-12-09). Edit Payee in Manage lists the bank names linked
   to a payee, each with Remove.
 - Needs file version 5, which older Ledger apps refuse; both apps ship it together.
 

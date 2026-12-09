@@ -33,7 +33,8 @@ struct StatementImportWindow: View {
     let model: AppModel
     let request: StatementFile
     @Environment(\.dismiss) private var closeWindow
-    private func dismiss() { DispatchQueue.main.async { closeWindow() } }
+    /// Turns the close button back on first: while it is off, closing from code is refused too.
+    private func dismiss() { changed = false; DispatchQueue.main.async { closeWindow() } }
 
     struct Row: Identifiable {
         let id: Int
@@ -97,6 +98,8 @@ struct StatementImportWindow: View {
             do { try readNames(file) } catch { self.error = AppModel.message(error) }
         }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
+        // Once something was changed, the close button is off: Cancel asks first, as in the Quicken import window.
+        .windowDismissBehavior(changed ? .disabled : .automatic)
         .confirmationDialog("Discard this import?", isPresented: $confirmCancel) {
             Button("Discard Import", role: .destructive) { dismiss() }
             Button("Keep Importing", role: .cancel) {}
