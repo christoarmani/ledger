@@ -167,7 +167,8 @@ The stock Settings window (Ledger > Settings…, ⌘,): a sidebar of sections on
   before (Known) or a payee's name is in it (Suggested); otherwise Chris picks or types one. The category is filled when the payee
   has always used one. Every line needs both before **Add N Entries**, which adds them as uncleared entries in one undo step and
   links each bank name to its payee for next time. A payee typed in other capitals is the existing one.
-- On the Mac, Esc doesn't close the window; Cancel and the close button do, without asking. Edit Payee in Manage lists the bank names linked
+- Esc doesn't close the window. Once a payee or category was changed, Cancel asks **Discard this import?** (Discard Import /
+  Keep Importing); the close button still closes without asking (Chris, 2026-12-08). Edit Payee in Manage lists the bank names linked
   to a payee, each with Remove.
 - Needs file version 5, which older Ledger apps refuse; both apps ship it together.
 

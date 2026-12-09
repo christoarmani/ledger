@@ -54,6 +54,9 @@ struct StatementImportWindow: View {
     @State private var names = BoxNames()
     @State private var categoryIds: [String: Int64] = [:]
     @State private var categoryNames: [Int64: String] = [:]
+    /// A payee or category was changed, so Cancel asks before throwing that away (C3, Chris 2026-12-08).
+    @State private var changed = false
+    @State private var confirmCancel = false
 
     private var accountName: String { model.accounts.first { $0.id == request.accountId }?.name ?? "" }
     private var ready: Bool { !rows.isEmpty && rows.allSatisfy { !$0.payee.trimmed.isEmpty && !$0.category.trimmed.isEmpty } }
@@ -79,7 +82,7 @@ struct StatementImportWindow: View {
             .frame(maxHeight: .infinity)
             Divider().padding(.top, 12)
             SheetFooter(main: rows.isEmpty ? "Add" : "Add \(rows.count) \(rows.count == 1 ? "Entry" : "Entries")", disabled: !ready,
-                        cancel: { dismiss() }, escCancels: false, action: add) {
+                        cancel: { if changed { confirmCancel = true } else { dismiss() } }, escCancels: false, action: add) {
                 Text(skippedText).foregroundStyle(.secondary)
             }
         }
@@ -94,6 +97,12 @@ struct StatementImportWindow: View {
             do { try readNames(file) } catch { self.error = AppModel.message(error) }
         }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
+        .confirmationDialog("Discard this import?", isPresented: $confirmCancel) {
+            Button("Discard Import", role: .destructive) { dismiss() }
+            Button("Keep Importing", role: .cancel) {}
+        } message: {
+            Text("The payees and categories you filled in are lost. Nothing has been added to \(accountName).")
+        }
     }
 
     private var table: some View {
@@ -140,6 +149,7 @@ struct StatementImportWindow: View {
         Binding(get: { rows.first { $0.id == id }?.payee ?? "" }, set: { new in
             guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].payee != new else { return }
             rows[i].payee = new
+            changed = true
             // The payee's one category, or blank for Chris to pick; a category he typed himself stays.
             if rows[i].auto || rows[i].category.trimmed.isEmpty {
                 do {
@@ -158,6 +168,7 @@ struct StatementImportWindow: View {
             guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].category != new else { return }
             rows[i].category = new
             rows[i].auto = false
+            changed = true
         })
     }
 
