@@ -335,7 +335,6 @@ fn create_mirror(t: &mut Tx, src: &Txn, s: &SplitInput, split_id: i64, multi: bo
     Ok(mt)
 }
 
-/// Adds a transaction (and its transfer mirrors) inside an open write.
 /// Transfer Money's entry: `amount_cents` (positive) from `from` to `to`, with the payee `transfer_payee` gave.
 pub(crate) fn transfer_in(t: &mut Tx, from: i64, to: i64, amount_cents: i64, date: NaiveDate, memo: &str, payee: String) -> Result<i64> {
     add_in(t, &TxnInput {
@@ -349,6 +348,12 @@ pub(crate) fn transfer_in(t: &mut Tx, from: i64, to: i64, amount_cents: i64, dat
     })
 }
 
+/// A one-line entry with no check number or memo: an adjustment, a statement charge, an imported line.
+pub(crate) fn add_one_line(t: &mut Tx, account_id: i64, date: NaiveDate, payee: &str, cleared: Cleared, split: SplitInput) -> Result<i64> {
+    add_in(t, &TxnInput { account_id, date, chk_no: String::new(), payee: payee.into(), memo: String::new(), cleared, splits: vec![split] })
+}
+
+/// Adds a transaction (and its transfer mirrors) inside an open write.
 pub(crate) fn add_in(t: &mut Tx, input: &TxnInput) -> Result<i64> {
     validate(t.conn(), input)?;
     let id = t.insert(

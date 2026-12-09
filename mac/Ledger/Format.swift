@@ -42,10 +42,28 @@ enum Format {
     static func today() -> String { date(Date()) }
 
     /// Today as the core's YYYY-MM-DD, without going through the display format.
-    static func todayIso() -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: Date())
+    static func todayIso() -> String { iso(Date()) }
+
+    /// A day as the core's YYYY-MM-DD.
+    static func iso(_ d: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
+
+    /// The core's YYYY-MM-DD as a day.
+    static func day(iso s: String) -> Date? {
+        let p = s.split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
+    }
+
+    /// "Dec 5": the Dashboard's short dates.
+    static func shortDate(_ d: Date) -> String { shortDay.string(from: d) }
+    private static let shortDay: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("MMM d")
+        return f
+    }()
 
     /// A typed date → the core's YYYY-MM-DD, by the core's rules (the same on Windows). Nil if it isn't a date.
     static func iso(_ s: String) -> String? {
@@ -53,10 +71,7 @@ enum Format {
     }
 
     /// A typed date as a day, for the date keys (+, −, T).
-    static func day(_ s: String) -> Date? {
-        guard let p = iso(s)?.split(separator: "-").compactMap({ Int($0) }), p.count == 3 else { return nil }
-        return calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
-    }
+    static func day(_ s: String) -> Date? { iso(s).flatMap { day(iso: $0) } }
 }
 
 extension ScheduleInput {
@@ -77,6 +92,20 @@ func shiftedDate(_ text: String, _ k: String) -> String {
     default: Date()
     }
     return Format.date(new)
+}
+
+extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespaces) }
+}
+
+/// An account's name in a list of accounts to choose from.
+extension Account {
+    var shownName: String { closed ? "\(name) (closed)" : name }
+}
+
+extension [Account] {
+    /// A credit card account: its balances are what is owed.
+    func isCard(_ id: Int64) -> Bool { first { $0.id == id }?.kind == .credit }
 }
 
 /// A card's balances are what is owed, typed and shown without a minus (Chris, 2026-12-05): typed and shown amounts × this.
@@ -168,7 +197,7 @@ extension Rename {
     static func all(from old: [String], to new: [String], payees: [Payee]) -> [Rename] {
         var out: [Rename] = []
         for (o, n) in zip(old, new) {
-            let to = n.trimmingCharacters(in: .whitespaces)
+            let to = n.trimmed
             guard !to.isEmpty, to != o, let p = payees.first(where: { $0.name == o }), !out.contains(where: { $0.old.id == p.id }) else { continue }
             let into = payees.first { $0.name == to } ?? payees.first { $0.id != p.id && $0.name.caseInsensitiveCompare(to) == .orderedSame }
             out.append(Rename(old: p, new: into?.name ?? to, merge: into != nil))

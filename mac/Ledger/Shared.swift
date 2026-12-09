@@ -304,3 +304,16 @@ extension Binding where Value == Bool {
         self.init(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 }
+
+/// Widths other than the register's, named beside `Col`.
+extension Col {
+    /// Reconcile's columns: narrower than the register's, so Payee has room at the window's minimum width (Chris, 2026-12-05).
+    /// Measured at Medium: 12/31/2026 and 999,999.99 are 73 pt, Chk # 44 as before, so its header shows whole (TXFR, EFT, DEP fit).
+    static var reconcileDate: CGFloat { 74 * TextSize.scale }
+    static var reconcileChk: CGFloat { 44 * TextSize.scale }
+    static var reconcileAmount: CGFloat { 74 * TextSize.scale }
+    /// Import Statement's Status: as wide as "Needs category", its longest word (measured at Medium: 96 pt).
+    static var statementStatus: CGFloat { 98 * TextSize.scale }
+    /// Scheduled's This Month Status: "Received" or "Paid".
+    static let enteredStatus: CGFloat = 64
+}

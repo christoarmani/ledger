@@ -188,14 +188,10 @@ check(AppModel.syncService(for: FileManager.default.temporaryDirectory.appending
 MainActor.assumeIsolated { do { try reorderChecks() } catch { check(false, "order: \(error)") } }
 
 // The Dashboard's periods, from a given day (first and last day, inclusive).
-func day(_ s: String) -> Date {
-    let p = s.split(separator: "-").compactMap { Int($0) }
-    return Format.calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))!
-}
-func isoDay(_ d: Date) -> String {
-    let c = Format.calendar.dateComponents([.year, .month, .day], from: d)
-    return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
-}
+func day(_ s: String) -> Date { Format.day(iso: s)! }
+func isoDay(_ d: Date) -> String { Format.iso(d) }
+check(Format.day(iso: "2028-02-29").map(Format.iso) == "2028-02-29" && Format.day(iso: "not a date") == nil, "core dates and back")
+check(Format.shortDate(day("2026-12-05")) == "Dec 5", "short date")
 for (period, today, from, to) in [
     (Period.lastQuarter, "2026-02-15", "2025-10-01", "2025-12-31"), (.lastQuarter, "2026-05-31", "2026-01-01", "2026-03-31"),
     (.lastQuarter, "2026-08-31", "2026-04-01", "2026-06-30"), (.lastQuarter, "2026-11-30", "2026-07-01", "2026-09-30"),
@@ -229,6 +225,11 @@ for (text, key, shown) in [("3/7/2026", "+", "3/8/2026"), ("12/31/2026", "=", "1
 
 // A card's balances are typed and shown without a minus; every other kind as they are.
 check(AccountKind.credit.shownSign == -1 && [AccountKind.checking, .savings, .cash].allSatisfy { $0.shownSign == 1 }, "card sign")
+let cardAndChecking = [Account(id: 1, name: "Visa", kind: .credit, sortOrder: 0, closed: true, lastReconciledOn: nil),
+                       Account(id: 2, name: "Checking", kind: .checking, sortOrder: 1, closed: false, lastReconciledOn: nil)]
+check(cardAndChecking.isCard(1) && !cardAndChecking.isCard(2) && !cardAndChecking.isCard(3), "is a card")
+check(cardAndChecking.map(\.shownName) == ["Visa (closed)", "Checking"], "closed accounts are marked")
+check("  Rent ".trimmed == "Rent", "trimmed")
 
 // A schedule's renamed payees: matched by position, each payee once, another payee in other capitals is a merge.
 let payees = [("Rent", 1), ("City Water", 2), ("Gym", 3)].map {

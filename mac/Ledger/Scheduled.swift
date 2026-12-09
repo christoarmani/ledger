@@ -185,7 +185,7 @@ struct ScheduledView: View {
                 .frame(maxHeight: .infinity)  // keeps the month arrows at the top
             } else {
                 Table(entered?.transactions ?? [], selection: $selectedEntry) {
-                    TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(64)
+                    TableColumn("Status") { t in Text(t.amountCents > 0 ? "Received" : "Paid") }.width(Col.enteredStatus)
                     TableColumn("Pay To/Receive From") { t in Text(t.payee) }.width(min: 110)
                     TableColumn("Account") { t in Text(accountName(t.accountId)) }.width(min: 80)
                     TableColumn("Type") { t in Text(makers[t.id]?.input.kind.capitalized ?? "") }.width(Col.type)
@@ -362,7 +362,7 @@ struct ScheduleEditor: View {
                             Picker("Account", selection: $l.account) {
                                 // A line saved on an account closed since still shows it.
                                 ForEach(model.accounts.filter { !$0.closed || $0.id == l.account }, id: \.id) {
-                                    Text($0.closed ? "\($0.name) (closed)" : $0.name).tag($0.id)
+                                    Text($0.shownName).tag($0.id)
                                 }
                             }
                             .labelsHidden().frame(width: 130)

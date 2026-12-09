@@ -66,12 +66,7 @@ fn in_accounts(ids: &[i64]) -> String {
 impl Ledger {
     /// Spending per top-level expense category, largest first.
     pub fn spending_by_category(&self, from: NaiveDate, to: NaiveDate, accounts: &[i64]) -> Result<Vec<CategorySpend>> {
-        let mut parent: HashMap<i64, (Option<i64>, String)> = HashMap::new();
-        let mut st = self.conn.prepare("SELECT id, parent_id, name FROM categories")?;
-        for r in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, String>(2)?)))? {
-            let (id, p, n) = r?;
-            parent.insert(id, (p, n));
-        }
+        let parent = crate::categories::parents(&self.conn)?;
         let top = |mut id: i64| {
             for _ in 0..4 {
                 match parent.get(&id) {

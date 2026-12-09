@@ -27,19 +27,24 @@ pub struct CategoryRow {
     pub depth: u8,
 }
 
+/// id -> (parent id, own name), for every category.
+pub(crate) fn parents(c: &Connection) -> Result<HashMap<i64, (Option<i64>, String)>> {
+    let mut st = c.prepare("SELECT id, parent_id, name FROM categories")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// id -> full "A:B:C" name, for every category.
 pub(crate) fn full_names(c: &Connection) -> Result<HashMap<i64, String>> {
-    let mut st = c.prepare("SELECT id, parent_id, name FROM categories")?;
-    let rows: Vec<(i64, Option<i64>, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
-    let by_id: HashMap<i64, (Option<i64>, &str)> = rows.iter().map(|(i, p, n)| (*i, (*p, n.as_str()))).collect();
-    Ok(rows
-        .iter()
-        .map(|(id, _, _)| {
+    let by_id = parents(c)?;
+    Ok(by_id
+        .keys()
+        .map(|id| {
             let mut parts = vec![];
             let mut cur = Some(*id);
             while let Some(c) = cur {
                 let Some((p, n)) = by_id.get(&c) else { break };
-                parts.push(*n);
+                parts.push(n.as_str());
                 cur = *p;
                 if parts.len() > 3 {
                     break;

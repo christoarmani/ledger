@@ -232,8 +232,9 @@ struct RegisterView: View {
     @State private var isShowingFilter = false
     @Environment(\.openWindow) private var openWindow
     /// A card's register takes a statement (File > Import Statement, or a CSV dropped on it).
-    private var isCard: Bool { !reg.allAccounts && model.accounts.first { $0.id == reg.accountId }?.kind == .credit }
+    private var isCard: Bool { !reg.allAccounts && model.accounts.isCard(reg.accountId) }
     @AppStorage(TextSize.key) private var textSize = 1
+    /// Holds closures, so it isn't Sendable and its dialog can't use Binding(isSet:).
     struct Guarded { let change: (Bool) throws -> Void; let then: () -> Void }
 
     var body: some View {

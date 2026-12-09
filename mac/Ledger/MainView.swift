@@ -342,7 +342,7 @@ struct MoveAccountsSheet: View {
                     Section(k.title) {
                         ForEach($items) { $i in
                             if i.account.kind == k {
-                                Toggle(i.account.closed ? "\(i.account.name) (closed)" : i.account.name, isOn: $i.ticked)
+                                Toggle(i.account.shownName, isOn: $i.ticked)
                             }
                         }
                     }

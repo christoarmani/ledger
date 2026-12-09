@@ -5,7 +5,7 @@
 //! Done is one undo op.
 
 use crate::ledger::{ids, invalid, Error, Ledger, Result, Tx};
-use crate::register::{add_in, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
+use crate::register::{add_one_line, delete_in, edit_in, load_txn, set_cleared_in, AccountKind, Cleared, SplitInput, Txn, TxnInput, REGISTER_ORDER};
 use crate::schedules::{advance, Frequency};
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, OptionalExtension};
@@ -111,18 +111,8 @@ fn reconciled_sum(c: &rusqlite::Connection, account: i64) -> Result<i64> {
 }
 
 fn statement_txn(t: &mut Tx, account: i64, line: &StatementLine, payee: &str, sign: i64) -> Result<i64> {
-    add_in(
-        t,
-        &TxnInput {
-            account_id: account,
-            date: line.date,
-            chk_no: String::new(),
-            payee: payee.into(),
-            memo: String::new(),
-            cleared: Cleared::Cleared,
-            splits: vec![SplitInput { category_id: line.category_id, amount_cents: sign * line.amount_cents.abs(), ..Default::default() }],
-        },
-    )
+    let split = SplitInput { category_id: line.category_id, amount_cents: sign * line.amount_cents.abs(), ..Default::default() };
+    add_one_line(t, account, line.date, payee, Cleared::Cleared, split)
 }
 
 /// Makes a service charge or interest entry match `new` and returns its id. An unchanged line leaves the entry alone,
@@ -236,18 +226,8 @@ impl Ledger {
         }
         self.mutate("Add Opening Adjustment", |t| {
             let last: Option<NaiveDate> = t.conn().query_row("SELECT last_reconciled_on FROM accounts WHERE id = ?1", [account], |r| r.get(0))?;
-            let id = add_in(
-                t,
-                &TxnInput {
-                    account_id: account,
-                    date: last.unwrap_or(date),
-                    chk_no: String::new(),
-                    payee: "Opening Balance Adjustment".into(),
-                    memo: String::new(),
-                    cleared: Cleared::Cleared,
-                    splits: vec![SplitInput { amount_cents: diff, ..Default::default() }],
-                },
-            )?;
+            let split = SplitInput { amount_cents: diff, ..Default::default() };
+            let id = add_one_line(t, account, last.unwrap_or(date), "Opening Balance Adjustment", Cleared::Cleared, split)?;
             set_cleared_in(t, id, Cleared::Reconciled)
         })?;
         Ok(diff)
@@ -392,19 +372,7 @@ impl Ledger {
             return Ok(None);
         }
         self.mutate("Update Balance", |t| {
-            add_in(
-                t,
-                &TxnInput {
-                    account_id: account,
-                    date,
-                    chk_no: String::new(),
-                    payee: "Balance Adjustment".into(),
-                    memo: String::new(),
-                    cleared: Cleared::None,
-                    splits: vec![SplitInput { amount_cents: diff, ..Default::default() }],
-                },
-            )
-            .map(Some)
+            add_one_line(t, account, date, "Balance Adjustment", Cleared::None, SplitInput { amount_cents: diff, ..Default::default() }).map(Some)
         })
     }
 }
@@ -419,18 +387,8 @@ fn finish_in(t: &mut Tx, account: i64, difference_cents: i64, old_day: Option<u3
         params![statement_day_key(account), day.to_string()],
     )?;
     if difference_cents != 0 {
-        add_in(
-            t,
-            &TxnInput {
-                account_id: account,
-                date: s.statement_date,
-                chk_no: String::new(),
-                payee: "Balance Adjustment".into(),
-                memo: String::new(),
-                cleared: Cleared::Cleared,
-                splits: vec![SplitInput { amount_cents: difference_cents, ..Default::default() }],
-            },
-        )?;
+        let split = SplitInput { amount_cents: difference_cents, ..Default::default() };
+        add_one_line(t, account, s.statement_date, "Balance Adjustment", Cleared::Cleared, split)?;
     }
     let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'", [account])?;
     for id in ids {

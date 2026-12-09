@@ -98,8 +98,7 @@ struct StatementImportWindow: View {
 
     private var table: some View {
         Table(rows) {
-            // As wide as "Needs category", its longest word (measured at Medium: 96 pt).
-            TableColumn("Status") { r in status(r) }.width(98 * TextSize.scale)
+            TableColumn("Status") { r in status(r) }.width(Col.statementStatus)
             TableColumn("Date") { r in Text(Format.date(r.line.date)) }.width(Col.date).alignment(.trailing)
             TableColumn("Bank Name") { r in Text(r.line.bankName).help(r.line.bankName) }.width(min: 120, ideal: 260)
             TableColumn("Payee") { r in
@@ -199,8 +198,4 @@ struct StatementImportWindow: View {
         error = model.tried { _ = try $0.addStatement(accountId: request.accountId, lines: lines) }
         if error == nil { dismiss() }
     }
-}
-
-private extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespaces) }
 }

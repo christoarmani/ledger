@@ -2,7 +2,7 @@
 //! undoable Add that enters the lines uncleared, remembers bank name → payee links and which lines came in.
 
 use crate::ledger::{invalid, Ledger, Result, Tx};
-use crate::register::{add_in, Cleared, SplitInput, TxnInput};
+use crate::register::{add_one_line, Cleared, SplitInput};
 use crate::Money;
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -152,7 +152,6 @@ pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
 
 /// The name a bank name's link is saved under: capitals, padding squeezed, the network prefix (AplPay, TST*, DD *,
 /// SQ *) and Amex's padded trailing state dropped. "AplPay TST* CHI JERSCHICAGO   IL" → "CHI JERSCHICAGO".
-#[uniffi::export]
 pub fn tidy_bank_name(raw: String) -> String {
     let mut t = raw.trim();
     // Amex pads the state into its own column: two or more spaces, then two capitals.
@@ -218,12 +217,7 @@ impl Ledger {
             // A file can hold the same charge twice (two equal purchases on one day): skip only as many as came in before.
             let n = seen.entry((r.date, r.bank_name.clone(), r.amount_cents)).or_default();
             *n += 1;
-            let before: i64 = self.conn.query_row(
-                "SELECT count(*) FROM statement_imports WHERE account_id = ?1 AND date = ?2 AND amount_cents = ?3 AND bank_name = ?4",
-                params![account_id, r.date, r.amount_cents, r.bank_name],
-                |x| x.get(0),
-            )?;
-            if *n <= before {
+            if *n <= imported_before(&self.conn, account_id, r.date, r.amount_cents, &r.bank_name)? {
                 out.duplicates_skipped += 1;
                 continue;
             }
@@ -259,28 +253,13 @@ impl Ledger {
         self.mutate("Import Statement", |t| {
             for l in lines {
                 // Added meanwhile (another Import Statement window, an overlapping file): never enter a line twice.
-                let before: i64 = t.conn().query_row(
-                    "SELECT count(*) FROM statement_imports WHERE account_id = ?1 AND date = ?2 AND amount_cents = ?3 AND bank_name = ?4",
-                    params![account_id, l.date, l.amount_cents, l.bank_name],
-                    |x| x.get(0),
-                )?;
-                if before >= l.occurrence as i64 {
+                if imported_before(t.conn(), account_id, l.date, l.amount_cents, &l.bank_name)? >= l.occurrence as i64 {
                     return invalid("Some of these lines were imported meanwhile. Close this window and import the statement again.");
                 }
                 // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
                 let payee = existing_payee(t.conn(), l.payee.trim())?.unwrap_or_else(|| l.payee.trim().to_string());
-                add_in(
-                    t,
-                    &TxnInput {
-                        account_id,
-                        date: l.date,
-                        chk_no: String::new(),
-                        payee: payee.clone(),
-                        memo: String::new(),
-                        cleared: Cleared::None,
-                        splits: vec![SplitInput { category_id: l.category_id, transfer_account_id: None, amount_cents: l.amount_cents, memo: String::new() }],
-                    },
-                )?;
+                let split = SplitInput { category_id: l.category_id, amount_cents: l.amount_cents, ..Default::default() };
+                add_one_line(t, account_id, l.date, &payee, Cleared::None, split)?;
                 link(t, &l.link_name, &payee)?;
                 t.insert(
                     "statement_imports",
@@ -320,6 +299,15 @@ fn existing_payee(c: &Connection, name: &str) -> Result<Option<String>> {
     let mut st = c.prepare_cached("SELECT name FROM payees")?;
     let names = st.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(names.into_iter().find(|n| n.to_lowercase() == folded))
+}
+
+/// How many times this line came in from earlier statements.
+fn imported_before(c: &rusqlite::Connection, account_id: i64, date: NaiveDate, amount_cents: i64, bank_name: &str) -> Result<i64> {
+    Ok(c.query_row(
+        "SELECT count(*) FROM statement_imports WHERE account_id = ?1 AND date = ?2 AND amount_cents = ?3 AND bank_name = ?4",
+        params![account_id, date, amount_cents, bank_name],
+        |x| x.get(0),
+    )?)
 }
 
 /// Saves (or moves) `bank_name`'s link to the memorized payee `payee`. One bank name, one payee.
