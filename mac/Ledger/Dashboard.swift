@@ -63,7 +63,9 @@ enum Period: String, CaseIterable, Identifiable {
         let day = c.startOfDay(for: today)
         func start(_ unit: Calendar.Component) -> Date { c.dateInterval(of: unit, for: day)!.start }
         func previous(_ unit: Calendar.Component) -> (Date, Date) {
-            let i = c.dateInterval(of: unit, for: c.date(byAdding: unit, value: -1, to: day)!)!
+            // Foundation ignores adding a .quarter, so a quarter back is three months back.
+            let before = unit == .quarter ? c.date(byAdding: .month, value: -3, to: day)! : c.date(byAdding: unit, value: -1, to: day)!
+            let i = c.dateInterval(of: unit, for: before)!
             return (i.start, c.date(byAdding: .day, value: -1, to: i.end)!)
         }
         func back(_ n: Int, _ unit: Calendar.Component) -> (Date, Date) {
@@ -261,9 +263,9 @@ private struct DashboardCard: View {
         _period = AppStorage(wrappedValue: card.defaultPeriod, "dashboard.period.\(card.rawValue)")
     }
 
-    /// The accounts this card follows; empty = all.
-    private var accounts: [Int64] {
-        ((try? model.file?.setting(key: card.accountsKey)) ?? nil)?.split(separator: ",").compactMap { Int64($0) } ?? []
+    /// The accounts this card follows; empty = all. Customize Card saves through the model, so a new list comes with a new revision.
+    private func accounts(_ file: LedgerFile) throws -> [Int64] {
+        try file.setting(key: card.accountsKey)?.split(separator: ",").compactMap { Int64($0) } ?? []
     }
 
     private var empty: Bool { data?.isEmpty ?? true }
@@ -291,7 +293,7 @@ private struct DashboardCard: View {
         }
         .frame(height: 304)
         .background(.quinary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .task(id: "\(model.revision) \(period.rawValue) \(accounts)") { load() }
+        .task(id: "\(model.revision) \(period.rawValue)") { load() }
         .sheet(isPresented: $customizing) { CustomizeCardSheet(model: model, card: card).textControlSize() }
     }
 
@@ -346,8 +348,9 @@ private struct DashboardCard: View {
     private func load() {
         guard let file = model.file else { data = nil; return }
         let (from, to) = period.range()
-        let f = iso(from), t = iso(to), a = accounts
+        let f = iso(from), t = iso(to)
         do {
+            let a = try accounts(file)
             switch card {
             case .category: data = .category(try file.spendingByCategory(from: f, to: t, accounts: a))
             case .income:
@@ -447,9 +450,13 @@ private struct CustomizeCardSheet: View {
         }
         .toggleStyle(.checkbox)
         .onAppear {
-            let ids = ((try? model.file?.setting(key: card.accountsKey)) ?? nil)?.split(separator: ",").compactMap { Int64($0) } ?? []
-            all = ids.isEmpty
-            picked = Set(ids)
+            do {
+                let ids = try model.file?.setting(key: card.accountsKey)?.split(separator: ",").compactMap { Int64($0) } ?? []
+                all = ids.isEmpty
+                picked = Set(ids)
+            } catch {
+                self.error = AppModel.message(error)
+            }
         }
     }
 }
@@ -481,12 +488,12 @@ private struct CategoryBody: View {
     let rows: [CategorySpend]
     private static let colors: [Color] = [.blue, .yellow, .purple, .green, .orange, .teal, .pink]
 
-    /// The seven largest, then "Other" in grey.
-    private var slices: [(name: String, count: Int64, cents: Int64, color: Color)] {
-        var out = rows.prefix(7).enumerated().map { (name: $1.name, count: $1.count, cents: $1.cents, color: Self.colors[$0]) }
+    /// The seven largest, then "Other" in grey. Told apart by position, as a category may be named Other too.
+    private var slices: [(id: Int, name: String, count: Int64, cents: Int64, color: Color)] {
+        var out = rows.prefix(7).enumerated().map { (id: $0, name: $1.name, count: $1.count, cents: $1.cents, color: Self.colors[$0]) }
         let rest = rows.dropFirst(7)
         if !rest.isEmpty {
-            out.append((name: "Other", count: rest.reduce(0) { $0 + $1.count }, cents: rest.reduce(0) { $0 + $1.cents }, color: Color(nsColor: .systemGray)))
+            out.append((id: 7, name: "Other", count: rest.reduce(0) { $0 + $1.count }, cents: rest.reduce(0) { $0 + $1.cents }, color: Color(nsColor: .systemGray)))
         }
         return out
     }
@@ -495,7 +502,7 @@ private struct CategoryBody: View {
         let s = slices
         let total = max(s.reduce(0) { $0 + $1.cents }, 1)
         HStack(alignment: .center, spacing: 20) {
-            Chart(s, id: \.name) {
+            Chart(s, id: \.id) {
                 SectorMark(angle: .value("Value", $0.cents), innerRadius: .ratio(0.62), angularInset: 1)
                     .foregroundStyle($0.color)
             }
@@ -517,7 +524,7 @@ private struct CategoryBody: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 Divider()
-                ForEach(s, id: \.name) { r in
+                ForEach(s, id: \.id) { r in
                     GridRow {
                         HStack(spacing: 8) {
                             Circle().fill(r.color).frame(width: 10, height: 10).accessibilityHidden(true)
@@ -741,7 +748,7 @@ private struct TransactionsBody: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(t.payee.isEmpty ? "No Payee" : t.payee).lineLimit(1)
                             if uncategorized {
-                                Button(t.accountName) { model.jump = .init(accountId: t.accountId, txnId: t.id) }
+                                Button(t.accountName) { model.leaving { model.jump = .init(accountId: t.accountId, txnId: t.id) } }
                                     .buttonStyle(.link)
                                     .font(.callout)
                                     .help("Show in \(t.accountName)")

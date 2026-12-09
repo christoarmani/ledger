@@ -159,7 +159,7 @@ struct PayeeEditSheet: View {
             }
         }
         .onAppear {
-            bankNames = (try? model.file?.payeeBankNames(payeeId: payee.id)) ?? []
+            do { bankNames = try model.file?.payeeBankNames(payeeId: payee.id) ?? [] } catch { self.error = AppModel.message(error) }
             amount = payee.amountCents.map(Format.money) ?? ""
             category = RegisterState.categoryText(category: payee.categoryId, transfer: payee.transferAccountId, categoryNames, transferNames)
         }

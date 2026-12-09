@@ -353,10 +353,14 @@ struct RegisterView: View {
 
     private func reconcile() {
         // An unfinished reconcile (Finish Later) resumes at the ticking step.
-        if (try? model.file?.reconcileSession(accountId: reg.accountId)) != nil {
-            openWindow(id: "reconcile", value: reg.accountId)
-        } else {
-            reconciling = true
+        do {
+            if try model.file?.reconcileSession(accountId: reg.accountId) != nil {
+                openWindow(id: "reconcile", value: reg.accountId)
+            } else {
+                reconciling = true
+            }
+        } catch {
+            model.alert = AppModel.message(error)
         }
     }
 

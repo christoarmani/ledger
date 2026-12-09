@@ -107,7 +107,7 @@ struct LedgerApp: App {
                 ImportStatementButton()
                 Divider()
                 Button("New Account…") { model.creatingAccount = true }.disabled(model.file == nil)
-                Button("Move Accounts…") { model.movingAccounts = true }.disabled(model.file == nil)
+                Button("Move Accounts…") { model.leaving { model.movingAccounts = true } }.disabled(model.file == nil)
                 Button("Close File") { model.leaving { model.close() } }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(model.file == nil)

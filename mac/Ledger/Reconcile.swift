@@ -260,7 +260,7 @@ struct ReconcileWindow: View {
             Button("Add Adjustment and Finish") { finish(adjust: true) }
             Button("Keep Reconciling", role: .cancel) {}
         } message: {
-            Text("Ledger can add a Balance Adjustment entry of \(Format.money(status?.differenceCents ?? 0)) so the account matches the statement.")
+            Text("Ledger can add a Balance Adjustment entry of \(Format.money((status?.differenceCents ?? 0) * sign)) so the account matches the statement.")
         }
     }
 

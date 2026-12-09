@@ -79,7 +79,7 @@ struct StatementImportWindow: View {
             .frame(maxHeight: .infinity)
             Divider().padding(.top, 12)
             SheetFooter(main: rows.isEmpty ? "Add" : "Add \(rows.count) \(rows.count == 1 ? "Entry" : "Entries")", disabled: !ready,
-                        cancel: { dismiss() }, action: add) {
+                        cancel: { dismiss() }, escCancels: false, action: add) {
                 Text(skippedText).foregroundStyle(.secondary)
             }
         }
@@ -88,6 +88,11 @@ struct StatementImportWindow: View {
         .navigationTitle("Import Statement: \(accountName)")
         .onAppear(perform: load)
         .onChange(of: model.file.map(ObjectIdentifier.init)) { dismiss() }
+        // A payee or category made elsewhere meanwhile (Manage) is accepted; the rows stay as they are.
+        .onChange(of: model.revision) {
+            guard let file = model.file else { return }
+            do { try readNames(file) } catch { self.error = AppModel.message(error) }
+        }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
     }
 
@@ -138,8 +143,12 @@ struct StatementImportWindow: View {
             rows[i].payee = new
             // The payee's one category, or blank for Chris to pick; a category he typed himself stays.
             if rows[i].auto || rows[i].category.trimmed.isEmpty {
-                let cat = (try? model.file?.payeeCategory(payee: new.trimmed)) ?? nil
-                rows[i].category = cat.flatMap { categoryNames[$0] } ?? ""
+                do {
+                    let cat = try model.file?.payeeCategory(payee: new.trimmed)
+                    rows[i].category = cat.flatMap { categoryNames[$0] } ?? ""
+                } catch {
+                    self.error = AppModel.message(error)
+                }
                 rows[i].auto = true
             }
         })
@@ -156,14 +165,11 @@ struct StatementImportWindow: View {
     private func load() {
         guard let file = model.file, !loaded else { return }
         do {
-            payeeNames = try file.payees(search: "").map(\.name)
-            names = try BoxNames(file, transfers: false)
-            let maps = try RegisterState.categoryMaps(file)
-            (categoryNames, categoryIds) = (maps.0, maps.2)
+            try readNames(file)
             let p = try file.previewStatement(accountId: request.accountId, path: request.path)
             skipped = (p.paymentsSkipped, p.duplicatesSkipped)
             let all = p.lines.enumerated().map { i, l in
-                Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { maps.0[$0] } ?? "", auto: true)
+                Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { categoryNames[$0] } ?? "", auto: true)
             }
             // Lines needing an answer on top, in the statement's order; Known lines with a category below (plan, Flow).
             let answered = { (r: Row) in r.line.matched == .known && !r.category.isEmpty }
@@ -172,6 +178,13 @@ struct StatementImportWindow: View {
             problem = AppModel.message(error)
         }
         loaded = true
+    }
+
+    private func readNames(_ file: LedgerFile) throws {
+        payeeNames = try file.payees(search: "").map(\.name)
+        names = try BoxNames(file, transfers: false)
+        let maps = try RegisterState.categoryMaps(file)
+        (categoryNames, categoryIds) = (maps.0, maps.2)
     }
 
     private func add() {

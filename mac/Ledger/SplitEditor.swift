@@ -117,8 +117,6 @@ struct TransferMoneySheet: View {
     @State private var date = RegisterState.lastNewDate.map(Format.date) ?? Format.today()
     @State private var memo = ""
     @State private var error: String?
-    /// The last transfer's From and To, so a batch of them needs no picking (Chris, 2026-12-05). In memory only: a restart forgets it.
-    private static var lastPair: (from: Int64, to: Int64)?
 
     /// Open accounts, and the one on screen even if it is closed, as before.
     private var open: [Account] { model.accounts.filter { !$0.closed || $0.id == account.id } }
@@ -138,7 +136,7 @@ struct TransferMoneySheet: View {
             }
             guard error == nil else { return }
             RegisterState.lastNewDate = iso == Format.todayIso() ? nil : iso
-            if payCents == nil { Self.lastPair = (from, to) }
+            if payCents == nil { model.lastTransfer = (from, to) }
             dismiss()
         }) {
             Picker("From", selection: $from) { ForEach(open, id: \.id) { Text($0.name).tag($0.id) } }
@@ -153,7 +151,7 @@ struct TransferMoneySheet: View {
                 to = account.id
                 from = setting(payFromKey) ?? open.first { $0.id != account.id && $0.kind.hasChecks }?.id ?? 0
                 amount = Format.money(p)
-            } else if let p = Self.lastPair, open.contains(where: { $0.id == p.from }), open.contains(where: { $0.id == p.to }) {
+            } else if let p = model.lastTransfer, open.contains(where: { $0.id == p.from }), open.contains(where: { $0.id == p.to }) {
                 (from, to) = p
             } else {
                 from = account.id
@@ -166,8 +164,13 @@ struct TransferMoneySheet: View {
 
     /// A saved account id, if that account is still open.
     private func setting(_ key: String) -> Int64? {
-        let id = (try? model.file?.setting(key: key)).flatMap { Int64($0) }
-        return open.first { $0.id == id }?.id
+        do {
+            let id = try model.file?.setting(key: key).flatMap { Int64($0) }
+            return open.first { $0.id == id }?.id
+        } catch {
+            self.error = AppModel.message(error)
+            return nil
+        }
     }
 
     /// The last one may have been closed since; then it's the first in the list.
