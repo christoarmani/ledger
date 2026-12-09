@@ -24,12 +24,6 @@ jobs:
         run: scripts/pre-commit --all
       - if: runner.os == 'macOS'
         run: mac/check.sh
-      # Compiles every Swift file of the app (check.sh compiles only the plain logic). Debug and this chip only:
-      # the hosted Xcode crashes compiling Release, which is why mac-release.yml runs on the xcode-27 runner.
-      - if: runner.os == 'macOS'
-        run: |
-          xcodebuild -project mac/Ledger.xcodeproj -scheme Ledger -configuration Debug -derivedDataPath mac/build \
-            -destination 'generic/platform=macOS' -quiet ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
       - if: runner.os == 'Windows'
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
@@ -37,5 +31,21 @@ jobs:
       - if: runner.os == 'Windows'
         run: dotnet test windows/Ledger.Tests
       # The whole WinUI app, as the release builds it.
+      # From bash, as the release does: from PowerShell 7, gen-bindings.ps1's Windows PowerShell can't load Get-FileHash.
       - if: runner.os == 'Windows'
+        shell: bash
         run: dotnet build windows/Ledger/Ledger.csproj -c Release -r win-x64 --self-contained true
+  mac-app:
+    # Compiles every Swift file of the app (check.sh compiles only the plain logic), on the release's Xcode:
+    # macos-latest's Xcode 26.6 crashes compiling the app, in Debug too.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      # The Swift bindings are gitignored, and xcodebuild wants them before its own script phase runs (as mac-release.yml).
+      - run: |
+          ARCHS="$(uname -m)" mac/build-core.sh
+          xcodebuild -project mac/Ledger.xcodeproj -scheme Ledger -configuration Debug -derivedDataPath mac/build \
+            -destination 'generic/platform=macOS' -quiet ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
