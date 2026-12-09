@@ -1,6 +1,9 @@
 # Card statement import (CSV) — plan
 
-Status: draft, rescoped by Chris 2026-12-06. Nothing built. Cards only (Amex, Capital One CSV); Navy Federal later.
+> History: built on 2026-12-06 (core `5a28b78`, Mac `626aef3`, Windows `27e3350` and `d053f60`). Kept as a record;
+> `docs/SPEC.md` (Import Statement) is the current description.
+
+Status when written: draft, rescoped by Chris 2026-12-06. Nothing built. Cards only (Amex, Capital One CSV); Navy Federal later.
 
 ## Goal
 Stop typing card entries. Drop a card's CSV on its account; Ledger adds every charge as a register

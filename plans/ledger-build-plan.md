@@ -2,7 +2,7 @@
 
 ## Status (updated 2026-12-04)
 
-**Milestone 1 (core + QIF import): done, except the parts below.** 90 core tests pass (`cargo test --workspace`); clippy is clean;
+**Milestone 1 (core + QIF import): done, except the parts below.** 118 core tests pass (`cargo test --workspace`, 2026-12-08); clippy is clean;
 no floats in `core/src`. Repo: https://github.com/christoarmani/ledger
 
 | Step | State |

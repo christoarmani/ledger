@@ -1,6 +1,8 @@
 # Bindings (plan step 1)
 
-The bindings surface is `core/src/ffi.rs` only. UniFFI is pinned to **0.32.0** because the C# generator,
+The bindings surface is `core/src/ffi.rs` (`LedgerFile` and most plain functions), plus the plain functions marked
+`#[uniffi::export]` where their rules live: `text.rs` (money, dates, suggestions, look-alike payees), `payees.rs` (`payee_fill`) and
+`schedules.rs` (`schedule_catch_up_count`, `schedule_due_from`). UniFFI is pinned to **0.32.0** because the C# generator,
 NordSecurity `uniffi-bindgen-cs` **v0.12.0+v0.32.0**, supports exactly that version. Upgrade both together.
 
 ## Mac (Swift) — verified 2026-12-01

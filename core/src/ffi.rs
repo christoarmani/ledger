@@ -1,4 +1,5 @@
-//! The only bindings surface (Swift via UniFFI, C# via uniffi-bindgen-cs).
+//! The bindings surface (Swift via UniFFI, C# via uniffi-bindgen-cs), with the plain functions exported in text.rs,
+//! payees.rs and schedules.rs (docs/BINDINGS.md).
 
 /// The core's money parser ("1,234.56", "(12.00)", "-5") for the apps' amount fields: cents, or None if not money.
 #[uniffi::export]
