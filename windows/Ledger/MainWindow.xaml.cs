@@ -401,6 +401,8 @@ public sealed partial class MainWindow : Window
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't restore", ex); Refresh(); return; }
         _jumpedTo = null;
         Main.Content = null; // nothing on screen is from this file any more
+        foreach (var w in _statements.Values.ToList()) w.Close(); // its lines were checked against the file before the restore
+        _statements.Clear();
         await RunDailyTasks();
         Refresh();
     }
@@ -466,6 +468,8 @@ public sealed partial class MainWindow : Window
         // Reconcile windows read the reconcile again (Undo, an edit in the register), except the one the change came from,
         // which keeps its scroll place and selection.
         foreach (var w in _reconciles.Values.ToList()) if (w != from) w.Reload(_file.Accounts().FirstOrDefault(a => a.Id == w.AccountId)?.Name);
+        // Import Statement reads the payee and category names again, keeping what was filled in.
+        foreach (var w in _statements.Values) w.Reload();
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
         // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).

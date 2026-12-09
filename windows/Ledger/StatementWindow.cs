@@ -75,6 +75,20 @@ sealed partial class StatementWindow : Window
 
     internal long AccountId => _accountId;
 
+    /// After a change made elsewhere (Manage, the register, Undo): the payee and category names are read again, so a name
+    /// made meanwhile is taken. The lines and what was filled in on them stay.
+    internal void Reload()
+    {
+        try
+        {
+            _payeeNames = [.. _file.Payees("").Select(p => p.Name)];
+            _names = new Names(_file);
+            _categories = _names.All(transfers: false);
+        }
+        catch (LedgerException) { return; } // the names read when the window opened stay
+        foreach (var r in _rows) ShowStatus(r);
+    }
+
     internal void BringToFront()
     {
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
