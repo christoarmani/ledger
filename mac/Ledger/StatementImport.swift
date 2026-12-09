@@ -179,8 +179,7 @@ struct StatementImportWindow: View {
         for r in rows {
             guard let cat = categoryIds[r.category.trimmed.lowercased()] else { error = "There’s no category named \(r.category.trimmed)."; return }
             var l = r.line
-            // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
-            l.payee = payeeNames.first { $0.caseInsensitiveCompare(r.payee.trimmed) == .orderedSame } ?? r.payee.trimmed
+            l.payee = r.payee.trimmed
             l.categoryId = cat
             lines.append(l)
         }

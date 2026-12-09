@@ -406,3 +406,26 @@ fn entries_after_the_statement_left_out_until_ticked() {
     l.toggle_cleared(late).unwrap();
     assert_eq!(l.reconcile_items(a).unwrap().len(), 2, "a ticked later entry still shows, so it can be unticked");
 }
+
+#[test]
+fn record_payment_finishes_and_pays_in_one_undo_step() {
+    let (_d, mut l, chk) = setup();
+    let card = l.create_account("Visa", AccountKind::Credit).unwrap();
+    let c1 = txn(&mut l, card, 3, -4_000);
+    l.start_reconcile(card, d(20), None, -4_000, None, None).unwrap();
+    l.toggle_cleared(c1).unwrap();
+    l.finish_reconcile_and_pay(card, false, chk, card, 4_000, d(25), "").unwrap();
+    assert!(l.reconcile_session(card).unwrap().is_none());
+    assert_eq!((l.ending_balance(card).unwrap(), l.ending_balance(chk).unwrap()), (0, -4_000));
+    assert_eq!(l.undo_label().unwrap().as_deref(), Some("Record Payment"));
+    // One Undo: the reconcile is open again and there is no transfer.
+    l.undo().unwrap();
+    assert!(l.reconcile_session(card).unwrap().is_some());
+    assert_eq!(l.transaction(c1).unwrap().cleared, Cleared::Cleared);
+    assert!(l.register(chk).unwrap().is_empty());
+    assert_eq!(l.ending_balance(card).unwrap(), -4_000);
+    // A bad amount changes nothing.
+    assert!(l.finish_reconcile_and_pay(card, false, chk, card, 0, d(25), "").is_err());
+    assert!(l.reconcile_session(card).unwrap().is_some());
+    l.check_consistency().unwrap();
+}

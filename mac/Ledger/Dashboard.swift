@@ -413,8 +413,7 @@ private struct DashboardCard: View {
         panel.nameFieldStringValue = card.title
         panel.allowedContentTypes = [.commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let csv = rows.map { $0.map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\""))\"" }.joined(separator: ",") }.joined(separator: "\n") + "\n"
-        do { try csv.write(to: url, atomically: true, encoding: .utf8) } catch { model.alert = AppModel.message(error) }
+        do { try writeCsv(path: url.path, rows: rows) } catch { model.alert = AppModel.message(error) }
     }
 }
 

@@ -336,6 +336,19 @@ fn create_mirror(t: &mut Tx, src: &Txn, s: &SplitInput, split_id: i64, multi: bo
 }
 
 /// Adds a transaction (and its transfer mirrors) inside an open write.
+/// Transfer Money's entry: `amount_cents` (positive) from `from` to `to`, with the payee `transfer_payee` gave.
+pub(crate) fn transfer_in(t: &mut Tx, from: i64, to: i64, amount_cents: i64, date: NaiveDate, memo: &str, payee: String) -> Result<i64> {
+    add_in(t, &TxnInput {
+        account_id: from,
+        date,
+        chk_no: "TXFR".into(),
+        payee,
+        memo: memo.into(),
+        cleared: Cleared::None,
+        splits: vec![SplitInput { transfer_account_id: Some(to), amount_cents: -amount_cents, ..Default::default() }],
+    })
+}
+
 pub(crate) fn add_in(t: &mut Tx, input: &TxnInput) -> Result<i64> {
     validate(t.conn(), input)?;
     let id = t.insert(
@@ -476,20 +489,17 @@ impl Ledger {
 
     /// Transfer Money dialog: moves `amount_cents` (positive) from one account to another.
     pub fn transfer_money(&mut self, from: i64, to: i64, amount_cents: i64, date: NaiveDate, memo: &str) -> Result<i64> {
+        let payee = self.transfer_payee(to, amount_cents)?;
+        self.mutate("Transfer Money", |t| transfer_in(t, from, to, amount_cents, date, memo, payee))
+    }
+
+    /// Checks a transfer's amount and gives its payee: the account paid, as Quicken's transfers show it ("Capital One"
+    /// over [Capital One]) (Chris, 2026-12-05).
+    pub(crate) fn transfer_payee(&self, to: i64, amount_cents: i64) -> Result<String> {
         if amount_cents <= 0 {
             return invalid("amount must be positive");
         }
-        // The payee is the account paid, as Quicken's transfers show it ("Capital One" over [Capital One]) (Chris, 2026-12-05).
-        let payee = self.account(to)?.name;
-        self.mutate("Transfer Money", |t| add_in(t, &TxnInput {
-            account_id: from,
-            date,
-            chk_no: "TXFR".into(),
-            payee,
-            memo: memo.into(),
-            cleared: Cleared::None,
-            splits: vec![SplitInput { transfer_account_id: Some(to), amount_cents: -amount_cents, ..Default::default() }],
-        }))
+        Ok(self.account(to)?.name)
     }
 
     // ---- queries ----

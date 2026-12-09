@@ -6,6 +6,12 @@ pub fn parse_money(text: String) -> Option<i64> {
     crate::Money::parse(&text).map(|m| m.0)
 }
 
+/// A Dashboard card's Export as CSV: the rows (the first is the header) with File > Export's quoting and formula guard.
+#[uniffi::export]
+pub fn write_csv(path: String, rows: Vec<Vec<String>>) -> Result<(), Error> {
+    crate::search::write_csv(Path::new(&path), &rows)
+}
+
 #[uniffi::export]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
@@ -217,6 +223,11 @@ impl LedgerFile {
     }
     pub fn finish_reconcile(&self, account_id: i64, create_adjustment: bool) -> Result<(), Error> {
         self.l().finish_reconcile(account_id, create_adjustment)
+    }
+    /// Record Payment after a card's reconcile: Done and the payment as one undo step.
+    #[allow(clippy::too_many_arguments)]
+    pub fn finish_reconcile_and_pay(&self, account_id: i64, create_adjustment: bool, from: i64, to: i64, amount_cents: i64, date: NaiveDate, memo: String) -> Result<i64, Error> {
+        self.l().finish_reconcile_and_pay(account_id, create_adjustment, from, to, amount_cents, date, &memo)
     }
     pub fn update_balance(&self, account_id: i64, date: NaiveDate, target_cents: i64) -> Result<Option<i64>, Error> {
         self.l().update_balance(account_id, date, target_cents)

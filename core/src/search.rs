@@ -106,9 +106,7 @@ impl Ledger {
              WHERE (?1 IS NULL OR t.account_id = ?1) AND t.date >= ?2 AND t.date <= ?3
              ORDER BY t.account_id, {REGISTER_ORDER}, s.id"
         ))?;
-        // Starts with a UTF-8 marker, or Excel shows "Café" as garbage.
-        let mut out = String::from("\u{feff}Date,Account,Chk #,Payee,Category,Memo,Amount,Clr\r\n");
-        let mut n = 0;
+        let mut out = vec![["Date", "Account", "Chk #", "Payee", "Category", "Memo", "Amount", "Clr"].map(String::from).to_vec()];
         let mut rows = st.query(params![account, from, to])?;
         while let Some(r) = rows.next()? {
             let date: NaiveDate = r.get(0)?;
@@ -123,7 +121,7 @@ impl Ledger {
                 "reconciled" => "R",
                 _ => "",
             };
-            let fields = [
+            out.push(vec![
                 date.format("%-m/%-d/%Y").to_string(),
                 names.get(&r.get(1)?).cloned().unwrap_or_default(),
                 r.get(2)?,
@@ -132,20 +130,29 @@ impl Ledger {
                 r.get(6)?,
                 format!("{}{}.{:02}", if cents < 0 { "-" } else { "" }, cents.unsigned_abs() / 100, cents.unsigned_abs() % 100),
                 clr.to_string(),
-            ];
-            let line: Vec<String> = fields.iter().map(|f| csv_field(f)).collect();
-            let _ = write!(out, "{}\r\n", line.join(","));
-            n += 1;
+            ]);
         }
-        std::fs::write(path, out)?;
-        Ok(n)
+        write_csv(path, &out)?;
+        Ok(out.len() - 1)
     }
 }
 
-/// RFC 4180: quote when needed, double inner quotes. A leading = + - @ is prefixed with ' so
-/// Excel doesn't run it as a formula. A leading - is escaped too, except in the Amount column.
+/// Writes rows as CSV for Excel and Numbers: a UTF-8 marker first (or Excel shows "Café" as garbage), CRLF lines.
+/// File > Export and a Dashboard card's Export as CSV.
+pub fn write_csv(path: &Path, rows: &[Vec<String>]) -> Result<()> {
+    let mut out = String::from("\u{feff}");
+    for r in rows {
+        let line: Vec<String> = r.iter().map(|f| csv_field(f)).collect();
+        let _ = write!(out, "{}\r\n", line.join(","));
+    }
+    std::fs::write(path, out)?;
+    Ok(())
+}
+
+/// RFC 4180: quote when needed, double inner quotes. A leading = + - @ tab or return is prefixed with ' so
+/// Excel doesn't run it as a formula. A leading - is left alone on an amount.
 fn csv_field(s: &str) -> String {
-    let s = if s.starts_with(['=', '+', '@', '-']) && Money::parse(s).is_none() { format!("'{s}") } else { s.to_string() };
+    let s = if s.starts_with(['=', '+', '@', '-', '\t', '\r']) && Money::parse(s).is_none() { format!("'{s}") } else { s.to_string() };
     if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {

@@ -4,7 +4,7 @@
 use crate::ledger::{invalid, Ledger, Result, Tx};
 use crate::register::{add_in, Cleared, SplitInput, TxnInput};
 use crate::Money;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::Path;
@@ -61,15 +61,16 @@ pub struct StatementPreview {
 
 /// Splits CSV text into records of fields, honouring "quoted, fields", "" inside quotes and line breaks inside quotes
 /// (Amex's export with extended details has them in its address column). Each record keeps its first line number;
-/// blank lines are dropped.
-fn records(text: &str) -> Vec<(usize, Vec<String>)> {
+/// blank lines and lines of only commas (left by a spreadsheet) are dropped. A quote still open at the end is an
+/// error with the line number its record started on.
+fn records(text: &str) -> std::result::Result<Vec<(usize, Vec<String>)>, usize> {
     let (mut out, mut rec, mut cur, mut quoted) = (vec![], vec![], String::new(), false);
     let (mut line, mut start) = (1, 1);
     let mut chars = text.chars().peekable();
     let mut end = |rec: &mut Vec<String>, cur: &mut String, start: usize| {
         rec.push(std::mem::take(cur));
         let r = std::mem::take(rec);
-        if !(r.len() == 1 && r[0].trim().is_empty()) {
+        if !r.iter().all(|f| f.trim().is_empty()) {
             out.push((start, r));
         }
     };
@@ -95,36 +96,46 @@ fn records(text: &str) -> Vec<(usize, Vec<String>)> {
             }
         }
     }
+    if quoted {
+        return Err(start);
+    }
     end(&mut rec, &mut cur, start);
-    out
+    Ok(out)
 }
 
 /// Reads an American Express (Date, Description, Amount: charge +) or Capital One (Transaction Date, Description,
-/// Debit, Credit) export, recognised by its header line.
+/// Debit, Credit) export, recognised by its header line. Other banks' layouts (Transaction Date with Amount, Date
+/// with Debit and Credit) are refused: their signs differ, so every amount would come in backwards.
 pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
-    let mut lines = records(text.trim_start_matches('\u{feff}')).into_iter();
+    let lines = records(text.trim_start_matches('\u{feff}')).or_else(|n| invalid(format!("Line {n} of the statement couldn’t be read.")))?;
+    let mut lines = lines.into_iter();
     let not_a_statement = "Ledger reads American Express and Capital One statements saved as CSV. This file isn’t one of those.";
     let Some((_, header)) = lines.next() else { return invalid(not_a_statement) };
     let names: Vec<String> = header.iter().map(|h| h.trim().to_lowercase()).collect();
     let col = |n: &str| names.iter().position(|h| h == n);
-    let date = col("transaction date").or_else(|| col("date"));
-    let desc = col("description");
-    let (amount, debit, credit) = (col("amount"), col("debit"), col("credit"));
-    let (Some(date), Some(desc)) = (date, desc) else { return invalid(not_a_statement) };
-    if amount.is_none() && (debit.is_none() || credit.is_none()) {
-        return invalid(not_a_statement);
-    }
+    let Some(desc) = col("description") else { return invalid(not_a_statement) };
+    // (date column, Amex's Amount or Capital One's Debit and Credit)
+    let (date, amount, debit_credit) = match (col("date"), col("amount"), col("transaction date"), col("debit"), col("credit")) {
+        (Some(d), Some(a), None, None, None) => (d, Some(a), None),
+        (None, None, Some(d), Some(dr), Some(cr)) => (d, None, Some((dr, cr))),
+        _ => return invalid(not_a_statement),
+    };
     let mut out = vec![];
     for (n, f) in lines {
         let bad = || invalid(format!("Line {n} of the statement couldn’t be read."));
         let get = |c: usize| f.get(c).map(|s| s.trim()).unwrap_or("");
         let money = |s: &str| if s.is_empty() { Some(0) } else { Money::parse(s).map(|m| m.0) };
-        let Some(d) = NaiveDate::parse_from_str(get(date), "%m/%d/%Y").or_else(|_| NaiveDate::parse_from_str(get(date), "%Y-%m-%d")).ok() else {
+        // A two-digit year ("10/15/26") is refused, as typed dates outside 1900–9999 are (text.rs).
+        let Some(d) = NaiveDate::parse_from_str(get(date), "%m/%d/%Y")
+            .or_else(|_| NaiveDate::parse_from_str(get(date), "%Y-%m-%d"))
+            .ok()
+            .filter(|d| (1900..=9999).contains(&d.year()))
+        else {
             return bad();
         };
-        let cents = match (amount, debit, credit) {
-            (Some(a), _, _) => money(get(a)).map(|c| -c),
-            (_, Some(dr), Some(cr)) => money(get(dr)).zip(money(get(cr))).map(|(dr, cr)| cr - dr),
+        let cents = match (amount, debit_credit) {
+            (Some(a), _) if !get(a).is_empty() => money(get(a)).map(|c| -c),
+            (_, Some((dr, cr))) if !(get(dr).is_empty() && get(cr).is_empty()) => money(get(dr)).zip(money(get(cr))).map(|(dr, cr)| cr - dr),
             _ => None,
         };
         let Some(cents) = cents else { return bad() };
@@ -256,7 +267,8 @@ impl Ledger {
                 if before >= l.occurrence as i64 {
                     return invalid("Some of these lines were imported meanwhile. Close this window and import the statement again.");
                 }
-                let payee = l.payee.trim().to_string();
+                // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
+                let payee = existing_payee(t.conn(), l.payee.trim())?.unwrap_or_else(|| l.payee.trim().to_string());
                 add_in(
                     t,
                     &TxnInput {
@@ -297,6 +309,17 @@ impl Ledger {
             }
         })
     }
+}
+
+/// The memorized payee named `name`, matched exactly, else ignoring capitals (accents too), as `payee_defaults` does.
+fn existing_payee(c: &Connection, name: &str) -> Result<Option<String>> {
+    if c.query_row("SELECT 1 FROM payees WHERE name = ?1", [name], |_| Ok(())).optional()?.is_some() {
+        return Ok(Some(name.to_string()));
+    }
+    let folded = name.to_lowercase();
+    let mut st = c.prepare_cached("SELECT name FROM payees")?;
+    let names = st.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(names.into_iter().find(|n| n.to_lowercase() == folded))
 }
 
 /// Saves (or moves) `bank_name`'s link to the memorized payee `payee`. One bank name, one payee.
@@ -351,10 +374,11 @@ mod tests {
 
     #[test]
     fn reads_quoted_fields_and_line_breaks() {
-        let r = records("Date,Description\r\n\n10/01/2026,\"ACME, INC \"\"WEST\"\"\"\n10/02/2026,\"1 MAIN ST\nTOWN\"\n10/03/2026,X");
+        let r = records("Date,Description\r\n\n10/01/2026,\"ACME, INC \"\"WEST\"\"\"\n10/02/2026,\"1 MAIN ST\nTOWN\"\n,,\n10/03/2026,X").unwrap();
         let lines: Vec<usize> = r.iter().map(|x| x.0).collect();
-        assert_eq!(lines, [1, 3, 4, 6], "line numbers for the error message, a quoted break counted");
+        assert_eq!(lines, [1, 3, 4, 7], "line numbers for the error message, a quoted break counted, the commas-only line dropped");
         assert_eq!(r[1].1, ["10/01/2026", r#"ACME, INC "WEST""#]);
         assert_eq!(r[2].1, ["10/02/2026", "1 MAIN ST\nTOWN"]);
+        assert_eq!(records("Date,Description\n10/01/2026,X\n10/02/2026,\"OPEN\n10/03/2026,Y"), Err(3), "a quote left open");
     }
 }
