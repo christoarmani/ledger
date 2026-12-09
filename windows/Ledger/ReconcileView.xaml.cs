@@ -217,7 +217,8 @@ public sealed partial class ReconcileView : UserControl
 
     async void Done_Click(object sender, RoutedEventArgs e)
     {
-        if (_status is not { } s) return;
+        // A question open in another window: the payment couldn't be asked, so nothing happens until it is answered.
+        if (_status is not { } s || Dialog.IsOpen) return;
         var adjust = false;
         if (s.DifferenceCents != 0)
         {
