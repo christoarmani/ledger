@@ -28,14 +28,14 @@ exported (Windows never called it). These behaviours changed, and Windows gets t
 These have no commit naming them, so the round 3 hand-off plans stay unmarked until each is confirmed here. Write "confirmed" or
 what was wrong beside each, in the commit that confirms them.
 
-| # | Check on the PC |
-|---|---|
-| W3-1 | Settings > Back Up Now: the sidebar and Settings show today's date and the time you clicked. |
-| W3-10 | In Checking, pay the card with Transfer Money: the row shows the card's name as payee, not "Transfer Money". |
-| W3-14 | Type a full category name, click it in the list: the list closes. |
-| W3-15 | In the Date box press End, then Home, type 9: it lands before the date. |
-| W3-19 | A week with −150.00 income among 3,500.00 weeks: no "−$5K" label, the axis runs $0 to $8K and the small bar shows just under $0. |
-| W3-20 | Point at a −150.00 week on Income & Expense: the box reads Income −$150.00 and goes when the pointer leaves. |
+| # | Check on the PC | On the PC (2026-12-09) |
+|---|---|---|
+| W3-1 | Settings > Back Up Now: the sidebar and Settings show today's date and the time you clicked. | Not as described. The time is recorded (Settings reads “Last automatic backup 12/9/2026 at 6:40 AM”), but only after leaving Settings and coming back: Back Up Now doesn't read the page again, so it still said “No automatic backup yet”. The sidebar shows only problems, so it never shows a date. The label says “automatic” for a Back Up Now copy. |
+| W3-10 | In Checking, pay the card with Transfer Money: the row shows the card's name as payee, not "Transfer Money". | Confirmed: the row's payee is Visa, its category [Visa]. |
+| W3-14 | Type a full category name, click it in the list: the list closes. | Confirmed. |
+| W3-15 | In the Date box press End, then Home, type 9: it lands before the date. | Confirmed: “9” lands before “12/9/2026”. |
+| W3-19 | A week with −150.00 income among 3,500.00 weeks: no "−$5K" label, the axis runs $0 to $8K and the small bar shows just under $0. | Confirmed: no “−$5K” label, the −150.00 bar shows just under $0. The axis runs $0 to $4K, not $8K: with 3,500.00 weeks the rule (steps of 1, 2 or 5 × 10ⁿ, about 4 of them) gives $1K steps. |
+| W3-20 | Point at a −150.00 week on Income & Expense: the box reads Income −$150.00 and goes when the pointer leaves. | Confirmed: “Week of Nov 12, Income −$150.00, Expense −$20.00”; it goes when the pointer leaves. |
 
 ## 2. Steps (Windows app)
 
