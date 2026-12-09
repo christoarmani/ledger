@@ -158,6 +158,9 @@ sealed partial class TransferMoneyDialog : Dialog
     /// The last transfer's From and To, so a batch of them needs no picking. In memory only: a restart forgets it.
     static (long From, long To)? _lastPair;
 
+    /// Another file was opened: its accounts aren't the ones remembered.
+    internal static void Forget() => _lastPair = null;
+
     /// The new entry's id in the From account, set after a transfer.
     internal long? Made { get; private set; }
     /// The reconcile was finished here (Pay <card>), even if the transfer then failed.

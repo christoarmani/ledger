@@ -192,6 +192,9 @@ public sealed partial class MainWindow : Window
         _file = file;
         _shown = null;
         _jumpedTo = null;
+        // Transfer Money's last From, To and date, and a new entry's date, were the other file's (the Mac since R3-15).
+        TransferMoneyDialog.Forget();
+        AccountView.LastNewDate = null;
         Nav.SelectedItem = null;
         Prefs.LastFile = file.Path();
         Prefs.Save();
