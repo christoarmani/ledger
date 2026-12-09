@@ -12,7 +12,7 @@ namespace Ledger;
 /// Scheduled, Payees and Categories: lists that change a few times a year, kept out of the accounts sidebar in a window of
 /// their own, opened from the Manage menu (Chris, 2026-12-04; like ManageView in mac/Ledger/MainView.swift). A fixed list on
 /// the left, as in Windows Settings. There is one, for the open file; the main window closes it with the file.
-sealed partial class ManageWindow : Window
+sealed partial class ManageWindow : ExtraWindow
 {
     internal const string Scheduled = "scheduled", Payees = "payees", Categories = "categories";
 
@@ -22,26 +22,15 @@ sealed partial class ManageWindow : Window
     readonly NavigationView _nav;
     readonly ContentControl _page = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     readonly InfoBar _notice = new() { Severity = InfoBarSeverity.Success, ActionButton = new Button() };
-    Prefs Prefs => App.Current!.Prefs;
 
     /// `changed` runs after each change made here; `undo` is Edit > Undo; `goTo` shows an entry in the main window's register.
     /// `scale` is the main window's, for the first size.
     internal ManageWindow(LedgerFile file, Action changed, Action undo, Action<long, long> goTo, double scale)
+        : base("Manage")
     {
         _file = file;
         _changed = changed;
         _goTo = goTo;
-        SystemBackdrop = new MicaBackdrop();
-        ExtendsContentIntoTitleBar = true;
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico");
-        AppWindow.SetIcon(icon);
-        Title = AppWindow.Title = "Manage";
-        var bar = new TitleBar
-        {
-            Title = "Manage",
-            IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) },
-        };
 
         _nav = new NavigationView
         {
@@ -62,23 +51,12 @@ sealed partial class ManageWindow : Window
         _nav.Content = main;
 
         var root = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
-        root.Children.Add(bar);
+        root.Children.Add(Bar);
         Grid.SetRow(_nav, 1);
         root.Children.Add(_nav);
-        // Every digit the same width, so amounts line up, as in the main window.
-        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(root, FontNumeralAlignment.Tabular);
-        // Edit > Undo is in the main window's menu; Ctrl+Z works here too (a text box takes it first for its own typing).
-        var ctrlZ = new KeyboardAccelerator { Modifiers = VirtualKeyModifiers.Control, Key = VirtualKey.Z };
-        ctrlZ.Invoked += (_, e) => { e.Handled = true; undo(); };
-        root.KeyboardAccelerators.Add(ctrlZ);
-        Content = root;
-        SetTitleBar(bar);
-
+        // Where it was last closed; the first time 1100 × 640 (wide enough for Scheduled's columns), and Windows chooses where.
+        Use(root, undo, scale, Prefs.ManageWindow, (1100, 640), (640, 420), p => Prefs.ManageWindow = p);
         Notice.Attach(this, _notice, resize => resize());
-        Place(scale);
-        // An open dialog here would never answer if the window went, and every later dialog would be refused.
-        AppWindow.Closing += (_, e) => e.Cancel = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot).Any(p => p.Child is ContentDialog);
-        Closed += (_, _) => SavePlace();
     }
 
     /// Opens at a page, or brings the window forward at it.
@@ -102,22 +80,5 @@ sealed partial class ManageWindow : Window
     internal void Rebuild()
     {
         if ((_nav.SelectedItem as NavigationViewItem)?.Tag is string page) Show(page);
-    }
-
-    // ---- Size and place ----
-
-    WindowPlacer _place = null!;
-
-    /// Where it was last closed; the first time 1100 × 640 (wide enough for Scheduled's columns), and Windows chooses where.
-    void Place(double scale)
-    {
-        _place = new WindowPlacer(AppWindow, Prefs.ManageWindow, new Windows.Graphics.SizeInt32((int)(1100 * scale), (int)(640 * scale)));
-        if (AppWindow.Presenter is OverlappedPresenter o) { o.PreferredMinimumWidth = (int)(640 * scale); o.PreferredMinimumHeight = (int)(420 * scale); }
-    }
-
-    void SavePlace()
-    {
-        Prefs.ManageWindow = _place.Place;
-        Prefs.Save();
     }
 }

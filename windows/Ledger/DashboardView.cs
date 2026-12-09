@@ -34,7 +34,7 @@ sealed partial class DashboardView : UserControl, IFilePage
     {
         File = file;
         _window = window;
-        var title = new TextBlock { Text = "Dashboard", Style = (Style)Application.Current.Resources["TitleTextBlockStyle"], VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = "Dashboard", Style = TextStyles.Get("TitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center };
         var customize = new Button
         {
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new FontIcon { Glyph = "", FontSize = 16 }, new TextBlock { Text = "Customize…" } } },
@@ -128,8 +128,8 @@ sealed partial class DashboardView : UserControl, IFilePage
     internal static StackPanel Empty(string glyph, string title, string message, (string Text, Action Click)? action = null)
     {
         var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 4, Padding = new Thickness(24) };
-        panel.Children.Add(new FontIcon { Glyph = glyph, FontSize = 36, Foreground = Brush("TextFillColorTertiaryBrush"), Margin = new Thickness(0, 0, 0, 8) });
-        panel.Children.Add(new TextBlock { Text = title, Style = StyleOf("BodyStrongTextBlockStyle"), HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new FontIcon { Glyph = glyph, FontSize = 36, Foreground = TextStyles.Brush("TextFillColorTertiaryBrush"), Margin = new Thickness(0, 0, 0, 8) });
+        panel.Children.Add(new TextBlock { Text = title, Style = TextStyles.Get("BodyStrongTextBlockStyle"), HorizontalAlignment = HorizontalAlignment.Center });
         panel.Children.Add(new TextBlock { Text = message, Style = TextStyles.SecondaryCaption, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 });
         if (action is { } a)
         {
@@ -140,8 +140,6 @@ sealed partial class DashboardView : UserControl, IFilePage
         return panel;
     }
 
-    internal static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
-    internal static Style StyleOf(string key) => (Style)Application.Current.Resources[key];
 }
 
 /// One card: header (title, summary, period, options) over its figures, a chart, a list or the empty state.
@@ -194,14 +192,14 @@ sealed class DashboardCard
         more.Flyout = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight, Items = { add, new MenuFlyoutSeparator(), _export, new MenuFlyoutSeparator(), customize, hide } };
 
         var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        heading.Children.Add(new TextBlock { Text = title, Style = DashboardView.StyleOf("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis });
+        heading.Children.Add(new TextBlock { Text = title, Style = TextStyles.Get("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis });
         heading.Children.Add(_summary);
         var header = new Grid
         {
             ColumnSpacing = 8,
             Padding = new Thickness(16, 12, 8, 12),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            BorderBrush = DashboardView.Brush("DividerStrokeColorDefaultBrush"),
+            BorderBrush = TextStyles.Brush("DividerStrokeColorDefaultBrush"),
             ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto } },
         };
         Grid.SetColumn(_period, 1);
@@ -220,8 +218,8 @@ sealed class DashboardCard
             Height = 352,
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
-            BorderBrush = DashboardView.Brush("CardStrokeColorDefaultBrush"),
-            Background = DashboardView.Brush("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = TextStyles.Brush("CardStrokeColorDefaultBrush"),
+            Background = TextStyles.Brush("CardBackgroundFillColorDefaultBrush"),
             Child = layout,
         };
         AutomationProperties.SetName(Root, title);
@@ -298,10 +296,10 @@ sealed class DashboardCard
     static readonly Color Expense = Rgb(0xF7630C);
     static readonly Color Purple = Rgb(0xB146C2);
     static Color Rgb(int rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-    static Color Accent => ((SolidColorBrush)DashboardView.Brush("AccentFillColorDefaultBrush")).Color;
-    static Color Good => ((SolidColorBrush)DashboardView.Brush("SystemFillColorSuccessBrush")).Color;
-    static Color Bad => ((SolidColorBrush)DashboardView.Brush("SystemFillColorCriticalBrush")).Color;
-    static Color Text => ((SolidColorBrush)DashboardView.Brush("TextFillColorPrimaryBrush")).Color;
+    static Color Accent => ((SolidColorBrush)TextStyles.Brush("AccentFillColorDefaultBrush")).Color;
+    static Color Good => ((SolidColorBrush)TextStyles.Brush("SystemFillColorSuccessBrush")).Color;
+    static Color Bad => ((SolidColorBrush)TextStyles.Brush("SystemFillColorCriticalBrush")).Color;
+    static Color Text => ((SolidColorBrush)TextStyles.Brush("TextFillColorPrimaryBrush")).Color;
     static SolidColorBrush Fill(Color c, double alpha = 1) => new(Color.FromArgb((byte)(c.A * alpha), c.R, c.G, c.B));
 
     static TextBlock Figure(string text, Style? style = null) => new() { Text = text, Style = style, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -336,7 +334,7 @@ sealed class DashboardCard
         table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         foreach (var (text, col) in new[] { ("Category", 0), ("Count", 1), ("Value", 2), ("Percent", 3) })
             Cell(new TextBlock { Text = text, Style = TextStyles.SecondaryCaption, HorizontalAlignment = col == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, 6) }, 0, col);
-        var line = new Border { Height = 1, Background = DashboardView.Brush("DividerStrokeColorDefaultBrush"), VerticalAlignment = VerticalAlignment.Bottom };
+        var line = new Border { Height = 1, Background = TextStyles.Brush("DividerStrokeColorDefaultBrush"), VerticalAlignment = VerticalAlignment.Bottom };
         Grid.SetColumnSpan(line, 4);
         Cell(line, 0, 0);
         for (var i = 0; i < slices.Count; i++)
@@ -381,7 +379,7 @@ sealed class DashboardCard
             start += sweep;
         }
         var label = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        label.Children.Add(new TextBlock { Text = middle, Style = DashboardView.StyleOf("BodyStrongTextBlockStyle"), HorizontalAlignment = HorizontalAlignment.Center });
+        label.Children.Add(new TextBlock { Text = middle, Style = TextStyles.Get("BodyStrongTextBlockStyle"), HorizontalAlignment = HorizontalAlignment.Center });
         label.Children.Add(new TextBlock { Text = "spent", Style = TextStyles.SecondaryCaption, HorizontalAlignment = HorizontalAlignment.Center });
         var grid = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, Children = { canvas, label } };
         AutomationProperties.SetName(grid, "Donut chart of spending by category");
@@ -422,7 +420,7 @@ sealed class DashboardCard
             for (var v = first; v <= hi + step / 2; v += step)
             {
                 var y = Y(v);
-                canvas.Children.Add(new Line { X1 = left, X2 = left + w, Y1 = y, Y2 = y, StrokeThickness = 1, Stroke = DashboardView.Brush(Math.Abs(v) < step / 2 ? "TextFillColorTertiaryBrush" : "DividerStrokeColorDefaultBrush") });
+                canvas.Children.Add(new Line { X1 = left, X2 = left + w, Y1 = y, Y2 = y, StrokeThickness = 1, Stroke = TextStyles.Brush(Math.Abs(v) < step / 2 ? "TextFillColorTertiaryBrush" : "DividerStrokeColorDefaultBrush") });
                 var label = new TextBlock { Text = Dash.AxisMoney(v), Style = TextStyles.SecondaryCaption, Width = left - 8, TextAlignment = TextAlignment.Right };
                 Canvas.SetTop(label, y - 8);
                 canvas.Children.Add(label);
@@ -518,7 +516,7 @@ sealed class DashboardCard
     static void HoverAmounts(Canvas canvas, double left, double top, double w, double h, MonthFlow[] months, bool weekly)
     {
         var slot = w / months.Length;
-        var rule = new Rectangle { Width = 1, Height = h, Fill = DashboardView.Brush("DividerStrokeColorDefaultBrush"), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        var rule = new Rectangle { Width = 1, Height = h, Fill = TextStyles.Brush("DividerStrokeColorDefaultBrush"), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         Canvas.SetTop(rule, top);
         var title = new TextBlock { Style = TextStyles.SecondaryCaption };
         var income = new TextBlock { FontSize = 12 };
@@ -526,7 +524,7 @@ sealed class DashboardCard
         var tip = new Border
         {
             Padding = new Thickness(8, 6, 8, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
-            Background = DashboardView.Brush("SolidBackgroundFillColorTertiaryBrush"), BorderBrush = DashboardView.Brush("SurfaceStrokeColorFlyoutBrush"),
+            Background = TextStyles.Brush("SolidBackgroundFillColorTertiaryBrush"), BorderBrush = TextStyles.Brush("SurfaceStrokeColorFlyoutBrush"),
             Child = new StackPanel { Spacing = 2, Children = { title, income, expense } },
             Visibility = Visibility.Collapsed, IsHitTestVisible = false,
         };
@@ -621,9 +619,9 @@ sealed class DashboardCard
             var track = new Grid
             {
                 Height = 4, CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Center,
-                Background = DashboardView.Brush("ControlStrongFillColorDisabledBrush"),
+                Background = TextStyles.Brush("ControlStrongFillColorDisabledBrush"),
                 ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) }, new ColumnDefinition { Width = new GridLength(1 - share, GridUnitType.Star) } },
-                Children = { new Border { CornerRadius = new CornerRadius(2), Background = DashboardView.Brush("AccentFillColorDefaultBrush") } },
+                Children = { new Border { CornerRadius = new CornerRadius(2), Background = TextStyles.Brush("AccentFillColorDefaultBrush") } },
             };
             var amount = Figure(Dash.Dollars(r.Cents));
             Grid.SetColumn(track, 1);

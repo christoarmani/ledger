@@ -44,10 +44,8 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico");
-        AppWindow.SetIcon(icon);
-        // Our own title bar draws no icon unless it is given one.
-        Bar.IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) };
+        AppWindow.SetIcon(ExtraWindow.Icon);
+        Bar.IconSource = ExtraWindow.IconSource();
         PlaceWindow();
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
@@ -862,7 +860,7 @@ public sealed partial class MainWindow : Window
             list.Children.Add(new TextBlock
             {
                 Text = AccountTypes.First(t => t.Kind == kind).Text,
-                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Style = TextStyles.Get("BodyStrongTextBlockStyle"),
                 Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 4),
             });
             foreach (var a in group)
