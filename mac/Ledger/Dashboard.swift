@@ -284,6 +284,10 @@ private struct DashboardCard: View {
 
     private func load() {
         guard let file = model.file else { data = nil; return }
+        #if DEBUG
+        let started = Date()
+        defer { print(String(format: "dashboard: %@ loaded in %.0f ms", card.rawValue, Date().timeIntervalSince(started) * 1000)) }
+        #endif
         let (from, to) = period.range()
         let f = iso(from), t = iso(to)
         do {
