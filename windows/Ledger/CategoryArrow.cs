@@ -11,19 +11,20 @@ namespace Ledger;
 /// the box's suggestion list stays for typing.
 static class CategoryArrow
 {
-    /// `all` is read each time the list opens.
-    internal static void Add(AutoSuggestBox box, Func<List<string>> all)
+    /// `all` is read each time the list opens. `picked` runs after a name is picked from the list: the box's own TextChanged
+    /// calls that a programmatic change, not one made by hand.
+    internal static void Add(AutoSuggestBox box, Func<List<string>> all, Action? picked = null)
     {
         box.QueryIcon = new FontIcon { Glyph = "\uE70D", FontSize = 12 };
         box.QuerySubmitted += (_, e) =>
         {
             // Enter comes here too, and it isn't a request for the list.
             var enter = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Enter).HasFlag(CoreVirtualKeyStates.Down);
-            if (e.ChosenSuggestion is null && !enter) Open(box, all());
+            if (e.ChosenSuggestion is null && !enter) Open(box, all(), picked);
         };
     }
 
-    static void Open(AutoSuggestBox box, List<string> all)
+    static void Open(AutoSuggestBox box, List<string> all, Action? picked)
     {
         // The register's box can be narrower than its names.
         var list = new ListView { ItemsSource = all, SelectedItem = all.Find(n => n == box.Text), IsItemClickEnabled = true, Width = Math.Max(240, box.ActualWidth), MaxHeight = 300 };
@@ -37,7 +38,7 @@ static class CategoryArrow
         var flush = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Application.Current.Resources["DefaultFlyoutPresenterStyle"] };
         flush.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         var flyout = new Flyout { Content = list, FlyoutPresenterStyle = flush, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        list.ItemClick += (_, e) => { box.Text = (string)e.ClickedItem; flyout.Hide(); };
+        list.ItemClick += (_, e) => { box.Text = (string)e.ClickedItem; picked?.Invoke(); flyout.Hide(); };
         list.Loaded += (_, _) => { if (list.SelectedItem is { } now) list.ScrollIntoView(now); };
         flyout.Closed += (_, _) => box.Focus(FocusState.Programmatic); // Tab goes on from here
         flyout.ShowAt(box);

@@ -191,7 +191,7 @@ sealed partial class StatementWindow : Window
         AutomationProperties.SetName(row.Category, $"Category for {line.BankName}");
         Typeahead.Add(row.Payee, q => Typeahead.Suggest(_payeeNames, q));
         Typeahead.Add(row.Category, q => Names.Matching(_categories, q), parts: true);
-        CategoryArrow.Add(row.Category, () => _categories);
+        CategoryArrow.Add(row.Category, () => _categories, () => row.Auto = false); // picked by hand, so a new payee keeps it
         row.Payee.TextChanged += (_, _) =>
         {
             // The payee's one category, or blank to pick; a category typed by hand stays.
