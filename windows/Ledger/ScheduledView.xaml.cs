@@ -180,7 +180,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
             var month = new DateOnly(_pickYear, i + 1, 1);
             var b = new Button { Content = Format.Month(month, "MMM"), HorizontalAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(b, Format.Month(month));
-            if (month == _month) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            if (month == _month) b.Style = TextStyles.Get("AccentButtonStyle");
             b.Click += (_, _) => { MonthFlyout.Hide(); _month = month; Reload(); };
             Grid.SetRow(b, i / 4);
             Grid.SetColumn(b, i % 4);

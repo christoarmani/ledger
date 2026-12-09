@@ -32,6 +32,8 @@ public sealed partial class MainWindow : Window
     bool _pageIsOld;
     /// This window is the one in front.
     bool _isActive;
+    /// Reconcile changed the file: the page is read again when this window is next in front, not on every tick (R3-W8).
+    bool _readOnActivate;
     Prefs Prefs => App.Current!.Prefs;
     XamlRoot Root => Content.XamlRoot;
 
@@ -42,10 +44,8 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico");
-        AppWindow.SetIcon(icon);
-        // Our own title bar draws no icon unless it is given one.
-        Bar.IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) };
+        AppWindow.SetIcon(ExtraWindow.Icon);
+        Bar.IconSource = ExtraWindow.IconSource();
         PlaceWindow();
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
@@ -93,13 +93,20 @@ public sealed partial class MainWindow : Window
             }
             // Nobody asked to leave the page, so a half-typed entry or an open dialog isn't disturbed: the page is read again after it.
             // Without the cursor unless this window is in front: taking it would bring the window over Manage (R2-W4).
-            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh(focus: _isActive);
+            // After Reconcile's ticks it waits until this window is in front again (R3-W8).
+            if (_pageIsOld && (_isActive || !_readOnActivate) && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh(focus: _isActive);
         };
         _dateTimer.Start();
-        Activated += (_, e) => _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
+        Activated += (_, e) =>
+        {
+            _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (!_isActive || !_readOnActivate) return;
+            _readOnActivate = false;
+            if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
+        };
         // The X, Alt+F4 and the taskbar. Close() itself doesn't come here.
         AppWindow.Closing += (_, e) => e.Cancel = !MayCloseNow();
-        Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); SavePlace(); };
+        Closed += (_, _) => { _dateTimer.Stop(); CloseManage(); _file?.Dispose(); _file = null; SavePlace(); };
     }
 
     WindowPlacer _place = null!;
@@ -192,6 +199,9 @@ public sealed partial class MainWindow : Window
         _file = file;
         _shown = null;
         _jumpedTo = null;
+        // Transfer Money's last From, To and date, and a new entry's date, were the other file's (the Mac since R3-15).
+        TransferMoneyDialog.Forget();
+        AccountView.LastNewDate = null;
         Nav.SelectedItem = null;
         Prefs.LastFile = file.Path();
         Prefs.Save();
@@ -300,12 +310,14 @@ public sealed partial class MainWindow : Window
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
-        if (Dialog.IsOpen || !await MayLeave()) return;
+        if (Dialog.IsOpen) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
         if (IsOpenFile(result.Path)) return;
         if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
+        // Asked once a file is picked, so cancelling the picker leaves a half-typed entry alone.
+        if (!await MayLeave()) return;
         try { await Use(LedgerFile.Open(result.Path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't open this file", ex); }
     }
@@ -378,7 +390,7 @@ public sealed partial class MainWindow : Window
     /// The core copies the current file aside first. Entries due since the backup are then made again.
     internal async void Restore_Click(object sender, RoutedEventArgs e)
     {
-        if (_file is null || !await MayLeave()) return;
+        if (_file is null) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Restore" };
         // A sleeping network drive isn't waited for: the picker then starts where it last was.
         if (_file.Setting("backup.folder") is { } folder)
@@ -393,6 +405,8 @@ public sealed partial class MainWindow : Window
             await Dialogs.Message(Root, "Pick a backup", "That's the file you have open.");
             return;
         }
+        // Asked once a backup is picked, so cancelling the picker leaves a half-typed entry alone.
+        if (!await MayLeave() || _file is null) return;
         var name = Path.GetFileNameWithoutExtension(_file.Path());
         if (!await Dialogs.Confirm(Root, $"Restore from “{Path.GetFileName(result.Path)}”?",
             $"This replaces everything in {name}. Your current file is copied beside it first (“{name} before-restore …”), so you can go back to it.", "Restore")) return;
@@ -401,11 +415,13 @@ public sealed partial class MainWindow : Window
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't restore", ex); Refresh(); return; }
         _jumpedTo = null;
         Main.Content = null; // nothing on screen is from this file any more
+        foreach (var w in _statements.Values.ToList()) w.Close(); // its lines were checked against the file before the restore
+        _statements.Clear();
         await RunDailyTasks();
         Refresh();
     }
 
-    bool IsOpenFile(string path) => string.Equals(path, _file?.Path(), StringComparison.OrdinalIgnoreCase);
+    internal bool IsOpenFile(string path) => string.Equals(path, _file?.Path(), StringComparison.OrdinalIgnoreCase);
 
     /// Warns when the file is in a synced folder. True to go ahead.
     async Task<bool> SyncedFolderOk(string path, string goAhead) =>
@@ -466,6 +482,8 @@ public sealed partial class MainWindow : Window
         // Reconcile windows read the reconcile again (Undo, an edit in the register), except the one the change came from,
         // which keeps its scroll place and selection.
         foreach (var w in _reconciles.Values.ToList()) if (w != from) w.Reload(_file.Accounts().FirstOrDefault(a => a.Id == w.AccountId)?.Name);
+        // Import Statement reads the payee and category names again, keeping what was filled in.
+        foreach (var w in _statements.Values) w.Reload();
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
         // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).
@@ -651,7 +669,12 @@ public sealed partial class MainWindow : Window
     internal async void ImportStatement(long accountId, string? path = null)
     {
         if (_file is not { } file || file.Accounts().FirstOrDefault(a => a.Id == accountId) is not { Kind: AccountKind.Credit, Closed: false } card) return;
-        if (_statements.TryGetValue(accountId, out var open)) { open.BringToFront(); return; }
+        if (_statements.TryGetValue(accountId, out var open))
+        {
+            open.BringToFront();
+            if (path is not null && !string.Equals(path, open.Path, StringComparison.OrdinalIgnoreCase)) open.DroppedAnother(path);
+            return;
+        }
         if (path is null)
         {
             var picker = new FileOpenPicker(AppWindow.Id) { Title = "Choose the Card Statement (CSV)", CommitButtonText = "Choose" };
@@ -692,11 +715,13 @@ public sealed partial class MainWindow : Window
         w.BringToFront();
     }
 
-    /// A tick, Mark All, Done…: the sidebar and the register change, and the Reconcile window stays in front.
+    /// A tick, Mark All, Done…: the sidebar changes at once and the page behind when this window is next in front: reading a
+    /// 50,000-entry register or the Dashboard again took 150–180 ms a tick (R3-W8). The Reconcile window stays in front.
     void ReconcileChanged(ReconcileWindow? from)
     {
         _pageIsOld = true;
-        Refresh(reloadView: Main.Content is not AccountView { IsChanged: true }, focus: false, from: from);
+        _readOnActivate = true;
+        Refresh(reloadView: false, focus: false, from: from);
     }
 
     /// Reconcile's Show in Register and Edit…: the register is in this window, so it comes forward, asking about a
@@ -839,7 +864,7 @@ public sealed partial class MainWindow : Window
             list.Children.Add(new TextBlock
             {
                 Text = AccountTypes.First(t => t.Kind == kind).Text,
-                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Style = TextStyles.Get("BodyStrongTextBlockStyle"),
                 Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 4),
             });
             foreach (var a in group)
@@ -929,6 +954,8 @@ public sealed partial class MainWindow : Window
     bool MayCloseNow()
     {
         if (_importing) { BringToFront(); return false; }
+        // A question open in another window (Reconcile's adjustment, Manage) would go unanswered: nothing happens until it is.
+        if (Dialog.IsOpen) return false;
         var leave = MayLeave();
         if (leave.IsCompletedSuccessfully && leave.Result) return true;
         AskThenClose(leave);
@@ -1006,6 +1033,7 @@ public sealed partial class MainWindow : Window
         SetMinimumSize();
         _manage?.Rebuild();
         foreach (var w in _reconciles.Values) w.Rebuild();
+        foreach (var w in _statements.Values) w.Resize();
         if (_shown is not { } tag || Main.Content is SettingsView) return;
         Main.Content = null; // column widths are read once, so nothing on screen is kept
         ShowPage(tag, force: true);
@@ -1088,7 +1116,7 @@ public sealed partial class MainWindow : Window
 
     internal async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (_updater.Ready is null || _importing || !await MayLeave()) return;
+        if (_updater.Ready is null || _importing || Dialog.IsOpen || !await MayLeave()) return;
         try { _updater.InstallAfterClose(); }
         catch (Exception ex) { await Dialogs.Error(Root, "Couldn't start the update", ex); return; }
         Close();

@@ -18,7 +18,7 @@ public sealed partial class SettingsRow : Grid
     {
         foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        DescriptionText.Style = (Style)Application.Current.Resources["SecondaryCaption"];
+        DescriptionText.Style = TextStyles.Get("SecondaryCaption");
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _title, DescriptionText } };
         SetColumn(text, 1);
         Children.Add(_icon);

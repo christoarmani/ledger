@@ -148,14 +148,12 @@ sealed partial class ReconcileStartDialog : Dialog
         _ending.Focus(FocusState.Keyboard);
     }
 
-    static DateOnly? ParseDate(string text) => Format.ParseDate(text, Format.Today);
-
     void Primary(ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true; // closed below only when it worked
         var adjustOpening = _adjustOpening;
         _adjustOpening = null; // a later Continue checks again
-        if (ParseDate(_date.Text) is not { } date) { Error.Text = $"Enter the date as {Format.DateHint}."; return; }
+        if (Format.ParseDate(_date.Text, Format.Today) is not { } date) { Error.Text = $"Enter the date as {Format.DateHint}."; return; }
         if (LedgerCoreMethods.ParseMoney(_ending.Text) is not { } ending) { Error.Text = _updatingBalance ? "Enter the balance." : "Enter the ending balance."; return; }
         try
         {
@@ -223,7 +221,7 @@ sealed partial class ReconcileStartDialog : Dialog
         line = null;
         if (amount.Text.Trim().Length == 0 || LedgerCoreMethods.ParseMoney(amount.Text) == 0) return true;
         if (LedgerCoreMethods.ParseMoney(amount.Text) is not { } cents || cents <= 0) { Error.Text = "Enter the amount as a number, like 2.50."; return false; }
-        DateOnly? d = date.Text.Trim().Length == 0 ? statementDate : ParseDate(date.Text);
+        DateOnly? d = date.Text.Trim().Length == 0 ? statementDate : Format.ParseDate(date.Text, Format.Today);
         if (d is null) { Error.Text = $"Enter the date as {Format.DateHint}."; return false; }
         if (_names.Parse(category.Text, out var problem) is not { } ids) { Error.Text = problem!; return false; }
         if (ids.Transfer is not null) { Error.Text = $"There's no category named {category.Text.Trim()}."; return false; }

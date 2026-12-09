@@ -32,7 +32,7 @@ public sealed partial class EmptyState : StackPanel
 {
     // A TextBlock in the symbol font, so the secondary color follows a theme change (a FontIcon has no style).
     readonly TextBlock _icon = new() { FontSize = 40, Style = TextStyles.Secondary, HorizontalAlignment = HorizontalAlignment.Center };
-    readonly TextBlock _title = new() { Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"], TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _title = new() { Style = TextStyles.Get("SubtitleTextBlockStyle"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _text = new() { TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 };
     readonly Button _button = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
     Action? _click;

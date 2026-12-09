@@ -71,7 +71,20 @@ public class DashboardTests
         Assert.Equal((5000, 1000, 0), (small.High, small.Step, small.First));
         Assert.Equal((-2000, 6000, 2000, -2000), Dash.Axis(-1500, 4800));
         Assert.Equal((0, 5000, 1000, 0), Dash.Axis(0, 4800));
-        Assert.Equal("\"Joe \"\"J\"\"\",\"1.00\"", Dash.CsvRow(["Joe \"J\"", "1.00"]));
+    }
+
+    /// A card's Export as CSV: the core's quoting, byte-order mark and formula guard; a negative amount is left alone (R3-7).
+    [Fact]
+    public void ExportCsv()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"ledger-test-{Guid.NewGuid():N}.csv");
+        try
+        {
+            uniffi.ledger_core.LedgerCoreMethods.WriteCsv(path, [["Payee", "Spending"], ["Joe \"J\"", "1.00"], ["=1+1", "-2.50"]]);
+            Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(path)[..3]);
+            Assert.Equal("Payee,Spending\r\n\"Joe \"\"J\"\"\",1.00\r\n'=1+1,-2.50\r\n", File.ReadAllText(path));
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]

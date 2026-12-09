@@ -98,12 +98,15 @@ public sealed partial class AccountView : UserControl
         RegisterPage.DragOver += async (_, e) =>
         {
             var deferral = e.GetDeferral();
-            if (ImportButton.IsEnabled && await DroppedCsv(e.DataView) is not null)
+            try
             {
-                e.AcceptedOperation = DataPackageOperation.Copy;
-                e.DragUIOverride.Caption = "Import Statement";
+                if (ImportButton.IsEnabled && await DroppedCsv(e.DataView) is not null)
+                {
+                    e.AcceptedOperation = DataPackageOperation.Copy;
+                    e.DragUIOverride.Caption = "Import Statement";
+                }
             }
-            deferral.Complete();
+            finally { deferral.Complete(); }
         };
         RegisterPage.Drop += async (_, e) =>
         {
@@ -533,7 +536,8 @@ public sealed partial class AccountView : UserControl
                 var start = new ReconcileStartDialog(XamlRoot, _file, _names, AccountId, NameText.Text, prior);
                 if (await start.ShowAsync() != ContentDialogResult.Primary) return;
                 _sidebarChanged();
-                if (!start.Started) { Reload(); return; } // Update Balance
+                Reload(); // Update Balance's entry, or the interest, service charge or opening adjustment the start added
+                if (!start.Started) return;
             }
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't start the reconcile", ex); return; }
@@ -597,7 +601,8 @@ public sealed partial class AccountView : UserControl
         }
     }
 
-    static ScrollViewer? Scroller(DependencyObject o)
+    /// A list's own scroll viewer (Reconcile's lists use it too).
+    internal static ScrollViewer? Scroller(DependencyObject o)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
         {

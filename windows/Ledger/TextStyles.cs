@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 
 namespace Ledger;
 
@@ -12,5 +13,7 @@ static class TextStyles
     internal static readonly Style ClrIconGreen = Get("ClrIconGreen");
     internal static readonly Style SecondaryCaption = Get("SecondaryCaption");
 
-    static Style Get(string key) => (Style)Application.Current.Resources[key];
+    /// A style or brush from the app's resources by name.
+    internal static Style Get(string key) => (Style)Application.Current.Resources[key];
+    internal static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 }

@@ -13,15 +13,13 @@ namespace Ledger;
 /// A card statement's lines, each with a payee and a category to fill, then Add puts them in the register uncleared
 /// (plans/statement-import.md; the Mac's StatementImportWindow). In a window of its own, one per card, like Reconcile, so
 /// the register stays in view. The main window closes it with the file.
-sealed partial class StatementWindow : Window
+sealed partial class StatementWindow : ExtraWindow
 {
     readonly LedgerFile _file;
     readonly long _accountId;
     readonly string _path;
     readonly Action _changed;
-    readonly TitleBar _bar;
     readonly Grid _main;
-    Prefs Prefs => App.Current!.Prefs;
 
     /// One line of the statement and what has been chosen for it.
     sealed class Row
@@ -31,54 +29,91 @@ sealed partial class StatementWindow : Window
         internal required TextBlock Status;
         /// The category came from the payee, so picking another payee replaces it.
         internal bool Auto = true;
+        /// The category the line opened with.
+        internal required string FirstCategory;
         internal string PayeeText => Payee.Text.Trim();
         internal string CategoryText => Category.Text.Trim();
     }
 
     readonly List<Row> _rows = [];
+    readonly string _name;
+    /// A payee or category differs from what the line opened with: Cancel and the close button ask before it is lost (R3-W13).
+    /// Compared, not counted from events, so a payee emptied with Esc counts too.
+    bool Edited => _rows.Any(r => r.Payee.Text != r.Line.Payee || r.Category.Text != r.FirstCategory);
+    /// Discard Import was answered: the close button may close it now.
+    bool _discarded;
+    /// The heading and each line: their columns and text follow View > Text Size.
+    readonly List<Grid> _grids = [];
     string[] _payeeNames = [];
     Names _names = null!;
     List<string> _categories = [];
-    readonly Button _add = new() { Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+    readonly Button _add = new() { Style = TextStyles.Get("AccentButtonStyle") };
 
     /// `changed` runs after Add; `undo` is Edit > Undo. `scale` is the main window's, for the first size.
     internal StatementWindow(LedgerFile file, long accountId, string name, string path, Action changed, Action undo, double scale)
+        : base($"Import Statement: {name}")
     {
         _file = file;
         _accountId = accountId;
         _path = path;
+        _name = name;
         _changed = changed;
-        SystemBackdrop = new MicaBackdrop();
-        ExtendsContentIntoTitleBar = true;
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico");
-        AppWindow.SetIcon(icon);
-        _bar = new TitleBar { IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)) } };
-        Title = AppWindow.Title = _bar.Title = $"Import Statement: {name}";
 
         _main = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
-        _main.Children.Add(_bar);
+        _main.Children.Add(Bar);
         var page = Page(name);
         Grid.SetRow(page, 1);
         _main.Children.Add(page);
-        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_main, FontNumeralAlignment.Tabular);
-        var ctrlZ = new KeyboardAccelerator { Modifiers = VirtualKeyModifiers.Control, Key = VirtualKey.Z };
-        ctrlZ.Invoked += (_, e) => { e.Handled = true; undo(); };
-        _main.KeyboardAccelerators.Add(ctrlZ);
-        Content = _main;
-        SetTitleBar(_bar);
+        // Where the last one was closed; the first time 1100 × 700, room for a month of charges and their whole bank names.
+        Use(_main, undo, scale, Prefs.StatementWindow, (1100, 700), (920, 480), p => Prefs.StatementWindow = p);
+    }
 
-        Place(scale);
-        AppWindow.Closing += (_, e) => e.Cancel = VisualTreeHelper.GetOpenPopupsForXamlRoot(_main.XamlRoot).Any(p => p.Child is ContentDialog);
-        Closed += (_, _) => SavePlace();
+    /// WinUI can't grey out the close button as the Mac does, so once something was filled in it asks Cancel's question instead.
+    protected override bool MayClose()
+    {
+        if (!Edited || _discarded) return true;
+        if (!Dialog.IsOpen) Cancel();
+        return false;
     }
 
     internal long AccountId => _accountId;
+    internal string Path => _path;
 
-    internal void BringToFront()
+    /// A second statement dropped on the card's register while this one is open: it isn't opened, and this says why.
+    internal async void DroppedAnother(string path)
     {
-        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
-        Activate();
+        if (Dialog.IsOpen) return;
+        await Dialogs.Message(_main.XamlRoot, "Finish this import first",
+            $"{System.IO.Path.GetFileName(path)} wasn't opened. Add or cancel the lines from {System.IO.Path.GetFileName(_path)}, then drop it again.");
+    }
+
+    /// View > Text Size changed: the columns and text take the new size; the lines and what was filled in stay.
+    internal void Resize()
+    {
+        foreach (var g in _grids)
+        {
+            var widths = Widths();
+            for (var i = 0; i < widths.Length; i++) g.ColumnDefinitions[i].Width = widths[i];
+            foreach (var e in g.Children)
+            {
+                if (e is TextBlock t) t.FontSize = Cols.FontSize;
+                else if (e is Control c) c.FontSize = Cols.FontSize;
+            }
+        }
+    }
+
+    /// After a change made elsewhere (Manage, the register, Undo): the payee and category names are read again, so a name
+    /// made meanwhile is taken. The lines and what was filled in on them stay.
+    internal void Reload()
+    {
+        try
+        {
+            _payeeNames = [.. _file.Payees("").Select(p => p.Name)];
+            _names = new Names(_file);
+            _categories = _names.All(transfers: false);
+        }
+        catch (LedgerException) { return; } // the names read when the window opened stay
+        foreach (var r in _rows) ShowStatus(r);
     }
 
     // ---- The page ----
@@ -87,8 +122,8 @@ sealed partial class StatementWindow : Window
     Grid Page(string name)
     {
         var page = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition(), new RowDefinition { Height = GridLength.Auto } } };
-        var title = new Grid { Style = (Style)Application.Current.Resources["PageTitle"], ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
-        title.Children.Add(new TextBlock { Text = $"Import Statement: {name}", Style = (Style)Application.Current.Resources["PageTitleText"], TextTrimming = TextTrimming.CharacterEllipsis });
+        var title = new Grid { Style = TextStyles.Get("PageTitle"), ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+        title.Children.Add(new TextBlock { Text = $"Import Statement: {name}", Style = TextStyles.Get("PageTitleText"), TextTrimming = TextTrimming.CharacterEllipsis });
         var fileName = new TextBlock { Text = System.IO.Path.GetFileName(_path), Style = TextStyles.Secondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360 };
         ToolTipService.SetToolTip(fileName, _path);
         Grid.SetColumn(fileName, 1);
@@ -101,13 +136,13 @@ sealed partial class StatementWindow : Window
         page.Children.Add(body);
 
         var cancel = new Button { Content = "Cancel" };
-        cancel.Click += (_, _) => Close();
+        cancel.Click += (_, _) => Cancel();
         _add.Click += async (_, _) => await Add();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, _add } };
         Grid.SetColumn(buttons, 1);
         var footer = new Border
         {
-            Style = (Style)Application.Current.Resources["PageFooter"], Padding = new Thickness(16, 12, 16, 12),
+            Style = TextStyles.Get("PageFooter"), Padding = new Thickness(16, 12, 16, 12),
             Child = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } }, Children = { skipped, buttons } },
         };
         Grid.SetRow(footer, 2);
@@ -146,7 +181,7 @@ sealed partial class StatementWindow : Window
 
         var made = preview.Lines.Select(MakeRow).ToList();
         // Lines needing an answer on top, in the statement's order; Known lines with a category below (plan, Flow).
-        bool Answered(Row r) => r.Line.Matched == PayeeMatch.Known && r.CategoryText.Length > 0;
+        bool Answered(Row r) => Statement.Answered(r.Line, r.CategoryText);
         _rows.AddRange(made.Where(r => !Answered(r)).Concat(made.Where(Answered)));
 
         var list = new StackPanel { Padding = new Thickness(16, 4, 16, 8), Spacing = 4 };
@@ -158,40 +193,41 @@ sealed partial class StatementWindow : Window
             Grid.SetColumn(t, column);
             heading.Children.Add(t);
         }
-        heading.Style = (Style)Application.Current.Resources["ListHeading"];
+        heading.Style = TextStyles.Get("ListHeading");
+        Resize();
         var scroller = new ScrollViewer { Content = list };
         Grid.SetRow(scroller, 1);
         return new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() }, Children = { heading, scroller } };
     }
 
-    static Grid Columns() => new()
+    /// Status, Date, Bank name (the rest), Payee, Category, Amount.
+    static GridLength[] Widths() => [Cols.ImportStatus, Cols.TickDate, new(1, GridUnitType.Star), Cols.ImportPayee, Cols.Category, Cols.Amount];
+
+    Grid Columns()
     {
-        ColumnSpacing = 8,
-        ColumnDefinitions =
-        {
-            new ColumnDefinition { Width = Cols.ImportStatus },
-            new ColumnDefinition { Width = Cols.TickDate },
-            new ColumnDefinition { MinWidth = 120 },
-            new ColumnDefinition { Width = Cols.ImportPayee },
-            new ColumnDefinition { Width = Cols.Category },
-            new ColumnDefinition { Width = Cols.Amount },
-        },
-    };
+        var grid = new Grid { ColumnSpacing = 8 };
+        foreach (var w in Widths()) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        grid.ColumnDefinitions[2].MinWidth = 120;
+        _grids.Add(grid);
+        return grid;
+    }
 
     Row MakeRow(ImportLine line)
     {
+        var category = line.CategoryId is { } c ? _names.Category(c) : "";
         var row = new Row
         {
             Line = line,
             Payee = new AutoSuggestBox { PlaceholderText = "Payee", Text = line.Payee },
-            Category = new AutoSuggestBox { PlaceholderText = "Category", Text = line.CategoryId is { } c ? _names.Category(c) : "" },
+            Category = new AutoSuggestBox { PlaceholderText = "Category", Text = category },
+            FirstCategory = category,
             Status = new TextBlock { VerticalAlignment = VerticalAlignment.Center },
         };
         AutomationProperties.SetName(row.Payee, $"Payee for {line.BankName}");
         AutomationProperties.SetName(row.Category, $"Category for {line.BankName}");
         Typeahead.Add(row.Payee, q => Typeahead.Suggest(_payeeNames, q));
         Typeahead.Add(row.Category, q => Names.Matching(_categories, q), parts: true);
-        CategoryArrow.Add(row.Category, () => _categories);
+        CategoryArrow.Add(row.Category, () => _categories, () => row.Auto = false); // picked by hand, so a new payee keeps it
         row.Payee.TextChanged += (_, _) =>
         {
             // The payee's one category, or blank to pick; a category typed by hand stays.
@@ -230,6 +266,24 @@ sealed partial class StatementWindow : Window
         return grid;
     }
 
+    /// Unchanged, it closes at once; once a payee or category was filled in, it asks first. Keep Importing is the default.
+    async void Cancel()
+    {
+        if (Edited)
+        {
+            if (Dialog.IsOpen) return;
+            var ask = new Dialog(_main.XamlRoot, "Discard this import?", "Discard Import")
+            {
+                Content = new TextBlock { Text = $"The payees and categories you filled in are lost. Nothing has been added to {_name}.", TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "Keep Importing",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
+        }
+        _discarded = true;
+        Close();
+    }
+
     void Changed(Row r)
     {
         ShowStatus(r);
@@ -239,20 +293,15 @@ sealed partial class StatementWindow : Window
     /// What a line still needs, or how its payee was found. Words, not colour alone.
     void ShowStatus(Row r)
     {
-        var (text, warn) =
-            r.PayeeText.Length == 0 ? ("Needs payee", true)
-            : r.CategoryText.Length == 0 ? ("Needs category", true)
-            : !_payeeNames.Any(n => n.Equals(r.PayeeText, StringComparison.OrdinalIgnoreCase)) ? ("New payee", false)
-            : r.Line.Matched == PayeeMatch.Suggested && r.Payee.Text == r.Line.Payee ? ("Suggested", false)
-            : ("", false);
+        var (text, warn) = Statement.Status(r.Line, r.Payee.Text, r.Category.Text, _payeeNames);
         r.Status.Text = text;
-        r.Status.Foreground = DashboardView.Brush(warn ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
+        r.Status.Foreground = TextStyles.Brush(warn ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
     }
 
     void UpdateAdd()
     {
-        _add.Content = _rows.Count == 0 ? "Add" : $"Add {_rows.Count} {(_rows.Count == 1 ? "Entry" : "Entries")}";
-        _add.IsEnabled = _rows.Count > 0 && _rows.All(r => r.PayeeText.Length > 0 && r.CategoryText.Length > 0);
+        _add.Content = Statement.AddLabel(_rows.Count);
+        _add.IsEnabled = Statement.CanAdd([.. _rows.Select(r => (r.Payee.Text, r.Category.Text))]);
     }
 
     async Task Add()
@@ -268,30 +317,12 @@ sealed partial class StatementWindow : Window
                 r.Category.Focus(FocusState.Programmatic);
                 return;
             }
-            // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
-            var payee = _payeeNames.FirstOrDefault(n => n.Equals(r.PayeeText, StringComparison.OrdinalIgnoreCase)) ?? r.PayeeText;
-            lines.Add(r.Line with { Payee = payee, CategoryId = category });
+            // A payee typed in other capitals is matched to the existing one by the core (R3-5).
+            lines.Add(r.Line with { Payee = r.PayeeText, CategoryId = category });
         }
         try { _file.AddStatement(_accountId, [.. lines]); }
         catch (LedgerException ex) { await Dialogs.Error(_main.XamlRoot, "Couldn't add the entries", ex); return; }
         _changed();
         Close();
-    }
-
-    // ---- Size and place ----
-
-    WindowPlacer _place = null!;
-
-    /// Where the last one was closed; the first time 1100 × 700, room for a month of charges and their whole bank names.
-    void Place(double scale)
-    {
-        _place = new WindowPlacer(AppWindow, Prefs.StatementWindow, new Windows.Graphics.SizeInt32((int)(1100 * scale), (int)(700 * scale)));
-        if (AppWindow.Presenter is OverlappedPresenter o) { o.PreferredMinimumWidth = (int)(920 * scale); o.PreferredMinimumHeight = (int)(480 * scale); }
-    }
-
-    void SavePlace()
-    {
-        Prefs.StatementWindow = _place.Place;
-        Prefs.Save();
     }
 }

@@ -147,8 +147,6 @@ sealed partial class TransferMoneyDialog : Dialog
     readonly long? _payCents;
     /// After a card's reconcile: Record Payment finishes it first (with an adjustment if true); Cancel leaves it unfinished.
     readonly bool? _finishReconcile;
-    /// The reconcile finished but the transfer failed: a second Record Payment doesn't finish it again.
-    bool _reconciled;
     readonly ComboBox _from = new() { Header = "From", HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly ComboBox _to = new() { Header = "To", HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox _amount = new TextBox { Header = "Amount", PlaceholderText = "0.00" }.Tidy();
@@ -158,10 +156,11 @@ sealed partial class TransferMoneyDialog : Dialog
     /// The last transfer's From and To, so a batch of them needs no picking. In memory only: a restart forgets it.
     static (long From, long To)? _lastPair;
 
+    /// Another file was opened: its accounts aren't the ones remembered.
+    internal static void Forget() => _lastPair = null;
+
     /// The new entry's id in the From account, set after a transfer.
     internal long? Made { get; private set; }
-    /// The reconcile was finished here (Pay <card>), even if the transfer then failed.
-    internal bool Reconciled => _reconciled;
 
     internal TransferMoneyDialog(XamlRoot root, LedgerFile file, long account, long? payCents = null, bool? finishReconcile = null)
         : base(root, "Transfer Money", payCents is null ? "Transfer" : "Record Payment")
@@ -238,14 +237,12 @@ sealed partial class TransferMoneyDialog : Dialog
         var iso = Format.Iso(Date!.Value);
         try
         {
-            if (_finishReconcile is { } adjust && !_reconciled)
-            {
-                _file.FinishReconcile(_account.Id, adjust);
-                _reconciled = true;
-            }
             // Before the transfer: if this fails, trying again can't make the transfer twice.
             _file.SetSetting(_payCents is null ? $"transfer.to.{from.Id}" : PayFromKey, (_payCents is null ? to.Id : from.Id).ToString());
-            Made = _file.TransferMoney(from.Id, to.Id, Cents!.Value, iso, _memo.Text);
+            // After a card's reconcile, Done and the payment are one step, so one Undo takes back both (R3-6).
+            Made = _finishReconcile is { } adjust
+                ? _file.FinishReconcileAndPay(_account.Id, adjust, from.Id, to.Id, Cents!.Value, iso, _memo.Text)
+                : _file.TransferMoney(from.Id, to.Id, Cents!.Value, iso, _memo.Text);
         }
         catch (LedgerException e) { Error.Text = e.Message; args.Cancel = true; return; }
         // A transfer sets the date for the next new entry too.
