@@ -98,12 +98,15 @@ public sealed partial class AccountView : UserControl
         RegisterPage.DragOver += async (_, e) =>
         {
             var deferral = e.GetDeferral();
-            if (ImportButton.IsEnabled && await DroppedCsv(e.DataView) is not null)
+            try
             {
-                e.AcceptedOperation = DataPackageOperation.Copy;
-                e.DragUIOverride.Caption = "Import Statement";
+                if (ImportButton.IsEnabled && await DroppedCsv(e.DataView) is not null)
+                {
+                    e.AcceptedOperation = DataPackageOperation.Copy;
+                    e.DragUIOverride.Caption = "Import Statement";
+                }
             }
-            deferral.Complete();
+            finally { deferral.Complete(); }
         };
         RegisterPage.Drop += async (_, e) =>
         {

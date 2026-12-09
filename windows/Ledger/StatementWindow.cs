@@ -36,6 +36,8 @@ sealed partial class StatementWindow : Window
     }
 
     readonly List<Row> _rows = [];
+    /// The heading and each line: their columns and text follow View > Text Size.
+    readonly List<Grid> _grids = [];
     string[] _payeeNames = [];
     Names _names = null!;
     List<string> _categories = [];
@@ -74,6 +76,30 @@ sealed partial class StatementWindow : Window
     }
 
     internal long AccountId => _accountId;
+    internal string Path => _path;
+
+    /// A second statement dropped on the card's register while this one is open: it isn't opened, and this says why.
+    internal async void DroppedAnother(string path)
+    {
+        if (Dialog.IsOpen) return;
+        await Dialogs.Message(_main.XamlRoot, "Finish this import first",
+            $"{System.IO.Path.GetFileName(path)} wasn't opened. Add or cancel the lines from {System.IO.Path.GetFileName(_path)}, then drop it again.");
+    }
+
+    /// View > Text Size changed: the columns and text take the new size; the lines and what was filled in stay.
+    internal void Resize()
+    {
+        foreach (var g in _grids)
+        {
+            var widths = Widths();
+            for (var i = 0; i < widths.Length; i++) g.ColumnDefinitions[i].Width = widths[i];
+            foreach (var e in g.Children)
+            {
+                if (e is TextBlock t) t.FontSize = Cols.FontSize;
+                else if (e is Control c) c.FontSize = Cols.FontSize;
+            }
+        }
+    }
 
     /// After a change made elsewhere (Manage, the register, Undo): the payee and category names are read again, so a name
     /// made meanwhile is taken. The lines and what was filled in on them stay.
@@ -173,24 +199,23 @@ sealed partial class StatementWindow : Window
             heading.Children.Add(t);
         }
         heading.Style = (Style)Application.Current.Resources["ListHeading"];
+        Resize();
         var scroller = new ScrollViewer { Content = list };
         Grid.SetRow(scroller, 1);
         return new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() }, Children = { heading, scroller } };
     }
 
-    static Grid Columns() => new()
+    /// Status, Date, Bank name (the rest), Payee, Category, Amount.
+    static GridLength[] Widths() => [Cols.ImportStatus, Cols.TickDate, new(1, GridUnitType.Star), Cols.ImportPayee, Cols.Category, Cols.Amount];
+
+    Grid Columns()
     {
-        ColumnSpacing = 8,
-        ColumnDefinitions =
-        {
-            new ColumnDefinition { Width = Cols.ImportStatus },
-            new ColumnDefinition { Width = Cols.TickDate },
-            new ColumnDefinition { MinWidth = 120 },
-            new ColumnDefinition { Width = Cols.ImportPayee },
-            new ColumnDefinition { Width = Cols.Category },
-            new ColumnDefinition { Width = Cols.Amount },
-        },
-    };
+        var grid = new Grid { ColumnSpacing = 8 };
+        foreach (var w in Widths()) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        grid.ColumnDefinitions[2].MinWidth = 120;
+        _grids.Add(grid);
+        return grid;
+    }
 
     Row MakeRow(ImportLine line)
     {

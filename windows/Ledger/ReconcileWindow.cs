@@ -69,6 +69,7 @@ sealed partial class ReconcileWindow : Window
     {
         _name = name;
         Title = AppWindow.Title = _bar.Title = $"Reconcile: {name}";
+        (_page.Content as ReconcileView)?.SetName(name);
     }
 
     /// Made again when the text size changes: column widths are read once.

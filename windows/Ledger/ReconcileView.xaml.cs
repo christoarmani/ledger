@@ -31,7 +31,7 @@ public sealed partial class ReconcileView : UserControl
 {
     readonly LedgerFile _file;
     readonly long _accountId;
-    readonly string _accountName;
+    string _accountName;
     readonly Action _changed;
     readonly Action _close;
     readonly Action<long, bool> _show;
@@ -62,6 +62,13 @@ public sealed partial class ReconcileView : UserControl
 
     /// `keepPlace` (a change made outside this window, such as an entry added in the register): each list keeps its scroll
     /// place and its selected entries.
+    /// The account was renamed: the heading follows the window's title.
+    internal void SetName(string name)
+    {
+        _accountName = name;
+        TitleText.Text = $"Reconcile: {name}";
+    }
+
     internal void Reload(bool keepPlace = false)
     {
         var places = keepPlace ? new[] { Payments, Deposits }.Select(Place).ToArray() : null;

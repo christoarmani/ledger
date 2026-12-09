@@ -683,6 +683,11 @@ sealed class DashboardCard
         var picker = new FileSavePicker(_page.Window.AppWindow.Id) { SuggestedFileName = Dash.Title(_card), DefaultFileExtension = ".csv", CommitButtonText = "Export" };
         picker.FileTypeChoices.Add("CSV file", [".csv"]);
         if (await picker.PickSaveFileAsync() is not { } result) return;
+        if (_page.Window.IsOpenFile(result.Path))
+        {
+            await Dialogs.Message(_page.XamlRoot, "Couldn't export", "That's the file you have open. Pick another name.");
+            return;
+        }
         try
         {
             // File > Export's quoting, byte-order mark and formula guard (R3-7).

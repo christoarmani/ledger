@@ -419,7 +419,7 @@ public sealed partial class MainWindow : Window
         Refresh();
     }
 
-    bool IsOpenFile(string path) => string.Equals(path, _file?.Path(), StringComparison.OrdinalIgnoreCase);
+    internal bool IsOpenFile(string path) => string.Equals(path, _file?.Path(), StringComparison.OrdinalIgnoreCase);
 
     /// Warns when the file is in a synced folder. True to go ahead.
     async Task<bool> SyncedFolderOk(string path, string goAhead) =>
@@ -667,7 +667,12 @@ public sealed partial class MainWindow : Window
     internal async void ImportStatement(long accountId, string? path = null)
     {
         if (_file is not { } file || file.Accounts().FirstOrDefault(a => a.Id == accountId) is not { Kind: AccountKind.Credit, Closed: false } card) return;
-        if (_statements.TryGetValue(accountId, out var open)) { open.BringToFront(); return; }
+        if (_statements.TryGetValue(accountId, out var open))
+        {
+            open.BringToFront();
+            if (path is not null && !string.Equals(path, open.Path, StringComparison.OrdinalIgnoreCase)) open.DroppedAnother(path);
+            return;
+        }
         if (path is null)
         {
             var picker = new FileOpenPicker(AppWindow.Id) { Title = "Choose the Card Statement (CSV)", CommitButtonText = "Choose" };
@@ -1026,6 +1031,7 @@ public sealed partial class MainWindow : Window
         SetMinimumSize();
         _manage?.Rebuild();
         foreach (var w in _reconciles.Values) w.Rebuild();
+        foreach (var w in _statements.Values) w.Resize();
         if (_shown is not { } tag || Main.Content is SettingsView) return;
         Main.Content = null; // column widths are read once, so nothing on screen is kept
         ShowPage(tag, force: true);
