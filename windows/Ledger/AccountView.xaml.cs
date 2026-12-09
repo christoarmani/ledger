@@ -533,7 +533,8 @@ public sealed partial class AccountView : UserControl
                 var start = new ReconcileStartDialog(XamlRoot, _file, _names, AccountId, NameText.Text, prior);
                 if (await start.ShowAsync() != ContentDialogResult.Primary) return;
                 _sidebarChanged();
-                if (!start.Started) { Reload(); return; } // Update Balance
+                Reload(); // Update Balance's entry, or the interest, service charge or opening adjustment the start added
+                if (!start.Started) return;
             }
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't start the reconcile", ex); return; }
