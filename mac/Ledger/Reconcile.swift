@@ -28,7 +28,7 @@ struct ReconcileStartSheet: View {
     @State private var openingOff: Int64?
     @State private var error: String?
     /// A card's balances are what is owed, typed and shown without a minus (Chris, 2026-12-05).
-    private var sign: Int64 { model.accounts.first { $0.id == accountId }?.kind == .credit ? -1 : 1 }
+    private var sign: Int64 { model.accounts.first { $0.id == accountId }?.kind.shownSign ?? 1 }
 
     var body: some View {
         FormSheet(title: "\(updatingBalance ? "Update Balance" : session == nil ? "Reconcile" : "Statement Details"): \(accountName)",
@@ -201,7 +201,7 @@ struct ReconcileWindow: View {
     private var showsChk: Bool { model.accounts.first { $0.id == accountId }?.kind.hasChecks ?? true }
     private var isCredit: Bool { model.accounts.first { $0.id == accountId }?.kind == .credit }
     /// A card's balances are what is owed, shown without a minus, as in Statement Details.
-    private var sign: Int64 { isCredit ? -1 : 1 }
+    private var sign: Int64 { model.accounts.first { $0.id == accountId }?.kind.shownSign ?? 1 }
 
     var body: some View {
         VStack(spacing: 0) {

@@ -187,5 +187,57 @@ check(AppModel.syncService(for: FileManager.default.temporaryDirectory.appending
 }
 MainActor.assumeIsolated { do { try reorderChecks() } catch { check(false, "order: \(error)") } }
 
+// The Dashboard's periods, from a given day (first and last day, inclusive).
+func day(_ s: String) -> Date {
+    let p = s.split(separator: "-").compactMap { Int($0) }
+    return Format.calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))!
+}
+func isoDay(_ d: Date) -> String {
+    let c = Format.calendar.dateComponents([.year, .month, .day], from: d)
+    return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+}
+for (period, today, from, to) in [
+    (Period.lastQuarter, "2026-02-15", "2025-10-01", "2025-12-31"), (.lastQuarter, "2026-05-31", "2026-01-01", "2026-03-31"),
+    (.lastQuarter, "2026-08-31", "2026-04-01", "2026-06-30"), (.lastQuarter, "2026-11-30", "2026-07-01", "2026-09-30"),
+    (.quarterToDate, "2026-11-30", "2026-10-01", "2026-11-30"),
+    (.lastMonth, "2026-03-31", "2026-02-01", "2026-02-28"), (.lastMonth, "2028-03-31", "2028-02-01", "2028-02-29"),
+    (.lastMonth, "2026-01-01", "2025-12-01", "2025-12-31"), (.lastYear, "2026-01-01", "2025-01-01", "2025-12-31"),
+    (.monthToDate, "2026-01-01", "2026-01-01", "2026-01-01"), (.yearToDate, "2026-01-01", "2026-01-01", "2026-01-01"),
+    (.last7Days, "2026-01-01", "2025-12-26", "2026-01-01"), (.last30Days, "2026-03-01", "2026-01-31", "2026-03-01"),
+    (.last12Months, "2028-02-29", "2027-03-01", "2028-02-29"), (.lastYear, "2028-02-29", "2027-01-01", "2027-12-31"),
+    (.last6Months, "2026-08-31", "2026-03-01", "2026-08-31"),
+] as [(Period, String, String, String)] {
+    let (f, t) = period.range(today: day(today))
+    check(isoDay(f) == from && isoDay(t) == to, "\(period.rawValue) on \(today): \(isoDay(f))…\(isoDay(t))")
+}
+
+// The bar chart's money axis: steps of 1, 2 or 5 × 10ⁿ from $0; a small negative bar gets only the room it needs.
+for (values, domain, ticks) in [
+    ([], 0.0...50, [0.0, 50]), ([5300, 1200], 0...6000, [0, 2000, 4000, 6000]),
+    ([-100, 5000], -120...6000, [0, 2000, 4000, 6000]), ([-3000, 5000], -4000...6000, [-4000, -2000, 0, 2000, 4000, 6000]),
+] as [([Double], ClosedRange<Double>, [Double])] {
+    let s = moneyScale(values)
+    check(s.domain == domain && s.ticks == ticks, "money axis for \(values): \(s)")
+}
+
+// A date box's keys: + or = a day later, − a day earlier, T today; a box that isn't a date counts from today.
+for (text, key, shown) in [("3/7/2026", "+", "3/8/2026"), ("12/31/2026", "=", "1/1/2027"), ("3/1/2026", "-", "2/28/2026"),
+                           ("3/1/2028", "-", "2/29/2028"), ("3/7/2026", "t", Format.today()),
+                           ("not a date", "+", Format.date(Format.calendar.date(byAdding: .day, value: 1, to: Date())!))] {
+    check(shiftedDate(text, key) == shown, "\(text) \(key) → \(shiftedDate(text, key))")
+}
+
+// A card's balances are typed and shown without a minus; every other kind as they are.
+check(AccountKind.credit.shownSign == -1 && [AccountKind.checking, .savings, .cash].allSatisfy { $0.shownSign == 1 }, "card sign")
+
+// A schedule's renamed payees: matched by position, each payee once, another payee in other capitals is a merge.
+let payees = [("Rent", 1), ("City Water", 2), ("Gym", 3)].map {
+    Payee(id: Int64($0.1), name: $0.0, amountCents: nil, categoryId: nil, transferAccountId: nil, isSplit: false, lastUsedOn: nil)
+}
+let renames = Rename.all(from: ["Rent", "Gym", "Rent", "City Water", "Unknown", "Gym"], to: ["Rent Co ", "gym", "Rent X", "rent", "Other", " "], payees: payees)
+check(renames.map { "\($0.old.name)>\($0.new)>\($0.merge)" } == ["Rent>Rent Co>false", "Gym>gym>false", "City Water>Rent>true"],
+      "schedule renames: \(renames.map { "\($0.old.name)>\($0.new)>\($0.merge)" })")
+check(Rename.all(from: ["Rent"], to: ["Rent"], payees: payees).isEmpty, "unchanged payee isn't renamed")
+
 print(failed ? "checks failed" : "all checks passed")
 exit(failed ? 1 : 0)

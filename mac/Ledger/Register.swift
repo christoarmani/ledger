@@ -216,17 +216,6 @@ struct EditRow: View {
 
 }
 
-/// A date box's keys, as in Quicken: + or = a day later, − a day earlier, T today. Register and Transfer Money.
-func shiftedDate(_ text: String, _ k: String) -> String {
-    let base = Format.day(text) ?? Date()
-    let new: Date = switch k {
-    case "+", "=": Format.calendar.date(byAdding: .day, value: 1, to: base)!
-    case "-": Format.calendar.date(byAdding: .day, value: -1, to: base)!
-    default: Date()
-    }
-    return Format.date(new)
-}
-
 struct RegisterView: View {
     let model: AppModel
     @State var reg: RegisterState
