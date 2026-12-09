@@ -232,7 +232,7 @@ public sealed partial class MainWindow : Window
     async void NewFile_Click(object sender, RoutedEventArgs e)
     {
         // A dialog open in Manage would be cancelled by this one's (Dialog.ShowAsync), so nothing happens until it's closed.
-        if (Dialog.IsOpen || !await MayLeave() || await PickNewFile("Create New File", "Create") is not { } path) return;
+        if (QuestionOpen() || !await MayCloseFile() || await PickNewFile("Create New File", "Create") is not { } path) return;
         try { await Use(LedgerFile.Create(path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't create the file", ex); }
     }
@@ -278,7 +278,7 @@ public sealed partial class MainWindow : Window
     /// The new file replaces the open one only after the balance check. Cancel deletes it.
     internal async void Import_Click(object sender, RoutedEventArgs e)
     {
-        if (_importing || Dialog.IsOpen || !await MayLeave()) return;
+        if (_importing || QuestionOpen() || !await MayCloseFile()) return;
         _importing = true;
         try { await Import(); }
         finally { _importing = false; }
@@ -310,14 +310,14 @@ public sealed partial class MainWindow : Window
 
     async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
-        if (Dialog.IsOpen) return;
+        if (QuestionOpen()) return;
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
         if (IsOpenFile(result.Path)) return;
         if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
-        // Asked once a file is picked, so cancelling the picker leaves a half-typed entry alone.
-        if (!await MayLeave()) return;
+        // Asked once a file is picked, so cancelling the picker leaves a half-typed entry and Import Statement windows alone.
+        if (!await MayCloseFile()) return;
         try { await Use(LedgerFile.Open(result.Path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't open this file", ex); }
     }
@@ -405,8 +405,8 @@ public sealed partial class MainWindow : Window
             await Dialogs.Message(Root, "Pick a backup", "That's the file you have open.");
             return;
         }
-        // Asked once a backup is picked, so cancelling the picker leaves a half-typed entry alone.
-        if (!await MayLeave() || _file is null) return;
+        // Asked once a backup is picked, so cancelling the picker leaves a half-typed entry and Import Statement windows alone.
+        if (!await MayCloseFile() || _file is null) return;
         var name = Path.GetFileNameWithoutExtension(_file.Path());
         if (!await Dialogs.Confirm(Root, $"Restore from “{Path.GetFileName(result.Path)}”?",
             $"This replaces everything in {name}. Your current file is copied beside it first (“{name} before-restore …”), so you can go back to it.", "Restore")) return;
@@ -482,8 +482,9 @@ public sealed partial class MainWindow : Window
         // Reconcile windows read the reconcile again (Undo, an edit in the register), except the one the change came from,
         // which keeps its scroll place and selection.
         foreach (var w in _reconciles.Values.ToList()) if (w != from) w.Reload(_file.Accounts().FirstOrDefault(a => a.Id == w.AccountId)?.Name);
-        // Import Statement reads the payee and category names again, keeping what was filled in.
-        foreach (var w in _statements.Values) w.Reload();
+        // Import Statement reads the payee and category names again, keeping what was filled in: when it is next in front,
+        // so a Reconcile tick doesn't pay for it.
+        foreach (var w in _statements.Values) w.NamesChanged();
         var selected = (Nav.SelectedItem as NavigationViewItem)?.Tag;
         var accounts = _file.Accounts().Where(a => Prefs.ShowClosedAccounts || !a.Closed || a.Id == _jumpedTo).ToList();
         // Only balances changed (a save, a tick, a Clr click): the items stay and only their numbers change (review step 33).
@@ -954,18 +955,38 @@ public sealed partial class MainWindow : Window
     bool MayCloseNow()
     {
         if (_importing) { BringToFront(); return false; }
-        // A question open in another window (Reconcile's adjustment, Manage) would go unanswered: nothing happens until it is.
-        if (Dialog.IsOpen) return false;
-        var leave = MayLeave();
-        if (leave.IsCompletedSuccessfully && leave.Result) return true;
+        if (QuestionOpen()) return false;
+        var leave = MayCloseFile();
+        if (leave.IsCompletedSuccessfully) return leave.Result;
         AskThenClose(leave);
         return false;
     }
 
     async void AskThenClose(Task<bool> leave)
     {
-        BringToFront(); // a minimized window can be closed from the taskbar
         if (await leave) Close();
+    }
+
+    /// Before the file goes (close, Exit, Restart Now, another file, Restore): a half-typed entry, then each Import Statement
+    /// window with lines filled in, which comes forward and asks "Discard this import?" as its own close button does.
+    /// Closing it from here skipped that question.
+    async Task<bool> MayCloseFile()
+    {
+        if (Main.Content is AccountView { IsChanged: true }) BringToFront(); // the question is here; a minimized window can be closed from the taskbar
+        if (!await MayLeave()) return false;
+        foreach (var w in _statements.Values.ToList()) if (!await w.MayDiscard()) return false;
+        return true;
+    }
+
+    /// A question open in another window (Reconcile's adjustment, Manage, Import Statement) would go unanswered, so nothing
+    /// happens until it is: its window comes forward, so the click isn't silently ignored when it is behind or minimized.
+    bool QuestionOpen()
+    {
+        if (!Dialog.IsOpen) return false;
+        IEnumerable<ExtraWindow?> others = [_manage, .. _reconciles.Values, .. _statements.Values];
+        if (others.FirstOrDefault(w => w?.Content?.XamlRoot is { } r && r == Dialog.OpenIn) is { } owner) owner.BringToFront();
+        else BringToFront();
+        return true;
     }
 
     /// Text size is in the View menu and in Settings; both show what Prefs has.
@@ -1116,7 +1137,7 @@ public sealed partial class MainWindow : Window
 
     internal async void RestartToUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (_updater.Ready is null || _importing || Dialog.IsOpen || !await MayLeave()) return;
+        if (_updater.Ready is null || _importing || QuestionOpen() || !await MayCloseFile()) return;
         try { _updater.InstallAfterClose(); }
         catch (Exception ex) { await Dialogs.Error(Root, "Couldn't start the update", ex); return; }
         Close();
