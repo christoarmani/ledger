@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 640 640">
+  <title>Ledger Dollar</title>
+  <defs><linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="250" y1="150" x2="284" y2="362"><stop offset="0" stop-color="#fcfcff"/><stop offset="0.55" stop-color="#e1e3e9"/><stop offset="1" stop-color="#b9bec9"/></linearGradient></defs>
+  <g transform="translate(56 62)"><path id="dollar" fill="url(#silver)" d="M267 149 C274 149 280 154 280 161 L280 175 C299 179 316 190 322 203 C328 215 315 224 304 217 C300 214 297 207 291 204 C280 197 260 195 248 202 C235 209 236 226 247 233 C254 238 270 241 282 245 C313 254 329 268 329 293 C329 319 309 336 280 339 L280 353 C280 361 275 366 267 366 C260 366 256 361 256 353 L256 338 C232 335 214 323 209 307 C205 295 212 287 223 287 C231 287 235 292 238 298 C244 310 260 316 275 314 C290 312 301 305 301 292 C301 278 284 273 265 268 C232 260 210 250 210 224 C210 199 230 180 256 175 L256 161 C256 154 260 149 267 149 Z"/></g>
+</svg>
