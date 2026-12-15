@@ -78,7 +78,7 @@ sealed partial class ReconcileStartDialog : Dialog
         balances.Children.Add(_prior);
         balances.Children.Add(_ending);
         var panel = new StackPanel { Spacing = 12, Width = 440 };
-        foreach (var e in new UIElement[] { _date, balances, _optional, Error }) panel.Children.Add(e);
+        foreach (var e in new UIElement[] { DateButton.Beside(_date), balances, _optional, Error }) panel.Children.Add(e);
         Content = panel;
 
         PrimaryButtonClick += (_, args) => { if (_asked is not null) Answer(true, args); else Primary(args); };
@@ -122,10 +122,12 @@ sealed partial class ReconcileStartDialog : Dialog
         top.Children.Add(amount);
         var under = new Grid { ColumnSpacing = 8 };
         under.ColumnDefinitions.Add(new ColumnDefinition());
-        under.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
-        Grid.SetColumn(date, 1);
+        // The date column grows by the calendar button, so the date keeps its room.
+        under.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112 + (DateButton.On ? DateButton.Width + DateButton.Gap : 0)) });
+        var dateCell = DateButton.Beside(date);
+        Grid.SetColumn(dateCell, 1);
         under.Children.Add(category);
-        under.Children.Add(date);
+        under.Children.Add(dateCell);
         AutomationProperties.SetName(amount, $"{label} amount");
         AutomationProperties.SetName(date, $"{label} date");
         AutomationProperties.SetName(category, $"{label} category");

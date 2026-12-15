@@ -36,9 +36,6 @@ public class FormatTests
     [Fact]
     public void ColumnTexts()
     {
-        Assert.Equal("c", Format.Clr(uniffi.ledger_core.Cleared.Cleared));
-        Assert.Equal("R", Format.Clr(uniffi.ledger_core.Cleared.Reconciled));
-        Assert.Equal("", Format.Clr(uniffi.ledger_core.Cleared.None));
         Assert.Equal(("842.17", ""), Format.Columns(-84217));
         Assert.Equal(("", "1,234.56"), Format.Columns(123456));
         Assert.Equal(("", ""), Format.Columns(0));

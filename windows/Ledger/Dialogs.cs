@@ -13,6 +13,8 @@ namespace Ledger;
 partial class Dialog : ContentDialog
 {
     internal static bool IsOpen { get; private set; }
+    /// Where the open one is, so a click refused because of it can bring its window forward.
+    internal static XamlRoot? OpenIn { get; private set; }
 
     public Dialog() { }
 
@@ -44,8 +46,9 @@ partial class Dialog : ContentDialog
     {
         if (IsOpen) return ContentDialogResult.None;
         IsOpen = true;
+        OpenIn = XamlRoot;
         try { return await base.ShowAsync(); }
-        finally { IsOpen = false; }
+        finally { IsOpen = false; OpenIn = null; }
     }
 
     protected override void OnApplyTemplate()

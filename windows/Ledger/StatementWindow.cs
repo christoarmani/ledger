@@ -66,7 +66,16 @@ sealed partial class StatementWindow : ExtraWindow
         _main.Children.Add(page);
         // Where the last one was closed; the first time 1100 × 700, room for a month of charges and their whole bank names.
         Use(_main, undo, scale, Prefs.StatementWindow, (1100, 700), (920, 480), p => Prefs.StatementWindow = p);
+        Activated += (_, e) =>
+        {
+            _active = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (_active && _namesOld) Reload();
+        };
     }
+
+    /// In front, so a change made elsewhere is read at once; behind, at the next activation (see NamesChanged).
+    bool _active;
+    bool _namesOld;
 
     /// WinUI can't grey out the close button as the Mac does, so once something was filled in it asks Cancel's question instead.
     protected override bool MayClose()
@@ -102,10 +111,18 @@ sealed partial class StatementWindow : ExtraWindow
         }
     }
 
-    /// After a change made elsewhere (Manage, the register, Undo): the payee and category names are read again, so a name
-    /// made meanwhile is taken. The lines and what was filled in on them stay.
-    internal void Reload()
+    /// After a change made elsewhere (Manage, the register, Undo, a Reconcile tick): the names are read again now if this
+    /// window is in front, else when it next is. Reading them on every tick gave back part of R3-W8's 15–17 ms.
+    internal void NamesChanged()
     {
+        _namesOld = true;
+        if (_active) Reload();
+    }
+
+    /// The payee and category names are read again, so a name made meanwhile is taken. The lines and what was filled in on them stay.
+    void Reload()
+    {
+        _namesOld = false;
         try
         {
             _payeeNames = [.. _file.Payees("").Select(p => p.Name)];
@@ -267,21 +284,27 @@ sealed partial class StatementWindow : ExtraWindow
     }
 
     /// Unchanged, it closes at once; once a payee or category was filled in, it asks first. Keep Importing is the default.
-    async void Cancel()
+    async void Cancel() => await MayDiscard();
+
+    /// Cancel's question, also asked when the main window closes or opens another file, which would close this one without
+    /// asking. True once this window has closed: nothing was filled in, or Discard Import was answered.
+    internal async Task<bool> MayDiscard()
     {
-        if (Edited)
+        if (Edited && !_discarded)
         {
-            if (Dialog.IsOpen) return;
+            if (Dialog.IsOpen) return false;
+            BringToFront(); // asked for from the main window, this one may be behind it or minimized
             var ask = new Dialog(_main.XamlRoot, "Discard this import?", "Discard Import")
             {
                 Content = new TextBlock { Text = $"The payees and categories you filled in are lost. Nothing has been added to {_name}.", TextWrapping = TextWrapping.Wrap },
                 CloseButtonText = "Keep Importing",
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await ask.ShowAsync() != ContentDialogResult.Primary) return false;
         }
         _discarded = true;
         Close();
+        return true;
     }
 
     void Changed(Row r)

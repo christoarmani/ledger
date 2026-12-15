@@ -22,12 +22,11 @@ static class Rows
         return menu;
     }
 
-    /// What the Clr column shows: c and R, or with Settings > Clr column on Icons, an outlined check for Cleared and a filled
-    /// one for Reconciled, green with Show deposits in green (like the Mac's marks, Chris 2026-12-04).
+    /// What the Clr column shows: an outlined check for Cleared and a filled one for Reconciled, green with Show deposits in
+    /// green (like the Mac's marks, Chris 2026-12-04). Always icons: the c and R letters setting is gone (2026-12-15).
     internal static (string Text, Style? Style) ClrMark(uniffi.ledger_core.Cleared state)
     {
         var prefs = App.Current!.Prefs;
-        if (!prefs.ClrIcons) return (LedgerKit.Format.Clr(state), null);
         return state switch
         {
             uniffi.ledger_core.Cleared.Cleared => ("", TextStyles.ClrIcon),

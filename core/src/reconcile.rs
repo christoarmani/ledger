@@ -309,6 +309,18 @@ impl Ledger {
         })
     }
 
+    /// Un-Mark All: unticks every cleared entry, to start the reconcile over. The statement's service charge and interest stay.
+    pub fn unmark_all(&mut self, account: i64) -> Result<()> {
+        self.mutate("Unmark All", |t| {
+            let (_, sc, int, _) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'", [account])?;
+            for id in ids.into_iter().filter(|id| Some(*id) != sc && Some(*id) != int) {
+                tick(t, account, id, Cleared::None)?;
+            }
+            Ok(())
+        })
+    }
+
     pub fn reconcile_status(&self, account: i64) -> Result<ReconcileStatus> {
         let (s, ..) = session_in(&self.conn, account)?.ok_or(Error::NotFound)?;
         let cleared = self.cleared_balance(account)?;
