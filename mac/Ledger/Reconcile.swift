@@ -35,10 +35,10 @@ struct ReconcileStartSheet: View {
                   width: 640, error: error, main: updatingBalance ? "Update" : session == nil ? "Continue" : "Save",
                   action: { if updatingBalance { updateBalance() } else { start() } }) {
             if updatingBalance {
-                TextField("Date", text: $statementDate)
+                FormDateField(title: "Date", text: $statementDate)
                 TextField("Balance", text: $ending).moneyField($ending)
             } else {
-                TextField("Ending statement date", text: $statementDate)
+                FormDateField(title: "Ending statement date", text: $statementDate)
                 TextField("Prior balance", text: $prior).moneyField($prior)
                 TextField("Ending balance", text: $ending, prompt: Text("Amount")).moneyField($ending)
                 Section("Optional") {
@@ -77,6 +77,7 @@ struct ReconcileStartSheet: View {
                     // An empty date means the statement date, so that is what it shows.
                     // Only as wide as a date, so the category sits next to it (Chris, 2026-12-05).
                     TextField("Date", text: date, prompt: Text(statementDate.isEmpty ? "Date" : statementDate)).labelsHidden().fixedSize()
+                    CalendarButton(text: date)
                 }
             }
         }
@@ -210,13 +211,16 @@ struct ReconcileWindow: View {
                 HStack {
                     if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
                     Button("Statement Details…") { details = session }.disabled(session == nil)
-                    Button("Mark All", action: markAll)
+                    // Turns into Un-Mark All once every entry is ticked, to start over, as on Windows (Dad, 2026-12-15).
+                    Button(allTicked ? "Un-Mark All" : "Mark All") { if allTicked { unmarkAll() } else { markAll() } }
                 }
                 .fixedSize()
             }
             .padding(.bottom, underHeader)
-            HStack(alignment: .top, spacing: 12) {
+            // More room between the lists, with a line down the middle, as on Windows (Dad, 2026-12-15).
+            HStack(alignment: .top, spacing: 24) {
                 column("Payments and Checks", payments, $selectedPayments, .payments)
+                Divider()
                 column("Deposits", deposits, $selectedDeposits, .deposits)
             }
             .padding(.horizontal, 20)
@@ -338,6 +342,8 @@ struct ReconcileWindow: View {
 
     private func toggle(_ id: Int64) { model.run { try $0.toggleCleared(txnId: id) } }
     private func markAll() { model.run { try $0.markAll(accountId: accountId) } }
+    private func unmarkAll() { model.run { try $0.unmarkAll(accountId: accountId) } }
+    private var allTicked: Bool { !items.isEmpty && items.allSatisfy { $0.cleared != .none } }
 
     private func finish(adjust: Bool) {
         let owed = isCredit ? -(session?.endingBalanceCents ?? 0) : 0

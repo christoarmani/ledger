@@ -142,8 +142,7 @@ struct TransferMoneySheet: View {
             Picker("From", selection: $from) { ForEach(open, id: \.id) { Text($0.name).tag($0.id) } }
             Picker("To", selection: $to) { ForEach(open, id: \.id) { Text($0.name).tag($0.id) } }
             TextField("Amount", text: $amount).moneyField($amount)
-            TextField("Date", text: $date)
-                .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in date = shiftedDate(date, k.characters); return .handled }
+            FormDateField(title: "Date", text: $date, dateKeys: true)
             TextField("Memo", text: $memo)
         }
         .onAppear {

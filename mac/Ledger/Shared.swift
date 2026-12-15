@@ -317,3 +317,60 @@ extension Col {
     /// Scheduled's This Month Status: "Received" or "Paid".
     static let enteredStatus: CGFloat = 64
 }
+
+/// Settings > Display > Show calendar buttons.
+let calendarButtonsKey = "calendarButtons"
+
+/// The calendar button beside a date box, as on Windows (Dad, 2026-12-15): it picks a date into the box, and typing
+/// and the date keys still work. Settings > Display > Show calendar buttons hides it.
+struct CalendarButton: View {
+    @Binding var text: String
+    @AppStorage(calendarButtonsKey) private var shown = true
+    @State private var open = false
+    /// The button's width and its gap to the box: what the register's Date column grows by while it shows.
+    static let width: CGFloat = 20, gap: CGFloat = 4
+
+    var body: some View {
+        if shown {
+            Button("Choose a Date", systemImage: "calendar") { open = true }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .frame(width: Self.width)
+                .help("Choose a date")
+                .popover(isPresented: $open, arrowEdge: .bottom) {
+                    // Opens on the box's date, or today when it has none; a click fills the box and closes it.
+                    DatePicker("Date", selection: Binding(get: { Format.day(text) ?? Date() }, set: { text = Format.date($0); open = false }),
+                               displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .padding(12)  // every popover's padding (N16)
+                }
+        }
+    }
+}
+
+/// A Form's date box with the calendar button beside it; with the button hidden, the plain field it always was.
+struct FormDateField: View {
+    let title: String
+    @Binding var text: String
+    var dateKeys = false
+    @AppStorage(calendarButtonsKey) private var shown = true
+
+    var body: some View {
+        if shown {
+            LabeledContent(title) {
+                HStack(spacing: CalendarButton.gap) {
+                    field.labelsHidden().multilineTextAlignment(.trailing)
+                    CalendarButton(text: $text)
+                }
+            }
+        } else {
+            field
+        }
+    }
+
+    private var field: some View {
+        TextField(title, text: $text)
+            .onKeyPress(characters: CharacterSet(charactersIn: dateKeys ? "+-=tT" : "")) { k in text = shiftedDate(text, k.characters); return .handled }
+    }
+}

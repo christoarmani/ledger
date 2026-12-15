@@ -135,6 +135,7 @@ private struct DisplaySettings: View {
     @AppStorage(showReconciledKey) private var showReconciled = true
     @AppStorage(showClosedKey) private var showClosed = false
     @AppStorage(greenDepositsKey) private var greenDeposits = true
+    @AppStorage(calendarButtonsKey) private var calendarButtons = true
 
     var body: some View {
         Form {
@@ -142,6 +143,11 @@ private struct DisplaySettings: View {
                 TextSizePicker(title: "Text size")
                 DateFormatPicker(title: "Date format", model: model)
                 Toggle("Show deposits in green", isOn: $greenDeposits)
+                // As on Windows (Dad, 2026-12-15).
+                Toggle(isOn: $calendarButtons) {
+                    Text("Show calendar buttons")
+                    Text("Beside each date box, to pick a date instead of typing it")
+                }
             }
             Section("Sidebar") {
                 Toggle(isOn: $showReconciled) {
