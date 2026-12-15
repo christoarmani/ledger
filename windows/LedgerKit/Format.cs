@@ -32,9 +32,6 @@ public static class Format
     /// Today on this PC.
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
-    /// The Clr column: "c" for cleared, "R" for reconciled, blank otherwise.
-    internal static string Clr(Cleared state) => state switch { Cleared.Cleared => "c", Cleared.Reconciled => "R", _ => "" };
-
     /// An amount in the Payment and Deposit columns: a payment shows in Payment without its minus sign. Zero shows in neither,
     /// or as a 0.00 payment with `zeroIsPayment` (a register entry being edited, which says what was saved).
     public static (string Payment, string Deposit) Columns(long cents, bool zeroIsPayment = false) =>

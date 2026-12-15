@@ -293,6 +293,8 @@ public sealed partial class MainWindow : Window
         }
         try { foreach (var id in check.ClosedAccounts) imported.File.SetAccountClosed(id, true); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't close the accounts", ex); }
+        try { foreach (var (kind, ids) in check.Regrouped) imported.File.SetAccountKind(ids, kind); }
+        catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't move the accounts", ex); }
         await Use(imported.File);
     }
 
@@ -349,7 +351,7 @@ public sealed partial class MainWindow : Window
             if (Format.ParseDate(from.Text, today) is not { } f || Format.ParseDate(to.Text, today) is not { } t) return $"Enter the dates as {Format.DateHint}.";
             (first, last) = (f, t);
             return f > t ? "The From date is after the To date." : null;
-        }, account, from, to);
+        }, account, DateButton.Beside(from), DateButton.Beside(to));
         while (await form.ShowAsync() == ContentDialogResult.Primary)
         {
             var one = account.SelectedIndex > 0 ? accounts[account.SelectedIndex - 1] : null;
@@ -713,7 +715,7 @@ public sealed partial class MainWindow : Window
 
     // ---- Accounts ----
 
-    static readonly (string Text, AccountKind Kind)[] AccountTypes =
+    internal static readonly (string Text, AccountKind Kind)[] AccountTypes =
         [("Checking", AccountKind.Checking), ("Savings", AccountKind.Savings), ("Credit Card", AccountKind.Credit), ("Cash", AccountKind.Cash)];
 
     /// Changes the type of several accounts at once, so a whole import can be sorted into groups.
@@ -875,11 +877,17 @@ public sealed partial class MainWindow : Window
         Refresh(reloadView: false);
     }
 
-    /// Green deposits and the Clr column's marks. Only Settings changes them, so the register is made again when it is next shown.
-    internal void SetRegisterLook(bool? green = null, bool? icons = null)
+    /// Green deposits. Only Settings changes them, so the register is made again when it is next shown.
+    internal void SetRegisterLook(bool? green = null)
     {
         if (green is { } g) Prefs.GreenDeposits = g;
-        if (icons is { } i) Prefs.ClrIcons = i;
+        Prefs.Save();
+    }
+
+    /// Like green deposits: the register is made again when it is next shown, and each dialog reads it when it opens.
+    internal void SetCalendarButtons(bool show)
+    {
+        Prefs.CalendarButtons = show;
         Prefs.Save();
     }
 

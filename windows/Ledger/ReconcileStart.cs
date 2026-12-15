@@ -75,7 +75,7 @@ sealed partial class ReconcileStartDialog : Dialog
         balances.Children.Add(_prior);
         balances.Children.Add(_ending);
         var panel = new StackPanel { Spacing = 12, Width = 440 };
-        foreach (var e in new UIElement[] { _date, balances, _optional, Error }) panel.Children.Add(e);
+        foreach (var e in new UIElement[] { DateButton.Beside(_date), balances, _optional, Error }) panel.Children.Add(e);
         Content = panel;
 
         PrimaryButtonClick += (_, args) => { if (_asked is not null) Answer(true, args); else Primary(args); };
@@ -111,11 +111,13 @@ sealed partial class ReconcileStartDialog : Dialog
     static StackPanel Row(string label, TextBox amount, TextBox date, AutoSuggestBox category)
     {
         var g = new Grid { ColumnSpacing = 8 };
-        foreach (var w in new[] { 104d, 112 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+        // The date column grows by the calendar button, so the date keeps its room.
+        foreach (var w in new[] { 104d, 112 + (DateButton.On ? DateButton.Width + DateButton.Gap : 0) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
         g.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(date, 1);
+        var dateCell = DateButton.Beside(date);
+        Grid.SetColumn(dateCell, 1);
         Grid.SetColumn(category, 2);
-        foreach (var e in new FrameworkElement[] { amount, date, category }) g.Children.Add(e);
+        foreach (var e in new FrameworkElement[] { amount, dateCell, category }) g.Children.Add(e);
         AutomationProperties.SetName(amount, $"{label} amount");
         AutomationProperties.SetName(date, $"{label} date");
         AutomationProperties.SetName(category, $"{label} category");

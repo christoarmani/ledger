@@ -78,7 +78,11 @@ public sealed partial class ReconcileView : UserControl
         EndingText.Text = Format.Money(_status.EndingBalanceCents);
         DifferenceText.Text = Format.Money(_status.DifferenceCents);
         DifferenceText.Style = _status.DifferenceCents == 0 ? null : TextStyles.Negative;
+        MarkAllButton.Content = AllTicked ? "Un-Mark All" : "Mark All";
     }
+
+    /// Mark All turns into Un-Mark All once every entry is ticked, to start the reconcile over (Dad, 2026-12-15).
+    bool AllTicked => new[] { Payments, Deposits }.SelectMany(l => l.ItemsSource as IEnumerable<TickItem> ?? []).All(i => i.Ticked);
 
     // A tick only changes the totals, so the lists stay where they are.
     async void Tick_Click(object sender, RoutedEventArgs e)
@@ -137,7 +141,11 @@ public sealed partial class ReconcileView : UserControl
         Reload();
     }
 
-    void MarkAll_Click(object sender, RoutedEventArgs e) => Run("Couldn't mark all", () => _file.MarkAll(_accountId), close: false);
+    void MarkAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (AllTicked) Run("Couldn't un-mark all", () => _file.UnmarkAll(_accountId), close: false);
+        else Run("Couldn't mark all", () => _file.MarkAll(_accountId), close: false);
+    }
 
     void Cancel_Click(object sender, RoutedEventArgs e) => Run("Couldn't cancel the reconcile", () => _file.CancelReconcile(_accountId), close: true);
 

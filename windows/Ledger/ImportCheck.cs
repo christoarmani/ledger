@@ -8,20 +8,27 @@ namespace Ledger;
 
 /// Wireframe 14, like ImportCheckView in mac/Ledger/Backup.swift, in two steps in one dialog (Chris, 2026-12-04). Step 1: the
 /// user types each ending balance from Quicken's Account List; Continue only works when every account matches to the cent.
-/// Step 2: which accounts are closed, as a QIF export doesn't say. Back returns to step 1. It can be shown again and keeps
-/// what was typed and ticked.
+/// Step 2: which accounts are closed, as a QIF export doesn't say. Step 3: each account's group, which sets the sidebar's
+/// order as Move Accounts does (Dad, 2026-12-15). Back returns a step. It can be shown again and keeps what was typed and ticked.
 sealed partial class ImportCheckDialog : Dialog
 {
     readonly List<(AccountReport Account, TextBox Typed, TextBlock Result)> _rows = [];
     readonly List<CheckBox> _closed = [];
+    readonly List<(long Id, string Kind, ComboBox Box)> _kinds = [];
     readonly TextBlock _count = new() { Style = TextStyles.Secondary };
-    FrameworkElement _balances = null!, _closedPage = null!;
-    bool _second;
+    FrameworkElement _balances = null!, _closedPage = null!, _groupsPage = null!;
+    int _step;
 
     internal bool AnythingTyped => _rows.Any(r => r.Typed.Text.Trim().Length > 0);
 
     /// The accounts ticked as closed in step 2.
     internal long[] ClosedAccounts => [.. _closed.Where(b => b.IsChecked == true).Select(b => (long)b.Tag)];
+
+    /// The accounts whose group was changed in step 3, by new group.
+    internal IEnumerable<(AccountKind Kind, long[] Ids)> Regrouped =>
+        _kinds.Where(k => MainWindow.AccountTypes[k.Box.SelectedIndex].Kind.ToString().ToLowerInvariant() != k.Kind)
+              .GroupBy(k => MainWindow.AccountTypes[k.Box.SelectedIndex].Kind, k => k.Id)
+              .Select(g => (g.Key, g.ToArray()));
 
     internal ImportCheckDialog(XamlRoot root, ImportReport report) : base(root, "", "Continue")
     {
@@ -77,28 +84,29 @@ sealed partial class ImportCheckDialog : Dialog
         Add(_count, 3);
         _balances = panel;
         _closedPage = ClosedPage(report);
-        PrimaryButtonClick += (_, e) => { if (!_second) { e.Cancel = true; Step(second: true); } };
-        SecondaryButtonClick += (_, e) => { e.Cancel = true; Step(second: false); };
+        _groupsPage = GroupsPage(report);
+        PrimaryButtonClick += (_, e) => { if (_step < 3) { e.Cancel = true; Step(_step + 1); } };
+        SecondaryButtonClick += (_, e) => { e.Cancel = true; Step(_step - 1); };
         Opened += (_, _) => Focus();
-        Step(second: false);
+        Step(1);
     }
 
     /// Each step has its own title and buttons; the first balance field (or the first account) has focus.
-    void Step(bool second)
+    void Step(int step)
     {
-        _second = second;
-        Title = StepTitle(second ? "Which accounts are closed?" : "Check your balances", second ? 2 : 1);
-        Content = second ? _closedPage : _balances;
-        PrimaryButtonText = second ? "Done" : "Continue";
-        SecondaryButtonText = second ? "Back" : "";
-        if (second) IsPrimaryButtonEnabled = true;
-        else Check();
+        _step = step;
+        Title = StepTitle(step switch { 1 => "Check your balances", 2 => "Which accounts are closed?", _ => "Which group is each account in?" }, step);
+        Content = step switch { 1 => _balances, 2 => _closedPage, _ => _groupsPage };
+        PrimaryButtonText = step == 3 ? "Done" : "Continue";
+        SecondaryButtonText = step == 1 ? "" : "Back";
+        if (step == 1) Check();
+        else IsPrimaryButtonEnabled = true;
         if (IsLoaded) DispatcherQueue.TryEnqueue(Focus);
     }
 
     void Focus()
     {
-        Control? first = _second ? _closed.FirstOrDefault() : _rows.FirstOrDefault().Typed;
+        Control? first = _step switch { 1 => _rows.FirstOrDefault().Typed, 2 => _closed.FirstOrDefault(), _ => _kinds.FirstOrDefault().Box };
         first?.Focus(FocusState.Programmatic);
     }
 
@@ -106,7 +114,7 @@ sealed partial class ImportCheckDialog : Dialog
     {
         Children =
         {
-            new TextBlock { Text = $"Step {step} of 2", Style = TextStyles.SecondaryCaption },
+            new TextBlock { Text = $"Step {step} of 3", Style = TextStyles.SecondaryCaption },
             new TextBlock { Text = title },
         },
     };
@@ -139,17 +147,52 @@ sealed partial class ImportCheckDialog : Dialog
         return panel;
     }
 
+    /// One line per account with its group. The sidebar lists Checking, then Cash, Savings and Credit Card, as Move Accounts does.
+    FrameworkElement GroupsPage(ImportReport report)
+    {
+        var list = new StackPanel { Spacing = 4 };
+        foreach (var a in report.Accounts.Where(a => !a.Placeholder))
+        {
+            var line = new Grid { ColumnSpacing = 16 };
+            line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
+            line.Children.Add(new TextBlock { Text = a.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            var box = new ComboBox
+            {
+                ItemsSource = MainWindow.AccountTypes.Select(t => t.Text).ToList(),
+                SelectedIndex = Math.Max(0, Array.FindIndex(MainWindow.AccountTypes, t => t.Kind.ToString().ToLowerInvariant() == a.Kind)),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            AutomationProperties.SetName(box, $"{a.Name} group");
+            Grid.SetColumn(box, 1);
+            line.Children.Add(box);
+            _kinds.Add((a.Id, a.Kind, box));
+            list.Children.Add(line);
+        }
+        var panel = new StackPanel { Spacing = 12, Width = 640 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "The sidebar lists Checking first, then Cash, Savings and Credit Card. Drag an account in the sidebar to change its place in a group. You can also do this later with Move Accounts.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 400, Padding = new Thickness(0, 0, 16, 0) });
+        return panel;
+    }
+
     void Check()
     {
         var matched = 0;
         foreach (var (a, typed, result) in _rows)
         {
-            var off = LedgerCoreMethods.ParseMoney(typed.Text) is { } cents ? a.EndingBalanceCents - cents : (long?)null;
+            var cents = LedgerCoreMethods.ParseMoney(typed.Text);
+            // Quicken's Account List can show the balance without future-dated entries, so today's balance matches too.
+            var today = cents is not null && cents == a.BalanceTodayCents && cents != a.EndingBalanceCents;
+            var off = today ? 0 : a.EndingBalanceCents - cents;
             if (off == 0) matched++;
-            result.Text = typed.Text.Trim().Length == 0 ? "" : off switch { null => "Not an amount", 0 => "Match", { } d => $"Off {Format.Money(Math.Abs(d))}" };
+            result.Text = typed.Text.Trim().Length == 0 ? "" : off switch { null => "Not an amount", 0 => today ? "Match today" : "Match", { } d => $"Off {Format.Money(Math.Abs(d))}" };
             result.Style = off == 0 ? null : TextStyles.Negative;
         }
         _count.Text = $"{matched} of {_rows.Count} match";
-        if (!_second) IsPrimaryButtonEnabled = matched == _rows.Count;
+        if (_step == 1) IsPrimaryButtonEnabled = matched == _rows.Count;
     }
 }

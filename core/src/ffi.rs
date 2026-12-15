@@ -205,6 +205,9 @@ impl LedgerFile {
     pub fn mark_all(&self, account_id: i64) -> Result<(), Error> {
         self.l().mark_all(account_id)
     }
+    pub fn unmark_all(&self, account_id: i64) -> Result<(), Error> {
+        self.l().unmark_all(account_id)
+    }
     pub fn reconcile_status(&self, account_id: i64) -> Result<ReconcileStatus, Error> {
         self.l().reconcile_status(account_id)
     }

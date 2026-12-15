@@ -479,8 +479,8 @@ impl Ledger {
         if amount_cents <= 0 {
             return invalid("amount must be positive");
         }
-        // The payee is the account paid, as Quicken's transfers show it ("Capital One" over [Capital One]) (Chris, 2026-12-05).
-        let payee = self.account(to)?.name;
+        // The account paid shows in the category column as [Name]; the payee says what it was (Chris, 2026-12-15).
+        let payee = "Transfer money".to_string();
         self.mutate("Transfer Money", |t| add_in(t, &TxnInput {
             account_id: from,
             date,

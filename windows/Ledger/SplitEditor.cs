@@ -170,7 +170,7 @@ sealed partial class TransferMoneyDialog : Dialog
         var from = new StackPanel { Spacing = 4 };
         from.Children.Add(new TextBlock { Text = "From" });
         from.Children.Add(new TextBlock { Text = _from.Name, Style = TextStyles.Secondary, TextWrapping = TextWrapping.Wrap });
-        foreach (var e in new FrameworkElement[] { from, _to, _amount, _date, _memo, Error }) panel.Children.Add(e);
+        foreach (var e in new FrameworkElement[] { from, _to, _amount, DateButton.Beside(_date), _memo, Error }) panel.Children.Add(e);
         Content = panel;
 
         _to.SelectionChanged += (_, _) => Update();
