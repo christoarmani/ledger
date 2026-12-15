@@ -349,7 +349,7 @@ struct ScheduleEditor: View {
             Picker("Frequency", selection: $frequency) {
                 ForEach([Frequency.weekly, .biweekly, .monthly, .quarterly, .yearly], id: \.self) { Text(Self.frequencyName($0)).tag($0) }
             }
-            TextField("Next due", text: $nextDue)
+            FormDateField(title: "Next due", text: $nextDue)
             Toggle("Active", isOn: $active)
             Section(kind == "group" ? "Lines" : "Entry") {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {

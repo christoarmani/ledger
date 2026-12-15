@@ -26,6 +26,8 @@ extension View {
 /// One width per column in every register and table (N13); dates and money are right-aligned everywhere.
 enum Col {
     static var date: CGFloat { 92 * TextSize.scale }
+    /// The register's Date column, wider by the calendar button beside the box while Settings shows it (Dad, 2026-12-15).
+    static func registerDate(_ calendar: Bool) -> CGFloat { date + (calendar ? CalendarButton.width + CalendarButton.gap : 0) }
     static var chk: CGFloat { 56 * TextSize.scale }
     static var amount: CGFloat { 96 * TextSize.scale }
     static var clr: CGFloat { 44 * TextSize.scale }
@@ -89,6 +91,7 @@ struct ReadRow: View {
     let row: RegisterLine
     var showsChk = true
     @AppStorage(greenDepositsKey) private var greenDeposits = true
+    @AppStorage(calendarButtonsKey) private var calendarButtons = true
     var setCleared: @MainActor @Sendable (Cleared) -> Void = { _ in }
 
     var body: some View {
@@ -96,7 +99,7 @@ struct ReadRow: View {
         let reconciled = t.cleared == .reconciled
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .trailing)
+                Text(Format.date(t.date)).padding(.horizontal, Col.inset).frame(width: Col.registerDate(calendarButtons), alignment: .trailing)
                 if showsChk { Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
                 Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
@@ -114,7 +117,7 @@ struct ReadRow: View {
             }
             .foregroundStyle(reconciled ? .secondary : .primary)  // greyed, like paused schedules and hidden categories
             HStack(spacing: 8) {
-                Color.clear.frame(width: Col.date + (showsChk ? Col.chk + 8 : 0), height: 1)
+                Color.clear.frame(width: Col.registerDate(calendarButtons) + (showsChk ? Col.chk + 8 : 0), height: 1)
                 Text(t.category).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, Col.inset).frame(width: Col.category, alignment: .leading)
                 Text(t.memo).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -138,9 +141,10 @@ extension View {
 /// Column labels over the register, on ReadRow's widths and padding (approved by Chris 2026-12-04).
 struct RegisterHeader: View {
     var showsChk = true
+    @AppStorage(calendarButtonsKey) private var calendarButtons = true
     var body: some View {
         HStack(spacing: 8) {
-            Text("Date").padding(.horizontal, Col.inset).frame(width: Col.date, alignment: .trailing)
+            Text("Date").padding(.horizontal, Col.inset).frame(width: Col.registerDate(calendarButtons), alignment: .trailing)
             if showsChk { Text("Chk #").padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
             Text("Payee").padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
             Text("Payment").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
@@ -157,6 +161,7 @@ struct RegisterHeader: View {
 
 struct EditRow: View {
     @Bindable var reg: RegisterState
+    @AppStorage(calendarButtonsKey) private var calendarButtons = true
     @FocusState.Binding var focus: Field?
     let onSave: () -> Void
     let onCancel: () -> Void
@@ -167,8 +172,11 @@ struct EditRow: View {
         let split = reg.draft.keptSplits != nil
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                TextField("Date", text: $reg.draft.date).frame(width: Col.date).multilineTextAlignment(.trailing).focused($focus, equals: .date).fieldError(reg, .date)
-                    .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in reg.draft.date = shiftedDate(reg.draft.date, k.characters); return .handled }
+                HStack(spacing: CalendarButton.gap) {
+                    TextField("Date", text: $reg.draft.date).frame(width: Col.date).multilineTextAlignment(.trailing).focused($focus, equals: .date).fieldError(reg, .date)
+                        .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in reg.draft.date = shiftedDate(reg.draft.date, k.characters); return .handled }
+                    CalendarButton(text: $reg.draft.date)
+                }
                 if reg.showsChk {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
                 }
@@ -181,7 +189,7 @@ struct EditRow: View {
                 Button("Save", action: onSave).frame(width: Col.balance, alignment: .trailing)
             }
             HStack(spacing: 8) {
-                Color.clear.frame(width: Col.date + (reg.showsChk ? Col.chk + 8 : 0), height: 1)
+                Color.clear.frame(width: Col.registerDate(calendarButtons) + (reg.showsChk ? Col.chk + 8 : 0), height: 1)
                 SuggestField(title: "Category", text: $reg.draft.category, names: reg.boxNames.all, pick: reg.boxNames.pick, parts: true).frame(width: Col.category)
                     .focused($focus, equals: .category).disabled(split).fieldError(reg, .category)
                 Button("Split…", action: onSplit)
