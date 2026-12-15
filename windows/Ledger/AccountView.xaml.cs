@@ -536,7 +536,10 @@ public sealed partial class AccountView : UserControl
                 var start = new ReconcileStartDialog(XamlRoot, _file, _names, AccountId, NameText.Text, prior);
                 if (await start.ShowAsync() != ContentDialogResult.Primary) return;
                 _sidebarChanged();
-                Reload(); // Update Balance's entry, or the interest, service charge or opening adjustment the start added
+                // Update Balance's entry, or the interest, service charge or opening adjustment the start added. Once a reconcile
+                // started, the new row doesn't take the cursor: it is focused when it loads, after the Reconcile window opened,
+                // and that put this window back over it (0.5.4, Chris 2026-12-15).
+                Reload(focus: !start.Started);
                 if (!start.Started) return;
             }
         }
