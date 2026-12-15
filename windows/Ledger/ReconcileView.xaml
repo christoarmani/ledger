@@ -37,7 +37,7 @@
                 <Button Content="Mark All" Click="MarkAll_Click" />
             </StackPanel>
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16" Padding="16,0">
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" ColumnSpacing="24" Padding="16,0">
             <Grid RowDefinitions="Auto,*,Auto">
                 <TextBlock Text="Payments and checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
@@ -50,7 +50,9 @@
                     <TextBlock x:Name="PaymentsTotal" Grid.Column="1" TextAlignment="Right" />
                 </Grid>
             </Grid>
-            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+            <!-- Faint line between the two lists (Dad, 2026-12-15). -->
+            <Border Grid.Column="1" Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto">
                 <TextBlock Text="Deposits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
                     <ListView x:Name="Deposits" Style="{StaticResource RowList}" SelectionMode="Extended" ItemTemplate="{StaticResource TickTemplate}"
@@ -64,25 +66,23 @@
             </Grid>
         </Grid>
         <Border Grid.Row="2" Style="{StaticResource PageFooter}" Padding="16,12">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="24">
-            <StackPanel>
-                <TextBlock Text="Cleared balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="ClearedText" FontWeight="SemiBold" />
-            </StackPanel>
-            <StackPanel Grid.Column="1">
-                <TextBlock Text="Statement ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="EndingText" FontWeight="SemiBold" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Difference" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="DifferenceText" FontWeight="SemiBold" />
-            </StackPanel>
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <!-- Balances stacked over the buttons, right-aligned, so Difference sits right above Done (Dad, 2026-12-15). -->
+        <StackPanel HorizontalAlignment="Right" Spacing="12">
+            <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="24" RowSpacing="2" HorizontalAlignment="Right">
+                <TextBlock Text="Cleared balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Right" />
+                <TextBlock x:Name="ClearedText" Grid.Column="1" TextAlignment="Right" />
+                <TextBlock Grid.Row="1" Text="Statement ending balance" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Right" />
+                <TextBlock x:Name="EndingText" Grid.Row="1" Grid.Column="1" TextAlignment="Right" />
+                <TextBlock Grid.Row="2" Text="Difference" FontWeight="SemiBold" TextAlignment="Right" />
+                <TextBlock x:Name="DifferenceText" Grid.Row="2" Grid.Column="1" FontWeight="SemiBold" TextAlignment="Right" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button Content="Cancel" Click="Cancel_Click" />
                 <Button Content="Finish Later" Click="FinishLater_Click" />
-                <Button Content="Done" Style="{StaticResource AccentButtonStyle}" Click="Done_Click" />
+                <!-- Accent once the difference is 0.00, plain until then (Dad, 2026-12-15). -->
+                <Button x:Name="DoneButton" Content="Done" Click="Done_Click" />
             </StackPanel>
-        </Grid>
+        </StackPanel>
         </Border>
     </Grid>
 </UserControl>

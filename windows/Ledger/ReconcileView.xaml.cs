@@ -122,6 +122,7 @@ public sealed partial class ReconcileView : UserControl
             total.Text = Format.Money(ticked.Sum(r => r.Cents));
         }
         DifferenceText.Style = _status.DifferenceCents == 0 ? null : TextStyles.Negative;
+        DoneButton.Style = _status.DifferenceCents == 0 ? TextStyles.Get("AccentButtonStyle") : TextStyles.Get("DefaultButtonStyle");
     }
 
     /// Space ticks or unticks the selected entries, as clicking their boxes does. Tab and Shift+Tab go to the other list,
