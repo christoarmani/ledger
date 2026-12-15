@@ -123,6 +123,7 @@ public sealed partial class ReconcileView : UserControl
         }
         DifferenceText.Style = _status.DifferenceCents == 0 ? null : TextStyles.Negative;
         DoneButton.Style = _status.DifferenceCents == 0 ? TextStyles.Get("AccentButtonStyle") : TextStyles.Get("DefaultButtonStyle");
+        MarkAllButton.Content = AllTicked ? "Un-Mark All" : "Mark All";
     }
 
     /// Space ticks or unticks the selected entries, as clicking their boxes does. Tab and Shift+Tab go to the other list,
@@ -158,6 +159,9 @@ public sealed partial class ReconcileView : UserControl
         }
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't tick this entry", ex); Reload(); }
     }
+
+    /// Mark All turns into Un-Mark All once every entry is ticked, to start the reconcile over (Dad, 2026-12-15).
+    bool AllTicked => _payments.Concat(_deposits).ToList() is { Count: > 0 } all && all.All(i => i.Ticked);
 
     // A tick only changes the totals, so the lists stay where they are.
     async void Tick_Click(object sender, RoutedEventArgs e)
@@ -216,7 +220,11 @@ public sealed partial class ReconcileView : UserControl
         Reload();
     }
 
-    void MarkAll_Click(object sender, RoutedEventArgs e) => Run("Couldn't mark all", () => _file.MarkAll(_accountId), close: false);
+    void MarkAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (AllTicked) Run("Couldn't un-mark all", () => _file.UnmarkAll(_accountId), close: false);
+        else Run("Couldn't mark all", () => _file.MarkAll(_accountId), close: false);
+    }
 
     void Cancel_Click(object sender, RoutedEventArgs e) => Run("Couldn't cancel the reconcile", () => _file.CancelReconcile(_accountId), close: true);
 

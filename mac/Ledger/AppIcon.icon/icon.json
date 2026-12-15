@@ -1,44 +1,73 @@
 {
-  "fill-specializations" : [
-    {
-      "value" : "system-light"
-    },
-    {
-      "appearance" : "dark",
-      "value" : "system-dark"
-    }
-  ],
+  "fill" : "system-light",
   "groups" : [
     {
+      "hidden-specializations" : [
+        {
+          "appearance" : "dark",
+          "value" : true
+        },
+        {
+          "appearance" : "tinted",
+          "value" : true
+        }
+      ],
       "layers" : [
         {
-          "image-name" : "Ledger-Orange.svg",
-          "name" : "Ledger-Orange",
-          "opacity" : 0.85
-        },
-        {
-          "image-name" : "Ledger-Green.svg",
-          "name" : "Ledger-Green",
-          "opacity" : 0.85
-        },
-        {
-          "blend-mode" : "normal",
-          "fill-specializations" : [
+          "fill" : {
+            "linear-gradient" : [
+              "srgb:0.63547,0.63547,0.63547,1.00000",
+              "srgb:0.39804,0.39804,0.39804,1.00000"
+            ]
+          },
+          "hidden" : false,
+          "image-name-specializations" : [
             {
-              "value" : {
-                "solid" : "srgb:0.45758,0.43910,0.39602,0.43082"
-              }
+              "value" : "03-Ledger-Dollar.svg"
             },
             {
               "appearance" : "dark",
-              "value" : {
-                "solid" : "srgb:1.00000,0.95094,0.85787,0.69122"
-              }
+              "value" : "03-Ledger-Dollar.svg"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "03-Ledger-Dollar.svg"
             }
           ],
-          "glass" : true,
-          "image-name" : "Ledger-Dollar.svg",
-          "name" : "Ledger-Dollar"
+          "name" : "03-Ledger-Dollar-White"
+        },
+        {
+          "image-name" : "02-Ledger-Ring-Right.svg",
+          "name" : "02-Ledger-Ring-Right"
+        },
+        {
+          "image-name" : "01-Ledger-Ring-Left.svg",
+          "name" : "01-Ledger-Ring-Left"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    },
+    {
+      "layers" : [
+        {
+          "hidden" : false,
+          "image-name" : "03-Ledger-Dollar.svg",
+          "name" : "03-Ledger-Dollar"
+        },
+        {
+          "image-name" : "02-Ledger-Ring-Right.svg",
+          "name" : "02-Ledger-Ring-Right"
+        },
+        {
+          "image-name" : "01-Ledger-Ring-Left.svg",
+          "name" : "01-Ledger-Ring-Left"
         }
       ],
       "shadow" : {

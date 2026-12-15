@@ -376,6 +376,25 @@ fn mark_all_then_cancel_puts_every_tick_back() {
 }
 
 #[test]
+fn unmark_all_starts_over_and_cancel_still_restores() {
+    let (_d, mut l, a) = setup();
+    let was_cleared = txn(&mut l, a, 1, 1_000);
+    let fresh = txn(&mut l, a, 2, -300);
+    l.set_cleared(was_cleared, Cleared::Cleared).unwrap();
+    let sc = StatementLine { amount_cents: 100, date: d(20), category_id: None };
+    l.start_reconcile(a, d(20), None, 600, Some(sc), None).unwrap();
+    l.mark_all(a).unwrap();
+    l.unmark_all(a).unwrap();
+    assert_eq!(l.transaction(was_cleared).unwrap().cleared, Cleared::None);
+    assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None);
+    let charge = l.reconcile_session(a).unwrap().unwrap().service_charge_txn_id.unwrap();
+    assert_eq!(l.transaction(charge).unwrap().cleared, Cleared::Cleared, "the statement's own line stays");
+    l.cancel_reconcile(a).unwrap();
+    assert_eq!(l.transaction(was_cleared).unwrap().cleared, Cleared::Cleared, "was cleared before the session");
+    assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None);
+}
+
+#[test]
 fn a_credit_cards_interest_is_a_charge() {
     let (_d, mut l, _) = setup();
     let card = l.create_account("Visa", AccountKind::Credit).unwrap();

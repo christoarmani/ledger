@@ -73,8 +73,9 @@ sealed partial class ScheduleEditor : Dialog
 
         var when = new Grid { ColumnSpacing = 8 };
         for (var i = 0; i < 2; i++) when.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(_due, 1);
-        foreach (var e in new UIElement[] { _frequency, _due }) when.Children.Add(e);
+        var due = DateButton.Beside(_due);
+        Grid.SetColumn(due, 1);
+        foreach (var e in new UIElement[] { _frequency, due }) when.Children.Add(e);
 
         var header = Columns();
         foreach (var (text, i) in LineFields.Select((t, i) => (t, i)))

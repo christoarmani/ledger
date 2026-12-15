@@ -196,7 +196,7 @@ sealed partial class TransferMoneyDialog : Dialog
         DateKeys.Attach(_date);
 
         var panel = new StackPanel { Spacing = 12, Width = 360 };
-        foreach (var e in new FrameworkElement[] { _from, _to, _amount, _date, _memo, Error }) panel.Children.Add(e);
+        foreach (var e in new FrameworkElement[] { _from, _to, _amount, DateButton.Beside(_date), _memo, Error }) panel.Children.Add(e);
         Content = panel;
 
         // A new From starts with the account last sent to from there, unless To is already set to another one.

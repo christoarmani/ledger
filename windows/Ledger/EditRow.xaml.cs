@@ -50,6 +50,17 @@ public sealed partial class EditRow : UserControl
             ChkBox.Visibility = Visibility.Collapsed;
             DateBox.Margin = new Thickness(-11, 0, 11 - 8, 0);
         }
+        if (DateButton.On)
+        {
+            // The button sits at the right of Date's cell, where the box ended; the box gives up its width and the gap.
+            var right = DateBox.Margin.Right;
+            DateBox.Margin = new Thickness(DateBox.Margin.Left, 0, right + DateButton.Width + DateButton.Gap, 0);
+            var button = DateButton.For(DateBox);
+            button.HorizontalAlignment = HorizontalAlignment.Right;
+            button.VerticalAlignment = VerticalAlignment.Stretch;
+            button.Margin = new Thickness(0, 0, right, 0);
+            ((Grid)Content).Children.Add(button);
+        }
         SaveButton.Click += (_, _) => Save?.Invoke();
         foreach (var box in new[] { DateBox, PaymentBox, DepositBox }) box.TextChanged += (_, _) => ClearProblem();
         PaymentBox.Tidy();

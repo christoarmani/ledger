@@ -22,8 +22,8 @@ public sealed class Prefs
     public bool ShowReconciledDates { get; set; } = true;
     /// Deposits in green, as in Quicken and on the Mac (Chris, 2026-12-04).
     public bool GreenDeposits { get; set; } = true;
-    /// The Clr column shows icons (a gray check for Cleared, a green one for Reconciled) instead of c and R.
-    public bool ClrIcons { get; set; } = true;
+    /// A calendar button beside each date box (Dad, 2026-12-15).
+    public bool CalendarButtons { get; set; } = true;
     public WindowPlace? Window { get; set; }
     /// The Manage window (Scheduled, Payees, Categories).
     public WindowPlace? ManageWindow { get; set; }

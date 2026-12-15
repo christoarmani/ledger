@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 640 640">
+  <title>Ledger Ring Right</title>
+  <defs><linearGradient id="ringRight" gradientUnits="userSpaceOnUse" x1="285" y1="64" x2="292" y2="451"><stop offset="0" stop-color="#b3f56d"/><stop offset="0.25" stop-color="#97e743"/><stop offset="0.63" stop-color="#64ad28"/><stop offset="1" stop-color="#397919"/></linearGradient></defs>
+  <g transform="translate(56 62)"><g id="budget-ring" fill="none" stroke-width="66" stroke-linecap="round">
+  <path id="right-segment" d="M 278,452 A 195,195 0 0 0 292,65" stroke="url(#ringRight)"/>
+</g>
+</g>
+</svg>

@@ -50,7 +50,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
         DateBox.SelectedIndex = (int)prefs.DateStyle;
         BalanceSwitch.IsOn = prefs.ShowEndingBalance;
         GreenSwitch.IsOn = prefs.GreenDeposits;
-        ClrBox.SelectedIndex = prefs.ClrIcons ? 1 : 0;
+        CalendarSwitch.IsOn = prefs.CalendarButtons;
         ReconciledSwitch.IsOn = prefs.ShowReconciledDates;
         ClosedSwitch.IsOn = prefs.ShowClosedAccounts;
         _loading = false;
@@ -60,7 +60,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
     void Date_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetDateStyle((DateStyle)DateBox.SelectedIndex); }
     void Balance_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowBalance(BalanceSwitch.IsOn); }
     void Green_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetRegisterLook(green: GreenSwitch.IsOn); }
-    void Clr_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetRegisterLook(icons: ClrBox.SelectedIndex == 1); }
+    void Calendar_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetCalendarButtons(CalendarSwitch.IsOn); }
     void Reconciled_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowReconciled(ReconciledSwitch.IsOn); }
     void Closed_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowClosed(ClosedSwitch.IsOn); }
 

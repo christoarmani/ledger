@@ -498,13 +498,14 @@ impl Ledger {
         self.mutate("Transfer Money", |t| transfer_in(t, from, to, amount_cents, date, memo, payee))
     }
 
-    /// Checks a transfer's amount and gives its payee: the account paid, as Quicken's transfers show it ("Capital One"
-    /// over [Capital One]) (Chris, 2026-12-05).
+    /// Checks a transfer's amount and account and gives its payee, "Transfer money".
     pub(crate) fn transfer_payee(&self, to: i64, amount_cents: i64) -> Result<String> {
         if amount_cents <= 0 {
             return invalid("amount must be positive");
         }
-        Ok(self.account(to)?.name)
+        self.account(to)?;
+        // The account paid shows in the category column as [Name]; the payee says what it was (Chris, 2026-12-15).
+        Ok("Transfer money".to_string())
     }
 
     // ---- queries ----

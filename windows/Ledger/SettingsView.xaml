@@ -72,11 +72,11 @@
                         <ToggleSwitch x:Name="GreenSwitch" Style="{StaticResource BareSwitch}" Toggled="Green_Toggled" AutomationProperties.Name="Show deposits in green" />
                     </StackPanel>
                 </local:SettingsRow>
-                <local:SettingsRow Glyph="&#xE930;" Title="Clr column" Description="How Cleared and Reconciled are marked in the register">
-                    <ComboBox x:Name="ClrBox" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Clr_Changed" AutomationProperties.Name="Clr column">
-                        <x:String>Letters (c and R)</x:String>
-                        <x:String>Icons</x:String>
-                    </ComboBox>
+                <local:SettingsRow Glyph="&#xE787;" Title="Show calendar buttons" Description="Beside each date box, to pick a date instead of typing it">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind OnOff(CalendarSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="CalendarSwitch" Style="{StaticResource BareSwitch}" Toggled="Calendar_Toggled" AutomationProperties.Name="Show calendar buttons" />
+                    </StackPanel>
                 </local:SettingsRow>
                 <local:SettingsRow Glyph="&#xE73E;" Title="Show reconciled dates in the sidebar">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">

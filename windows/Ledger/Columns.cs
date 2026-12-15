@@ -17,7 +17,8 @@ public static class Cols
         _ => (14d, 1d),
     };
     static GridLength W(double px) => new(px * Scale);
-    public static GridLength Date => W(116); // room for 12/31/2026 in a text box
+    // Room for 12/31/2026 in a text box, and the calendar button beside it when Settings shows one.
+    public static GridLength Date => new(116 * Scale + (DateButton.On ? DateButton.Width + DateButton.Gap : 0)); // the button doesn't scale
     public static GridLength Chk => W(72); // room for a 5-digit number in a text box
     /// Chk # shows only in Spending accounts (checking and cash). The register sets this for its account before it builds its
     /// heading, rows, edit row and reconcile lists; one register is on screen at a time.
