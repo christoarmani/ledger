@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
         PlaceWindow();
         Cols.Use(Prefs.TextSize);
         Format.DateStyle = Prefs.DateStyle;
+        Nav.OpenPaneLength = PaneLength(Prefs.SidebarWidth);
         ShowPrefs();
         Notice.Attach(this, NoticeBar, () => Undo_Click(this, new RoutedEventArgs()), resize =>
         {
@@ -867,6 +868,16 @@ public sealed partial class MainWindow : Window
         Prefs.Save();
         ShowPrefs();
         Refresh();
+    }
+
+    static double PaneLength(SidebarWidth width) => width switch { SidebarWidth.Narrow => 220, SidebarWidth.Wide => 290, _ => 260 };
+
+    internal void SetSidebarWidth(SidebarWidth width)
+    {
+        Prefs.SidebarWidth = width;
+        Prefs.Save();
+        Nav.OpenPaneLength = PaneLength(width);
+        SetMinimumSize(); // the window must still fit the sidebar and the register
     }
 
     internal void SetShowReconciled(bool show)

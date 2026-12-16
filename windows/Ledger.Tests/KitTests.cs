@@ -174,14 +174,16 @@ public class PrefsTests
         var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
         try
         {
-            new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
+            new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false, SidebarWidth = SidebarWidth.Wide,
                 Window = new WindowPlace(-1910, 20, 1500, 900, true) }.Save(path);
             var p = Prefs.Load(path);
             Assert.Equal(new WindowPlace(-1910, 20, 1500, 900, true), p.Window);
             Assert.Equal((@"C:\x\Sam.ldg", TextSize.Large, true, false, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance, p.ShowReconciledDates));
             Assert.Equal(DateStyle.YearFirst, p.DateStyle);
+            Assert.Equal(SidebarWidth.Wide, p.SidebarWidth);
             File.WriteAllText(path, "{}"); // saved before the setting existed
             Assert.Equal(DateStyle.Short, Prefs.Load(path).DateStyle);
+            Assert.Equal(SidebarWidth.Normal, Prefs.Load(path).SidebarWidth);
             Assert.True(Prefs.Load(path).ShowEndingBalance);
             Assert.True(Prefs.Load(path).ShowReconciledDates);
             Assert.Null(Prefs.Load(path).Window); // the first time: 1200 × 800

@@ -48,6 +48,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
         _loading = true;
         SizeBox.SelectedIndex = (int)prefs.TextSize;
         DateBox.SelectedIndex = (int)prefs.DateStyle;
+        SidebarBox.SelectedIndex = (int)prefs.SidebarWidth;
         BalanceSwitch.IsOn = prefs.ShowEndingBalance;
         GreenSwitch.IsOn = prefs.GreenDeposits;
         CalendarSwitch.IsOn = prefs.CalendarButtons;
@@ -58,6 +59,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
 
     void Size_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetTextSize((TextSize)SizeBox.SelectedIndex); }
     void Date_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetDateStyle((DateStyle)DateBox.SelectedIndex); }
+    void Sidebar_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetSidebarWidth((SidebarWidth)SidebarBox.SelectedIndex); }
     void Balance_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowBalance(BalanceSwitch.IsOn); }
     void Green_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetRegisterLook(green: GreenSwitch.IsOn); }
     void Calendar_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetCalendarButtons(CalendarSwitch.IsOn); }

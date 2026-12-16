@@ -78,6 +78,13 @@
                         <ToggleSwitch x:Name="CalendarSwitch" Style="{StaticResource BareSwitch}" Toggled="Calendar_Toggled" AutomationProperties.Name="Show calendar buttons" />
                     </StackPanel>
                 </local:SettingsRow>
+                <local:SettingsRow Glyph="&#xE90C;" Title="Sidebar width">
+                    <ComboBox x:Name="SidebarBox" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Sidebar_Changed" AutomationProperties.Name="Sidebar width">
+                        <x:String>Narrow</x:String>
+                        <x:String>Normal</x:String>
+                        <x:String>Wide</x:String>
+                    </ComboBox>
+                </local:SettingsRow>
                 <local:SettingsRow Glyph="&#xE73E;" Title="Show reconciled dates in the sidebar">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                         <TextBlock Text="{x:Bind OnOff(ReconciledSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
