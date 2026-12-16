@@ -56,7 +56,7 @@ pub struct DashTxn {
 }
 
 /// `AND t.account_id IN (…)`, or nothing for every account. Ids are integers, so formatting them is safe.
-fn in_accounts(ids: &[i64]) -> String {
+pub(crate) fn in_accounts(ids: &[i64]) -> String {
     if ids.is_empty() {
         return String::new();
     }
