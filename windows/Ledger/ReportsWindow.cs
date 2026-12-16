@@ -1,0 +1,414 @@
+using LedgerKit;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.Storage.Pickers;
+using uniffi.ledger_core;
+using Windows.Foundation;
+
+namespace Ledger;
+
+/// The Reports window (docs/REPORTS.md, wireframe option A, Chris 2026-12-16; like ReportsView in mac/Ledger/Reports.swift):
+/// the reports listed on the left as in Manage, and each report's settings as menus at the top instead of Quicken's
+/// Customize tabs. Print goes through the Windows print dialog, where Microsoft Print to PDF saves the PDF.
+sealed partial class ReportsWindow : ExtraWindow
+{
+    internal const string Categories = "categories", Balances = "balances";
+
+    readonly LedgerFile _file;
+    readonly NavigationView _nav;
+    readonly ContentControl _page = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    readonly InfoBar _notice = new() { Severity = InfoBarSeverity.Success, ActionButton = new Button() };
+
+    /// `undo` is Edit > Undo; `scale` is the main window's, for the first size.
+    internal ReportsWindow(LedgerFile file, Action undo, double scale) : base("Reports")
+    {
+        _file = file;
+        _nav = new NavigationView
+        {
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+            IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+            IsPaneToggleButtonVisible = false,
+            IsSettingsVisible = false,
+            OpenPaneLength = 200,
+        };
+        _nav.MenuItems.Add(new NavigationViewItem { Content = "Categories", Tag = Categories, Icon = new SymbolIcon(Symbol.List) });
+        _nav.MenuItems.Add(new NavigationViewItem { Content = "Balances", Tag = Balances, Icon = new FontIcon { Glyph = "" } });
+        _nav.SelectionChanged += (_, e) => { if ((e.SelectedItem as NavigationViewItem)?.Tag is string page) Show(page); };
+        var main = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        main.Children.Add(_notice);
+        Grid.SetRow(_page, 1);
+        main.Children.Add(_page);
+        _nav.Content = main;
+
+        var root = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        root.Children.Add(Bar);
+        Grid.SetRow(_nav, 1);
+        root.Children.Add(_nav);
+        Use(root, undo, scale, Prefs.ReportsWindow, (1100, 680), (760, 420), p => Prefs.ReportsWindow = p);
+        Notice.Attach(this, _notice, resize => resize());
+    }
+
+    /// Opens at a report, or brings the window forward at it.
+    internal void Open(string page)
+    {
+        _nav.SelectedItem = _nav.MenuItems.OfType<NavigationViewItem>().First(i => Equals(i.Tag, page));
+        BringToFront();
+    }
+
+    void Show(string page) => _page.Content = page == Balances ? new BalancesReportPage(_file, this) : new CategoryReportPage(_file, this);
+
+    /// After a change made elsewhere (an entry, an account, Undo): the report reads the file again.
+    internal void Reload() => (_page.Content as IFilePage)?.Reload();
+
+    /// The text size changed: column widths are read once, so the page is made again.
+    internal void Rebuild()
+    {
+        if ((_nav.SelectedItem as NavigationViewItem)?.Tag is string page) Show(page);
+    }
+}
+
+/// What both reports share: the title bar of the page with its menus and Print and Export, the column headings, the rows,
+/// and printing them.
+abstract partial class ReportPage : UserControl, IFilePage
+{
+    public LedgerFile File { get; }
+    protected static Prefs Prefs => App.Current!.Prefs;
+    readonly Window _window;
+    readonly string _report;
+    readonly string[] _columns;
+    /// The page's menus, between its name and Print.
+    protected readonly StackPanel Filters = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+    readonly Button _print = new() { Content = "Print…" };
+    readonly Button _export = new() { Content = "Export as CSV…" };
+    readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+
+    // What the page shows now, for printing and export.
+    List<ReportRow> _rows = [];
+    string _title = "", _subtitle = "", _csvName = "";
+    List<string[]>? _csv;
+
+    protected ReportPage(LedgerFile file, Window window, string report, string[] columns, bool exports)
+    {
+        File = file;
+        _window = window;
+        _report = report;
+        _columns = columns;
+        FontSize = Cols.FontSize;
+
+        ToolTipService.SetToolTip(_print, "Print, or save as PDF with Microsoft Print to PDF");
+        _print.Click += (_, _) => Print();
+        _export.Click += (_, _) => ExportCsv();
+        _export.Visibility = exports ? Visibility.Visible : Visibility.Collapsed;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _print, _export } };
+
+        var top = new Grid { Style = TextStyles.Get("PageTitle"), ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+        top.Children.Add(new TextBlock { Text = report, Style = TextStyles.Get("PageTitleText") });
+        Grid.SetColumn(Filters, 1);
+        top.Children.Add(Filters);
+        Grid.SetColumn(buttons, 2);
+        top.Children.Add(buttons);
+
+        // The rule under the headings runs the page's width; the headings inside line up with the entries.
+        var heading = new Grid { Style = TextStyles.Get("ListHeading"), Children = { ReportLayout.Headings(columns, Cols.Scale, null) } };
+
+        var layout = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        layout.Children.Add(top);
+        Grid.SetRow(heading, 1);
+        layout.Children.Add(heading);
+        Grid.SetRow(_body, 2);
+        layout.Children.Add(_body);
+        Content = layout;
+    }
+
+    public abstract void Reload();
+
+    /// Shows the rows, or `empty` when there's nothing to list (no category chosen, no entries).
+    protected void Show(List<ReportRow> rows, string title, string subtitle, UIElement? empty = null, List<string[]>? csv = null, string csvName = "")
+    {
+        (_rows, _title, _subtitle, _csv, _csvName) = (rows, title, subtitle, csv, csvName);
+        _print.IsEnabled = empty is null;
+        _export.IsEnabled = empty is null && csv is { Count: > 1 };
+        if (empty is not null) { _body.Content = empty; return; }
+        var list = new StackPanel();
+        foreach (var r in rows)
+        {
+            var row = ReportLayout.Row(r, _columns.Length > 2, Cols.Scale, null);
+            row.Padding = new Thickness(16, 4, 16, 4);
+            list.Children.Add(row);
+        }
+        _body.Content = new ScrollViewer { Content = list };
+    }
+
+    /// The Mac's empty state, in the Windows design's look.
+    protected static UIElement Empty(string glyph, string title, string message) => DashboardView.Empty(glyph, title, message);
+
+    protected void Failed(LedgerException e) => Show([], "", "", Empty("", "Couldn’t load", e.Message));
+
+    void Print()
+    {
+        var footer = Reports.Footer(_report, Path.GetFileNameWithoutExtension(File.Path()), Format.Today);
+        ReportPrinter.Print(_window, XamlRoot, _title, paper => ReportLayout.Pages(paper, _title, _subtitle, _columns, _rows, footer));
+    }
+
+    async void ExportCsv()
+    {
+        if (_csv is not { Count: > 1 } csv) return;
+        var picker = new FileSavePicker(_window.AppWindow.Id) { SuggestedFileName = _csvName, DefaultFileExtension = ".csv", CommitButtonText = "Export" };
+        picker.FileTypeChoices.Add("CSV file", [".csv"]);
+        if (await picker.PickSaveFileAsync() is not { } result) return;
+        if (string.Equals(result.Path, File.Path(), StringComparison.OrdinalIgnoreCase))
+        {
+            await Dialogs.Message(XamlRoot, "Couldn't export", "That's the file you have open. Pick another name.");
+            return;
+        }
+        try
+        {
+            // File > Export's quoting, byte-order mark and formula guard (R3-7), as the Dashboard's cards.
+            LedgerCoreMethods.WriteCsv(result.Path, [.. csv]);
+            Notice.Saved("Exported", $"{Format.Count(csv.Count - 1, "row", "rows")} saved as {result.Path}.", result.Path);
+        }
+        catch (LedgerException e) { await Dialogs.Error(XamlRoot, "Couldn't export", e); }
+    }
+}
+
+/// Itemized Categories: one category with its subcategories and every entry in the dates and accounts chosen.
+sealed partial class CategoryReportPage : ReportPage
+{
+    readonly ComboBox _period = new() { MinWidth = 150 };
+    readonly ComboBox _category = new() { MinWidth = 220, PlaceholderText = "Choose a category" };
+    readonly DropDownButton _accounts = new();
+    /// Empty: every account, closed ones included, like Quicken's All Accounts.
+    readonly HashSet<long> _picked = [];
+    CategoryRow[] _categories = [];
+    bool _filling;
+
+    internal CategoryReportPage(LedgerFile file, Window window)
+        : base(file, window, Reports.Categories, ["Date", "Description", "Memo", "Amount"], exports: true)
+    {
+        foreach (var p in Enum.GetValues<Period>()) _period.Items.Add(Dash.Label(p));
+        _period.SelectedIndex = (int)(Enum.IsDefined(Prefs.ReportsPeriod) ? Prefs.ReportsPeriod : Period.LastYear);
+        _period.SelectionChanged += (_, _) =>
+        {
+            Prefs.ReportsPeriod = (Period)_period.SelectedIndex;
+            Prefs.Save();
+            Reload();
+        };
+        _category.SelectionChanged += (_, _) =>
+        {
+            if (_filling || _category.SelectedIndex < 0) return;
+            Prefs.ReportsCategory = _categories[_category.SelectedIndex].Id;
+            Prefs.Save();
+            Reload();
+        };
+        _accounts.Flyout = new MenuFlyout();
+        foreach (var (control, name) in new (Control, string)[] { (_period, "Dates"), (_accounts, "Accounts"), (_category, "Category") })
+        {
+            AutomationProperties.SetName(control, name);
+            ToolTipService.SetToolTip(control, name);
+            Filters.Children.Add(control);
+        }
+        Reload();
+    }
+
+    public override void Reload()
+    {
+        try
+        {
+            var accounts = File.Accounts();
+            _picked.IntersectWith(accounts.Select(a => a.Id));
+            AccountsMenu(accounts);
+            _categories = [.. File.Categories("", CategoryFilter.All).Where(c => c.Kind != "transfer")];
+            _filling = true;
+            _category.ItemsSource = _categories.Select(c => c.FullName).ToList();
+            _category.SelectedIndex = Array.FindIndex(_categories, c => c.Id == Prefs.ReportsCategory);
+            _filling = false;
+            if (_category.SelectedIndex < 0)
+            {
+                Show([], "", "", Empty("", "Choose a category", "Pick a category at the top to list its entries and totals."));
+                return;
+            }
+            var period = (Period)_period.SelectedIndex;
+            var (from, to) = Dash.Range(period, Format.Today);
+            var report = File.CategoryReport(Prefs.ReportsCategory, Format.Iso(from), Format.Iso(to), [.. _picked]);
+            var title = $"{report.Name} · {Dash.Label(period)}";
+            if (report.Groups.Length == 0)
+            {
+                Show([], title, "", Empty("", "No entries", $"Nothing in {report.Name} for {Dash.Label(period).ToLowerInvariant()}."));
+                return;
+            }
+            var names = accounts.Where(a => _picked.Contains(a.Id)).Select(a => a.Name).ToList();
+            Show(Reports.CategoryRows(report), title, Reports.Subtitle(from, to, names), csv: Reports.CategoryCsv(report), csvName: $"{report.Name} {Dash.Label(period)}");
+        }
+        catch (LedgerException e) { Failed(e); }
+    }
+
+    /// All accounts, or a tick per account; closed ones are listed too, as Quicken's All Accounts counts them.
+    void AccountsMenu(Account[] accounts)
+    {
+        _accounts.Content = _picked.Count == 0 ? "All accounts"
+            : _picked.Count == 1 ? accounts.First(a => _picked.Contains(a.Id)).Name
+            : Format.Count(_picked.Count, "account", "accounts");
+        var menu = (MenuFlyout)_accounts.Flyout;
+        menu.Items.Clear();
+        var all = new ToggleMenuFlyoutItem { Text = "All accounts", IsChecked = _picked.Count == 0 };
+        all.Click += (_, _) => { _picked.Clear(); Reload(); };
+        menu.Items.Add(all);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var a in accounts)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = Format.AccountName(a.Name, a.Closed), IsChecked = _picked.Contains(a.Id) };
+            item.Click += (_, _) => { if (!_picked.Remove(a.Id)) _picked.Add(a.Id); Reload(); };
+            menu.Items.Add(item);
+        }
+    }
+}
+
+/// Account Balances: each open account's balance on a day, grouped Bank, Cash and Credit Card, as Quicken shows them.
+sealed partial class BalancesReportPage : ReportPage
+{
+    readonly TextBox _asOf = new() { Text = Format.Date(Format.Today), Width = 130 };
+    DateOnly _day = Format.Today;
+
+    internal BalancesReportPage(LedgerFile file, Window window)
+        : base(file, window, Reports.Balances, ["Account", "Balance"], exports: false)
+    {
+        AutomationProperties.SetName(_asOf, "As of");
+        ToolTipService.SetToolTip(_asOf, "Balances as of this date");
+        // Each date typed or picked shows at once; text that isn't a date yet leaves the last one shown.
+        _asOf.TextChanged += (_, _) =>
+        {
+            if (Format.ParseDate(_asOf.Text, Format.Today) is not { } day || day == _day) return;
+            _day = day;
+            Reload();
+        };
+        Filters.Children.Add(new TextBlock { Text = "As of", VerticalAlignment = VerticalAlignment.Center });
+        Filters.Children.Add(DateButton.Beside(_asOf));
+        Reload();
+    }
+
+    public override void Reload()
+    {
+        try
+        {
+            var groups = Reports.BalanceGroups(File.Accounts(), id => File.BalanceAsOf(id, Format.Iso(_day)));
+            Show(Reports.BalanceRows(groups), Reports.Balances, $"As of {Format.Date(_day)}");
+        }
+        catch (LedgerException e) { Failed(e); }
+    }
+}
+
+/// A report's rows on screen and on paper: Date · Description · Memo · Amount, or Account · Balance. Totals sit on their
+/// name's line, bold; entries are indented under them, as on the Mac.
+static class ReportLayout
+{
+    static ColumnDefinition[] Columns(bool dated, double scale) => dated
+        ? [new() { Width = new GridLength(100 * scale) }, new(), new(), new() { Width = new GridLength(120 * scale) }]
+        : [new(), new() { Width = new GridLength(120 * scale) }];
+
+    static Grid Make(bool dated, double scale, double indent)
+    {
+        var g = new Grid { ColumnSpacing = 8, Margin = new Thickness(indent * scale, 0, 0, 0) };
+        foreach (var c in Columns(dated, scale)) g.ColumnDefinitions.Add(c);
+        return g;
+    }
+
+    /// `color` and `size` null: the theme's text color and the page's text size.
+    static TextBlock Cell(Grid g, string text, int column, Brush? color, double? size, bool bold = false, bool right = false)
+    {
+        var t = new TextBlock
+        {
+            Text = text,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+            HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        if (color is not null) t.Foreground = color;
+        if (size is { } s) t.FontSize = s;
+        Grid.SetColumn(t, column);
+        g.Children.Add(t);
+        return t;
+    }
+
+    /// The column headings, lined up with the entries.
+    internal static Grid Headings(string[] columns, double scale, Brush? color, double? size = null)
+    {
+        var g = Make(columns.Length > 2, scale, 32);
+        for (var i = 0; i < columns.Length; i++) Cell(g, columns[i], i, color, size, bold: true, right: i == columns.Length - 1);
+        return g;
+    }
+
+    internal static Grid Row(ReportRow r, bool dated, double scale, Brush? color, double? size = null)
+    {
+        var last = dated ? 3 : 1;
+        var money = r.Cents is { } c ? Format.Money(c) : "";
+        if (r.Kind != ReportRowKind.Entry)
+        {
+            var g = Make(dated, scale, r.Kind == ReportRowKind.Heading ? 0 : 16);
+            Grid.SetColumnSpan(Cell(g, r.Name, 0, color, size, bold: true), last);
+            Cell(g, money, last, color, size, bold: true, right: true);
+            return g;
+        }
+        var e = Make(dated, scale, 32);
+        if (dated)
+        {
+            Cell(e, r.Date, 0, color, size);
+            Cell(e, r.Name, 1, color, size);
+            Cell(e, r.Memo, 2, color, size);
+        }
+        else Cell(e, r.Name, 0, color, size);
+        Cell(e, money, last, color, size, right: true);
+        return e;
+    }
+
+    // Printed page, in the print system's units (1/96 inch): half-inch margins, as on the Mac.
+    const double Margin = 48, TitleHeight = 28, SubtitleHeight = 20, HeadingsHeight = 24, FooterHeight = 28, RowHeight = 19;
+    const double TitleSize = 18.67, BodySize = 13.33, FooterSize = 10.67; // 14, 10 and 8 points
+
+    /// Portrait pages, each with the title, the dates line and the column headings at the top, as many whole rows as fit,
+    /// and "<report> printed from <file> on <date>" and "Page X of Y" at the bottom. On white with black text whatever the
+    /// app's theme.
+    internal static List<UIElement> Pages(Size paper, string title, string subtitle, string[] columns, List<ReportRow> rows, string footer)
+    {
+        Brush black = new SolidColorBrush(Colors.Black), gray = new SolidColorBrush(Colors.DimGray);
+        var dated = columns.Length > 2;
+        var header = TitleHeight + SubtitleHeight + HeadingsHeight + 12;
+        var pages = Reports.Pages(rows.Count, Reports.RowsPerPage(paper.Height - 2 * Margin, header, FooterHeight, RowHeight));
+        TextBlock Line(string text, double size, Brush color, double height, bool bold = false) =>
+            new() { Text = text, FontSize = size, Foreground = color, Height = height, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis };
+
+        return [.. pages.Select((p, i) =>
+        {
+            var top = new StackPanel();
+            top.Children.Add(Line(title, TitleSize, black, TitleHeight, bold: true));
+            top.Children.Add(Line(subtitle, BodySize, gray, SubtitleHeight));
+            var headings = Headings(columns, 1, black, BodySize);
+            headings.Height = HeadingsHeight;
+            headings.Margin = new Thickness(0, 12, 0, 0);
+            top.Children.Add(headings);
+            foreach (var r in rows.Skip(p.First).Take(p.Count))
+            {
+                var row = Row(r, dated, 1, black, BodySize);
+                row.Height = RowHeight;
+                top.Children.Add(row);
+            }
+
+            var bottom = new Grid { Height = FooterHeight, VerticalAlignment = VerticalAlignment.Bottom, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+            var left = Line(footer, FooterSize, gray, FooterSize * 1.5);
+            var right = Line(Reports.PageOf(i + 1, pages.Count), FooterSize, gray, FooterSize * 1.5);
+            left.VerticalAlignment = right.VerticalAlignment = VerticalAlignment.Bottom;
+            Grid.SetColumn(right, 1);
+            bottom.Children.Add(left);
+            bottom.Children.Add(right);
+
+            var page = new Grid { Width = paper.Width, Height = paper.Height, Padding = new Thickness(Margin), Background = new SolidColorBrush(Colors.White) };
+            page.Children.Add(top);
+            page.Children.Add(bottom);
+            return (UIElement)page;
+        })];
+    }
+}

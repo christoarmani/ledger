@@ -47,6 +47,10 @@
                 <MenuFlyoutItem x:Name="ManagePayeesItem" Text="Payees" Tag="payees" Click="Manage_Click" />
                 <MenuFlyoutItem x:Name="ManageCategoriesItem" Text="Categories" Tag="categories" Click="Manage_Click" />
             </MenuBarItem>
+            <MenuBarItem Title="Reports">
+                <MenuFlyoutItem x:Name="ReportCategoriesItem" Text="Categories" Tag="categories" Click="Reports_Click" />
+                <MenuFlyoutItem x:Name="ReportBalancesItem" Text="Balances" Tag="balances" Click="Reports_Click" />
+            </MenuBarItem>
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem x:Name="CheckUpdatesItem" Text="Check for Updates…" Click="CheckUpdates_Click" />
                 <MenuFlyoutItem Text="About Ledger" Click="About_Click" />

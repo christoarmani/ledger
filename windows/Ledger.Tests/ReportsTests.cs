@@ -1,0 +1,115 @@
+using LedgerKit;
+using uniffi.ledger_core;
+
+/// The Reports window's rows, groups and pages, on a new file with invented names and amounts.
+public class ReportsTests : IDisposable
+{
+    readonly string _dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+    readonly LedgerFile _f;
+    readonly long _chk, _visa, _old, _wallet, _savings, _utilities, _electric, _water;
+
+    public ReportsTests()
+    {
+        _f = LedgerFile.Create(Path.Combine(_dir, "Test.ldg"));
+        _chk = _f.CreateAccount("Checking", AccountKind.Checking);
+        _visa = _f.CreateAccount("Visa", AccountKind.Credit);
+        _old = _f.CreateAccount("Old Checking", AccountKind.Checking);
+        _wallet = _f.CreateAccount("Wallet", AccountKind.Cash);
+        _savings = _f.CreateAccount("Savings", AccountKind.Savings);
+        _utilities = _f.CreateCategory(null, "Utilities", false, "");
+        _electric = _f.CreateCategory(_utilities, "Electric", false, "");
+        _water = _f.CreateCategory(_utilities, "Water", false, "");
+    }
+
+    public void Dispose()
+    {
+        _f.Dispose();
+        Directory.Delete(_dir, true);
+    }
+
+    void Add(long account, string date, string payee, long category, long cents, string memo = "") =>
+        _f.AddTransaction(new TxnInput(account, date, "", payee, memo, Cleared.None, [new SplitInput(category, null, cents, "")]));
+
+    /// The category's total, then each subcategory's total with its entries; a closed account still counts (All Accounts).
+    [Fact]
+    public void CategoryRowsAndCsv()
+    {
+        Add(_chk, "2025-02-01", "Power Co", _electric, -4000, "January");
+        Add(_chk, "2025-03-01", "Power Co", _electric, -4500);
+        Add(_old, "2025-04-01", "City Water", _water, -2000);
+        Add(_chk, "2025-05-01", "Town", _utilities, -100);
+        Add(_chk, "2026-01-02", "Power Co", _electric, -9999); // outside the year
+        _f.SetAccountClosed(_old, true);
+
+        var report = _f.CategoryReport(_utilities, "2025-01-01", "2025-12-31", []);
+        var rows = Reports.CategoryRows(report);
+        Assert.Equal([ReportRowKind.Heading, ReportRowKind.Subheading, ReportRowKind.Entry, ReportRowKind.Subheading, ReportRowKind.Entry,
+            ReportRowKind.Entry, ReportRowKind.Subheading, ReportRowKind.Entry], rows.Select(r => r.Kind));
+        Assert.Equal(("Utilities", -10600L), (rows[0].Name, rows[0].Cents!.Value));
+        Assert.Equal(("Utilities", -100L), (rows[1].Name, rows[1].Cents!.Value)); // filed on the category itself
+        Assert.Equal(("Electric", -8500L), (rows[3].Name, rows[3].Cents!.Value));
+        Assert.Equal(("Power Co", "January", -4000L), (rows[4].Name, rows[4].Memo, rows[4].Cents!.Value));
+        Assert.Equal(("Water", -2000L), (rows[6].Name, rows[6].Cents!.Value));
+
+        var csv = Reports.CategoryCsv(report);
+        Assert.Equal(["Subcategory", "Date", "Description", "Memo", "Amount"], csv[0]);
+        Assert.Equal(5, csv.Count);
+        Assert.Equal(["Electric", "2025-02-01", "Power Co", "January", "-40.00"], csv[2]);
+
+        // One account only.
+        Assert.Equal(-8600, _f.CategoryReport(_utilities, "2025-01-01", "2025-12-31", [_chk]).TotalCents);
+    }
+
+    /// Bank (checking and savings), Cash, Credit Card, each with a total, and the overall total; closed accounts left out.
+    [Fact]
+    public void BalanceGroupsAndRows()
+    {
+        Add(_chk, "2025-01-01", "Pay", _utilities, 50000);
+        Add(_chk, "2026-06-01", "Later", _utilities, -1000);
+        Add(_savings, "2025-01-01", "Pay", _utilities, 20000);
+        Add(_visa, "2025-02-01", "Shop", _utilities, -3000);
+        Add(_old, "2025-01-01", "Pay", _utilities, 7000);
+        _f.SetAccountClosed(_old, true);
+
+        var groups = Reports.BalanceGroups(_f.Accounts(), id => _f.BalanceAsOf(id, "2025-12-31"));
+        Assert.Equal(["Bank Accounts", "Cash Accounts", "Credit Card Accounts"], groups.Select(g => g.Title));
+        Assert.Equal([("Checking", 50000L), ("Savings", 20000L)], groups[0].Rows);
+        Assert.Equal(70000, groups[0].Total);
+        Assert.Equal(0, groups[1].Total);
+        Assert.Equal(-3000, groups[2].Total);
+
+        var rows = Reports.BalanceRows(groups);
+        Assert.Equal(new ReportRow(ReportRowKind.Subheading, "Total Bank Accounts", 70000), rows[3]);
+        Assert.Equal(new ReportRow(ReportRowKind.Heading, "Overall Total", 67000), rows[^1]);
+        Assert.Equal(11, rows.Count);
+    }
+
+    [Fact]
+    public void GroupsWithNoOpenAccountAreLeftOut()
+    {
+        _f.SetAccountClosed(_wallet, true);
+        Assert.DoesNotContain(Reports.BalanceGroups(_f.Accounts(), _ => 0), g => g.Title == "Cash Accounts");
+        Assert.Equal([new ReportRow(ReportRowKind.Heading, "Overall Total", 0)], Reports.BalanceRows([]));
+    }
+
+    [Fact]
+    public void PagesHoldWholeRows()
+    {
+        Assert.Equal(40, Reports.RowsPerPage(1056 - 96, 100, 30, 20.5));
+        Assert.Equal(1, Reports.RowsPerPage(100, 90, 30, 20));
+        Assert.Equal([(0, 40), (40, 40), (80, 3)], Reports.Pages(83, 40));
+        Assert.Equal([(0, 40)], Reports.Pages(40, 40));
+        Assert.Equal([(0, 0)], Reports.Pages(0, 40));
+        Assert.Equal("Page 2 of 3", Reports.PageOf(2, 3));
+    }
+
+    [Fact]
+    public void HeaderAndFooterText()
+    {
+        // Date text follows Format.DateStyle, which other test classes change while these run, so only the rest is checked.
+        Assert.EndsWith(" · All accounts", Reports.Subtitle(new(2025, 1, 1), new(2025, 12, 31), []));
+        Assert.Contains(" through ", Reports.Subtitle(new(2025, 1, 1), new(2025, 12, 31), []));
+        Assert.EndsWith(" · Checking, Visa", Reports.Subtitle(new(2025, 1, 1), new(2025, 12, 31), ["Checking", "Visa"]));
+        Assert.StartsWith("Itemized Categories printed from Dad on ", Reports.Footer(Reports.Categories, "Dad", new(2027, 1, 4)));
+    }
+}
