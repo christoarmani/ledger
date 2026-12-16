@@ -183,7 +183,8 @@ struct CategoryReportView: View {
             rows.append(.subheading(g.name, g.totalCents))
             rows += g.lines.map { .entry(Format.date($0.date), $0.payee, $0.memo, $0.amountCents) }
         }
-        printRows(title: "\(report.name) · \(period.rawValue)", subtitle: subtitle, rows: rows)
+        printRows(report: "Itemized Categories", title: "\(report.name) · \(period.rawValue)", subtitle: subtitle,
+                  columns: ["Date", "Description", "Memo", "Amount"], rows: rows, fileName: model.fileName)
     }
 
     private func exportCsv() {
@@ -255,6 +256,9 @@ struct BalancesReportView: View {
                 let rows = try model.accounts.filter { !$0.closed && kinds.contains($0.kind) }.map { ($0.name, try file.balanceAsOf(accountId: $0.id, date: day)) }
                 return rows.isEmpty ? nil : (title, rows)
             }
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "debugPrintPDF") != nil { DispatchQueue.main.async { printReport() } }
+            #endif
         } catch {
             model.alert = AppModel.message(error)
         }
@@ -268,7 +272,8 @@ struct BalancesReportView: View {
             rows.append(.subheading("Total \(s.title)", total(s.rows)))
         }
         rows.append(.heading("Overall Total", sections.reduce(0) { $0 + total($1.rows) }))
-        printRows(title: "Account Balances", subtitle: "As of \(Format.date(asOf))", rows: rows)
+        printRows(report: "Account Balances", title: "Account Balances", subtitle: "As of \(Format.date(asOf))",
+                  columns: ["Account", "Balance"], rows: rows, fileName: model.fileName)
     }
 }
 
@@ -281,13 +286,11 @@ private enum PrintRow {
     case entry(String, String, String, Int64)
 }
 
-/// Lays the rows out as text with tab stops and hands them to the system print panel (Print or Save as PDF). The
-/// text view paginates, so a long report runs onto as many pages as it needs.
-@MainActor private func printRows(title: String, subtitle: String, rows: [PrintRow]) {
+/// Lays the rows out as text with tab stops and hands them to the system print panel (Print or Save as PDF). Every page
+/// repeats the title, the dates line and the column headings at the top and a footer at the bottom, as Quicken prints.
+@MainActor private func printRows(report: String, title: String, subtitle: String, columns: [String], rows: [PrintRow], fileName: String) {
     let info = NSPrintInfo.shared.copy() as! NSPrintInfo
-    info.topMargin = 36; info.bottomMargin = 36; info.leftMargin = 36; info.rightMargin = 36
-    info.horizontalPagination = .fit
-    info.verticalPagination = .automatic
+    info.leftMargin = 36; info.rightMargin = 36
     info.isVerticallyCentered = false
     let width = info.paperSize.width - info.leftMargin - info.rightMargin
 
@@ -301,12 +304,17 @@ private enum PrintRow {
         p.paragraphSpacing = 2
         return p
     }
+    // Entries: date, description, memo, amount; or account, balance.
+    let entryTabs: [CGFloat] = columns.count > 2 ? [100, 300] : []
     // shortcut: long text is clipped by character count, not measured; measure with NSString.size if it ever overlaps.
     func clip(_ s: String, _ n: Int) -> String { s.count > n ? String(s.prefix(n - 1)) + "…" : s }
 
+    let header = NSMutableAttributedString()
+    header.append(NSAttributedString(string: title + "\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 14)]))
+    header.append(NSAttributedString(string: subtitle + "\n\n", attributes: [.font: body, .foregroundColor: NSColor.darkGray]))
+    header.append(NSAttributedString(string: columns.joined(separator: "\t"), attributes: [.font: bold, .paragraphStyle: style(indent: 28, tabs: entryTabs)]))
+
     let out = NSMutableAttributedString()
-    out.append(NSAttributedString(string: title + "\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 14)]))
-    out.append(NSAttributedString(string: subtitle + "\n\n", attributes: [.font: body, .foregroundColor: NSColor.darkGray]))
     for r in rows {
         switch r {
         case .heading(let name, let cents):
@@ -317,24 +325,89 @@ private enum PrintRow {
                                           attributes: [.font: bold, .paragraphStyle: style(indent: 14, tabs: [])]))
         case .entry(let date, let payee, let memo, let cents):
             let text = date.isEmpty ? "\(clip(payee, 60))\t\(Format.money(cents))\n" : "\(date)\t\(clip(payee, 38))\t\(clip(memo, 34))\t\(Format.money(cents))\n"
-            out.append(NSAttributedString(string: text, attributes: [.font: body, .paragraphStyle: style(indent: 28, tabs: date.isEmpty ? [] : [100, 300])]))
+            out.append(NSAttributedString(string: text, attributes: [.font: body, .paragraphStyle: style(indent: 28, tabs: entryTabs)]))
         }
     }
 
-    let view = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: 100))
+    // The header sits in the top margin, the footer in the bottom one; 36 pt of paper edge stays clear above and below.
+    let headerHeight = ceil(header.boundingRect(with: NSSize(width: width, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+    info.topMargin = 36 + headerHeight + 8
+    info.bottomMargin = 36 + 18
+
+    let view = ReportPrintView(frame: NSRect(x: 0, y: 0, width: width, height: 100))
     view.textContainer?.lineFragmentPadding = 0  // else the right tab at `width` falls outside the line and amounts clip
+    view.textContainer?.widthTracksTextView = false  // the frame becomes the paper's size while the page border draws
     view.textStorage?.setAttributedString(out)
     view.sizeToFit()
-    var op = NSPrintOperation(view: view, printInfo: info)
+    view.header = header
+    view.footer = "\(report) printed from \(fileName) on \(Format.today())"
     #if DEBUG
-    // `-debugPrintPDF <path>`: save straight to that file, no panel, for checking the layout.
-    if let path = UserDefaults.standard.string(forKey: "debugPrintPDF") {
-        op = NSPrintOperation.pdfOperation(with: view, inside: view.bounds, toPath: path, printInfo: info)
-        op.showsProgressPanel = false
+    // `-debugPrintPDF <path>`: the same print job, saved straight to that file with no panel, for checking the layout.
+    // (pdfOperation(inside: bounds) would make one tall page instead of paginating.)
+    let debugPath = UserDefaults.standard.string(forKey: "debugPrintPDF")
+    if let debugPath {
+        info.jobDisposition = .save
+        info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = URL(fileURLWithPath: debugPath)
     }
+    #endif
+    let op = NSPrintOperation(view: view, printInfo: info)
+    #if DEBUG
+    if debugPath != nil { op.showsPrintPanel = false; op.showsProgressPanel = false }
     #endif
     op.jobTitle = title
     op.run()
+}
+
+/// The printed report: breaks pages between whole lines (so no row is cut in half and the page count is known for
+/// "Page X of Y"), and draws the header and footer in each page's margins.
+private final class ReportPrintView: NSTextView {
+    var header = NSAttributedString()
+    var footer = ""
+    private var pages: [NSRect] = []
+
+    override func knowsPageRange(_ range: NSRangePointer) -> Bool {
+        guard let lm = layoutManager, let tc = textContainer, let info = NSPrintOperation.current?.printInfo else { return false }
+        let height = info.paperSize.height - info.topMargin - info.bottomMargin
+        lm.ensureLayout(for: tc)
+        pages = []
+        var top: CGFloat = 0, bottom: CGFloat = 0
+        lm.enumerateLineFragments(forGlyphRange: lm.glyphRange(for: tc)) { line, _, _, _, _ in
+            if line.maxY - top > height {
+                self.pages.append(NSRect(x: 0, y: top, width: self.bounds.width, height: bottom - top))
+                top = bottom
+            }
+            bottom = line.maxY
+        }
+        pages.append(NSRect(x: 0, y: top, width: bounds.width, height: bottom - top))
+        range.pointee = NSRange(location: 1, length: pages.count)
+        return true
+    }
+
+    override func rectForPage(_ page: Int) -> NSRect { pages[page - 1] }
+
+    /// Each page's rows start right under the header, whatever their height.
+    override func locationOfPrintRect(_ rect: NSRect) -> NSPoint {
+        guard let info = NSPrintOperation.current?.printInfo else { return super.locationOfPrintRect(rect) }
+        return NSPoint(x: info.leftMargin, y: info.paperSize.height - info.topMargin - rect.height)
+    }
+
+    /// Called per page with the whole sheet of paper as the drawing area, measured from its bottom-left corner.
+    override func drawPageBorder(with borderSize: NSSize) {
+        guard let op = NSPrintOperation.current else { return }
+        let info = op.printInfo
+        let width = borderSize.width - info.leftMargin - info.rightMargin
+        // A band `height` tall whose top is `top` points below the paper's top edge.
+        func band(_ top: CGFloat, _ height: CGFloat) -> NSRect {
+            let flipped = NSGraphicsContext.current?.isFlipped ?? false
+            return NSRect(x: info.leftMargin, y: flipped ? top : borderSize.height - top - height, width: width, height: height)
+        }
+        header.draw(in: band(36, info.topMargin - 36))
+        let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 8), .foregroundColor: NSColor.darkGray]
+        let line = band(borderSize.height - 36 - 10, 10)
+        NSAttributedString(string: footer, attributes: small).draw(in: line)
+        let page = NSAttributedString(string: "Page \(op.currentPage) of \(pages.count)", attributes: small)
+        page.draw(in: NSRect(x: line.maxX - page.size().width, y: line.minY, width: page.size().width, height: line.height))
+    }
 }
 
 @MainActor private func saveCsv(name: String, rows: [[String]], model: AppModel) {
