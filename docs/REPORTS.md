@@ -27,7 +27,7 @@ No Customize sheet: Quicken's five tabs become these menus.
 
 ## Printing (both apps)
 
-- Portrait Letter, half-inch margins. Every page repeats the report's title, its dates/accounts line (or "As of" date)
+- Portrait Letter by default, half-inch margins; Landscape in the print panel or dialog widens the columns to fit (Chris, 2026-12-16, as Quicken for Mac offers). Every page repeats the report's title, its dates/accounts line (or "As of" date)
   and the bold column headings (Date, Description, Memo, Amount; Account, Balance), as Quicken does.
 - Every page's footer: "<report> printed from <file name> on <date>" on the left, "Page X of Y" on the right, small text.
 - Pages break between whole rows. Each total stays on its category's or subcategory's line; no "Total X" rows in
@@ -35,7 +35,8 @@ No Customize sheet: Quicken's five tabs become these menus.
 - Mac: `printRows` in `mac/Ledger/Reports.swift`, an `NSTextView` subclass that sets its own page breaks
   (`knowsPageRange`/`rectForPage`) and draws the header and footer in `drawPageBorder`. The system print panel's PDF
   button saves the PDF. Debug: `-debugReports YES -debugPrintPDF <path>` runs the same print job saved to that file
-  with no panel (checked 2026-12-16: 120 entries → 3 pages, totals and row count match).
+  with no panel, and `-debugPrintLandscape YES` turns the paper (checked 2026-12-16: 120 entries → 3 portrait pages or 4
+  landscape pages, totals and row count match).
 - Windows: `windows/Ledger/ReportsWindow.cs` (window, pages, printed page layout) and `ReportPrinter.cs` (the Windows
   print dialog through `PrintManagerInterop` and `PrintDocument`; Microsoft Print to PDF saves the PDF). Rows, groups,
   footer text and page splits are in `windows/LedgerKit/Reports.cs`, tested in `windows/Ledger.Tests/ReportsTests.cs`.

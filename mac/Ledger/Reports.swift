@@ -288,66 +288,77 @@ private enum PrintRow {
 
 /// Lays the rows out as text with tab stops and hands them to the system print panel (Print or Save as PDF). Every page
 /// repeats the title, the dates line and the column headings at the top and a footer at the bottom, as Quicken prints.
+/// Portrait or landscape, as chosen in the panel: the layout is made again for the paper's width.
 @MainActor private func printRows(report: String, title: String, subtitle: String, columns: [String], rows: [PrintRow], fileName: String) {
     let info = NSPrintInfo.shared.copy() as! NSPrintInfo
     info.leftMargin = 36; info.rightMargin = 36
     info.isVerticallyCentered = false
-    let width = info.paperSize.width - info.leftMargin - info.rightMargin
 
     let body = NSFont.systemFont(ofSize: 10), bold = NSFont.boldSystemFont(ofSize: 10)
-    func style(indent: CGFloat, tabs: [CGFloat]) -> NSParagraphStyle {
-        let p = NSMutableParagraphStyle()
-        p.firstLineHeadIndent = indent
-        p.headIndent = indent
-        p.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: $0) } + [NSTextTab(textAlignment: .right, location: width)]
-        p.lineBreakMode = .byTruncatingTail
-        p.paragraphSpacing = 2
-        return p
-    }
-    // Entries: date, description, memo, amount; or account, balance.
-    let entryTabs: [CGFloat] = columns.count > 2 ? [100, 300] : []
-    // shortcut: long text is clipped by character count, not measured; measure with NSString.size if it ever overlaps.
-    func clip(_ s: String, _ n: Int) -> String { s.count > n ? String(s.prefix(n - 1)) + "…" : s }
-
-    let header = NSMutableAttributedString()
-    header.append(NSAttributedString(string: title + "\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 14)]))
-    header.append(NSAttributedString(string: subtitle + "\n\n", attributes: [.font: body, .foregroundColor: NSColor.darkGray]))
-    header.append(NSAttributedString(string: columns.joined(separator: "\t"), attributes: [.font: bold, .paragraphStyle: style(indent: 28, tabs: entryTabs)]))
-
-    let out = NSMutableAttributedString()
-    for r in rows {
-        switch r {
-        case .heading(let name, let cents):
-            out.append(NSAttributedString(string: name + (cents.map { "\t" + Format.money($0) } ?? "") + "\n",
-                                          attributes: [.font: bold, .paragraphStyle: style(indent: 0, tabs: [])]))
-        case .subheading(let name, let cents):
-            out.append(NSAttributedString(string: name + (cents.map { "\t" + Format.money($0) } ?? "") + "\n",
-                                          attributes: [.font: bold, .paragraphStyle: style(indent: 14, tabs: [])]))
-        case .entry(let date, let payee, let memo, let cents):
-            let text = date.isEmpty ? "\(clip(payee, 60))\t\(Format.money(cents))\n" : "\(date)\t\(clip(payee, 38))\t\(clip(memo, 34))\t\(Format.money(cents))\n"
-            out.append(NSAttributedString(string: text, attributes: [.font: body, .paragraphStyle: style(indent: 28, tabs: entryTabs)]))
+    /// The header (title, dates line, column headings) and the rows for a printable width: 540 pt on portrait Letter.
+    func layout(_ width: CGFloat) -> (header: NSAttributedString, rows: NSAttributedString) {
+        func style(indent: CGFloat, tabs: [CGFloat]) -> NSParagraphStyle {
+            let p = NSMutableParagraphStyle()
+            p.firstLineHeadIndent = indent
+            p.headIndent = indent
+            p.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: $0) } + [NSTextTab(textAlignment: .right, location: width)]
+            p.lineBreakMode = .byTruncatingTail
+            p.paragraphSpacing = 2
+            return p
         }
+        // Description and Memo share the room after the date: Memo starts at 300 on portrait, further right on wider paper,
+        // and both may hold more characters.
+        let wider = (width - 100) / 440
+        // Entries: date, description, memo, amount; or account, balance.
+        let entryTabs: [CGFloat] = columns.count > 2 ? [100, 100 + 200 * wider] : []
+        // shortcut: long text is clipped by character count, not measured; measure with NSString.size if it ever overlaps.
+        func clip(_ s: String, _ portrait: Int) -> String {
+            let n = Int(CGFloat(portrait) * wider)
+            return s.count > n ? String(s.prefix(n - 1)) + "…" : s
+        }
+
+        let header = NSMutableAttributedString()
+        header.append(NSAttributedString(string: title + "\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 14)]))
+        header.append(NSAttributedString(string: subtitle + "\n\n", attributes: [.font: body, .foregroundColor: NSColor.darkGray]))
+        header.append(NSAttributedString(string: columns.joined(separator: "\t"), attributes: [.font: bold, .paragraphStyle: style(indent: 28, tabs: entryTabs)]))
+
+        let out = NSMutableAttributedString()
+        for r in rows {
+            switch r {
+            case .heading(let name, let cents):
+                out.append(NSAttributedString(string: name + (cents.map { "\t" + Format.money($0) } ?? "") + "\n",
+                                              attributes: [.font: bold, .paragraphStyle: style(indent: 0, tabs: [])]))
+            case .subheading(let name, let cents):
+                out.append(NSAttributedString(string: name + (cents.map { "\t" + Format.money($0) } ?? "") + "\n",
+                                              attributes: [.font: bold, .paragraphStyle: style(indent: 14, tabs: [])]))
+            case .entry(let date, let payee, let memo, let cents):
+                let text = date.isEmpty ? "\(clip(payee, 60))\t\(Format.money(cents))\n" : "\(date)\t\(clip(payee, 38))\t\(clip(memo, 34))\t\(Format.money(cents))\n"
+                out.append(NSAttributedString(string: text, attributes: [.font: body, .paragraphStyle: style(indent: 28, tabs: entryTabs)]))
+            }
+        }
+        return (header, out)
     }
 
     // The header sits in the top margin, the footer in the bottom one; 36 pt of paper edge stays clear above and below.
-    let headerHeight = ceil(header.boundingRect(with: NSSize(width: width, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+    // Its three lines are as tall on any paper.
+    let header = layout(info.paperSize.width - info.leftMargin - info.rightMargin).header
+    let headerHeight = ceil(header.boundingRect(with: NSSize(width: 540, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
     info.topMargin = 36 + headerHeight + 8
     info.bottomMargin = 36 + 18
 
-    let view = ReportPrintView(frame: NSRect(x: 0, y: 0, width: width, height: 100))
+    let view = ReportPrintView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
     view.textContainer?.lineFragmentPadding = 0  // else the right tab at `width` falls outside the line and amounts clip
     view.textContainer?.widthTracksTextView = false  // the frame becomes the paper's size while the page border draws
-    view.textStorage?.setAttributedString(out)
-    view.sizeToFit()
-    view.header = header
+    view.layout = layout
     view.footer = "\(report) printed from \(fileName) on \(Format.today())"
     #if DEBUG
     // `-debugPrintPDF <path>`: the same print job, saved straight to that file with no panel, for checking the layout.
-    // (pdfOperation(inside: bounds) would make one tall page instead of paginating.)
+    // (pdfOperation(inside: bounds) would make one tall page instead of paginating.) `-debugPrintLandscape YES` turns the paper.
     let debugPath = UserDefaults.standard.string(forKey: "debugPrintPDF")
     if let debugPath {
         info.jobDisposition = .save
         info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = URL(fileURLWithPath: debugPath)
+        if UserDefaults.standard.bool(forKey: "debugPrintLandscape") { info.orientation = .landscape }
     }
     #endif
     let op = NSPrintOperation(view: view, printInfo: info)
@@ -358,15 +369,28 @@ private enum PrintRow {
     op.run()
 }
 
-/// The printed report: breaks pages between whole lines (so no row is cut in half and the page count is known for
-/// "Page X of Y"), and draws the header and footer in each page's margins.
+/// The printed report: lays itself out for the paper chosen in the panel, breaks pages between whole lines (so no row is
+/// cut in half and the page count is known for "Page X of Y"), and draws the header and footer in each page's margins.
 private final class ReportPrintView: NSTextView {
-    var header = NSAttributedString()
+    var layout: (CGFloat) -> (header: NSAttributedString, rows: NSAttributedString) = { _ in (NSAttributedString(), NSAttributedString()) }
     var footer = ""
+    private var header = NSAttributedString()
+    private var laidOutWidth: CGFloat = 0
     private var pages: [NSRect] = []
 
+    /// Asked again whenever the panel's paper, orientation or scale changes.
     override func knowsPageRange(_ range: NSRangePointer) -> Bool {
         guard let lm = layoutManager, let tc = textContainer, let info = NSPrintOperation.current?.printInfo else { return false }
+        let width = info.paperSize.width - info.leftMargin - info.rightMargin
+        if width != laidOutWidth {
+            let made = layout(width)
+            header = made.header
+            setFrameSize(NSSize(width: width, height: frame.height))
+            tc.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+            textStorage?.setAttributedString(made.rows)
+            sizeToFit()
+            laidOutWidth = width
+        }
         let height = info.paperSize.height - info.topMargin - info.bottomMargin
         lm.ensureLayout(for: tc)
         pages = []
