@@ -24,6 +24,8 @@ public static class Cols
     /// heading, rows, edit row and reconcile lists; one register is on screen at a time.
     public static bool ShowChk { get; set; } = true;
     public static Visibility ChkVisibility => ShowChk ? Visibility.Visible : Visibility.Collapsed;
+    /// Dates are right-aligned (Chris, 2026-12-16), ending where the entry row's date box ends, which keeps a gap before Chk #.
+    public static Thickness DateText => new(0, 0, ShowChk ? 11 : 3, 0);
     public static GridLength Amount => W(96);
     public static GridLength Deposit => W(120);
     public static GridLength Clr => W(36);

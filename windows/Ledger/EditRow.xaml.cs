@@ -52,13 +52,14 @@ public sealed partial class EditRow : UserControl
         }
         if (DateButton.On)
         {
-            // The button sits at the right of Date's cell, where the box ended; the box gives up its width and the gap.
-            var right = DateBox.Margin.Right;
-            DateBox.Margin = new Thickness(DateBox.Margin.Left, 0, right + DateButton.Width + DateButton.Gap, 0);
+            // The button sits at the left of Date's cell, where the box began, so the box keeps its right edge beside Chk #;
+            // the box gives up the button's width and the gap. Only here: dialogs keep the button on the right (Chris, 2026-12-16).
+            var left = DateBox.Margin.Left;
+            DateBox.Margin = new Thickness(left + DateButton.Width + DateButton.Gap, 0, DateBox.Margin.Right, 0);
             var button = DateButton.For(DateBox);
-            button.HorizontalAlignment = HorizontalAlignment.Right;
+            button.HorizontalAlignment = HorizontalAlignment.Left;
             button.VerticalAlignment = VerticalAlignment.Stretch;
-            button.Margin = new Thickness(0, 0, right, 0);
+            button.Margin = new Thickness(left, 0, 0, 0);
             ((Grid)Content).Children.Add(button);
         }
         SaveButton.Click += (_, _) => Save?.Invoke();
