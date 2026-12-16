@@ -7,6 +7,9 @@ public enum TextSize { Small, Medium, Large }
 /// 1/4/2027, 01/04/2027 or 2027/01/04.
 public enum DateStyle { Short, Padded, YearFirst }
 
+/// The sidebar is 220, 260 or 290 pixels wide. Wide fits Dad's longest account name, 3 characters past Normal (Chris, 2026-12-16).
+public enum SidebarWidth { Narrow, Normal, Wide }
+
 /// Where the window was, in physical pixels, when it was last closed. The size and place are the window's normal ones,
 /// also when it was closed maximized.
 public sealed record WindowPlace(int X, int Y, int Width, int Height, bool Maximized);
@@ -24,6 +27,7 @@ public sealed class Prefs
     public bool GreenDeposits { get; set; } = true;
     /// A calendar button beside each date box (Dad, 2026-12-15).
     public bool CalendarButtons { get; set; } = true;
+    public SidebarWidth SidebarWidth { get; set; } = SidebarWidth.Normal;
     public WindowPlace? Window { get; set; }
     /// The Manage window (Scheduled, Payees, Categories).
     public WindowPlace? ManageWindow { get; set; }

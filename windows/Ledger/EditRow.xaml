@@ -16,7 +16,7 @@
             <RowDefinition />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBox x:Name="DateBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" PlaceholderText="Date" AutomationProperties.Name="Date" TabIndex="1"
+        <TextBox x:Name="DateBox" Margin="-11,0,11,0" TextWrapping="Wrap" TextAlignment="Right" x:FieldModifier="internal" PlaceholderText="Date" AutomationProperties.Name="Date" TabIndex="1"
                  BeforeTextChanging="DateBox_BeforeTextChanging" />
         <TextBox x:Name="ChkBox" Margin="-11,0,11,0" TextWrapping="Wrap" x:FieldModifier="internal" Grid.Column="1" PlaceholderText="Chk #" AutomationProperties.Name="Check number" TabIndex="2" />
         <AutoSuggestBox x:Name="PayeeBox" Margin="-11,0,0,0" x:FieldModifier="internal" Grid.Column="2" PlaceholderText="Payee" AutomationProperties.Name="Payee" TabIndex="3"
