@@ -325,7 +325,7 @@ let calendarButtonsKey = "calendarButtons"
 /// and the date keys still work. Settings > Display > Show calendar buttons hides it.
 struct CalendarButton: View {
     @Binding var text: String
-    @AppStorage(calendarButtonsKey) private var shown = true
+    @AppStorage(calendarButtonsKey) private var shown = false
     @State private var open = false
     /// The button's width and its gap to the box: what the register's Date column grows by while it shows.
     static let width: CGFloat = 20, gap: CGFloat = 4
@@ -354,7 +354,7 @@ struct FormDateField: View {
     let title: String
     @Binding var text: String
     var dateKeys = false
-    @AppStorage(calendarButtonsKey) private var shown = true
+    @AppStorage(calendarButtonsKey) private var shown = false
 
     var body: some View {
         if shown {

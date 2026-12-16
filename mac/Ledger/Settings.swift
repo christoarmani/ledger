@@ -135,7 +135,7 @@ private struct DisplaySettings: View {
     @AppStorage(showReconciledKey) private var showReconciled = true
     @AppStorage(showClosedKey) private var showClosed = false
     @AppStorage(greenDepositsKey) private var greenDeposits = true
-    @AppStorage(calendarButtonsKey) private var calendarButtons = true
+    @AppStorage(calendarButtonsKey) private var calendarButtons = false
 
     var body: some View {
         Form {

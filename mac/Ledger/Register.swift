@@ -91,7 +91,7 @@ struct ReadRow: View {
     let row: RegisterLine
     var showsChk = true
     @AppStorage(greenDepositsKey) private var greenDeposits = true
-    @AppStorage(calendarButtonsKey) private var calendarButtons = true
+    @AppStorage(calendarButtonsKey) private var calendarButtons = false
     var setCleared: @MainActor @Sendable (Cleared) -> Void = { _ in }
 
     var body: some View {
@@ -141,7 +141,7 @@ extension View {
 /// Column labels over the register, on ReadRow's widths and padding (approved by Chris 2026-12-04).
 struct RegisterHeader: View {
     var showsChk = true
-    @AppStorage(calendarButtonsKey) private var calendarButtons = true
+    @AppStorage(calendarButtonsKey) private var calendarButtons = false
     var body: some View {
         HStack(spacing: 8) {
             Text("Date").padding(.horizontal, Col.inset).frame(width: Col.registerDate(calendarButtons), alignment: .trailing)
@@ -161,7 +161,7 @@ struct RegisterHeader: View {
 
 struct EditRow: View {
     @Bindable var reg: RegisterState
-    @AppStorage(calendarButtonsKey) private var calendarButtons = true
+    @AppStorage(calendarButtonsKey) private var calendarButtons = false
     @FocusState.Binding var focus: Field?
     let onSave: () -> Void
     let onCancel: () -> Void
@@ -172,10 +172,11 @@ struct EditRow: View {
         let split = reg.draft.keptSplits != nil
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
+                // The calendar button goes left of the box in the register, so the date lines up with the dates above (Chris, 2026-12-16).
                 HStack(spacing: CalendarButton.gap) {
+                    CalendarButton(text: $reg.draft.date)
                     TextField("Date", text: $reg.draft.date).frame(width: Col.date).multilineTextAlignment(.trailing).focused($focus, equals: .date).fieldError(reg, .date)
                         .onKeyPress(characters: CharacterSet(charactersIn: "+-=tT")) { k in reg.draft.date = shiftedDate(reg.draft.date, k.characters); return .handled }
-                    CalendarButton(text: $reg.draft.date)
                 }
                 if reg.showsChk {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
