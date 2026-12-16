@@ -10,7 +10,7 @@ enum ReportPage: String, CaseIterable, Identifiable {
     static let key = "reports.page"
     var id: String { rawValue }
     var title: String {
-        switch self { case .categories: "Itemized Categories"; case .balances: "Account Balances" }
+        switch self { case .categories: "Categories"; case .balances: "Balances" }
     }
     var symbol: String {
         switch self { case .categories: "list.bullet.indent"; case .balances: "building.columns" }
