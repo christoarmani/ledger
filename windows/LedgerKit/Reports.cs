@@ -17,7 +17,7 @@ public sealed record BalanceGroup(string Title, List<(string Name, long Cents)> 
 
 /// What the Reports window works out without the screen (docs/REPORTS.md): rows to show and print, CSV rows, balance groups
 /// and pages. The figures come from the core (core/src/reports.rs and balance_as_of).
-public static class Reports
+internal static class Reports
 {
     public const string Categories = "Itemized Categories", Balances = "Account Balances";
 
