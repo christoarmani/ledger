@@ -71,7 +71,11 @@ impl Ledger {
         if path.exists() {
             return invalid("Choose a name that isn’t used yet.");
         }
-        Self::open_inner(path, true)
+        let made = Self::open_inner(path, true);
+        if made.is_err() {
+            let _ = std::fs::remove_file(path); // SQLite's empty file, which could be neither opened nor created again
+        }
+        made
     }
 
     pub fn open(path: impl AsRef<Path>) -> Result<Ledger> {
@@ -159,7 +163,7 @@ impl Ledger {
         if self.replaced() {
             let name = self.path.file_name().unwrap_or_default().to_string_lossy();
             return invalid(format!(
-                "“{name}” was replaced by another copy while it was open, so nothing more can be saved in it. Use Back Up Now to keep what you see here, then open the file again."
+                "“{name}” was replaced by another copy while it was open, so nothing more can be saved in it. Use Back Up Now to keep what you see here, then close the file and open it again."
             ));
         }
         Ok(())

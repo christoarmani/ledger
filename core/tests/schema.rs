@@ -92,6 +92,35 @@ fn saving_stops_when_the_file_was_replaced() {
     Ledger::open(&p).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn the_daily_backup_keeps_todays_good_copy_when_the_file_was_replaced() {
+    let (d, p) = tmp();
+    let mut l = Ledger::create(&p).unwrap();
+    let folder = d.path().join("backups");
+    std::fs::create_dir(&folder).unwrap();
+    l.set_setting("backup.folder", Some(folder.to_str().unwrap())).unwrap();
+    let other = d.path().join("synced.ldg");
+    l.backup_to(&other).unwrap();
+    std::fs::rename(&other, &p).unwrap();
+    let today = folder.join("Test 2026-12-22.ldg");
+    std::fs::write(&today, "made by the other copy").unwrap();
+    assert!(l.daily_backup_if_due("2026-12-22".parse().unwrap()).is_err());
+    assert_eq!(std::fs::read(&today).unwrap(), b"made by the other copy");
+}
+
+/// The disk filled up while the file was being made (here: its journal can't be written).
+#[test]
+fn a_new_file_that_failed_leaves_nothing_behind() {
+    let (d, p) = tmp();
+    let block = d.path().join("Test.ldg-journal");
+    std::fs::create_dir(&block).unwrap();
+    assert!(Ledger::create(&p).is_err());
+    assert!(!p.exists());
+    std::fs::remove_dir(&block).unwrap();
+    Ledger::create(&p).unwrap();
+}
+
 /// Renamed in the Finder while open: the open file still has a name, so saving goes on and nothing is lost.
 #[cfg(unix)]
 #[test]

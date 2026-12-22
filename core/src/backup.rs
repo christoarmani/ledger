@@ -96,6 +96,7 @@ impl Ledger {
         if self.setting("backup.last_auto_date")?.as_deref() == Some(today_s.as_str()) {
             return Ok(false);
         }
+        self.check_not_replaced()?; // or an old copy would take the place of today's good backup
         let folder = PathBuf::from(folder);
         let owner = self.owner();
         let res = if folder.is_dir() {
