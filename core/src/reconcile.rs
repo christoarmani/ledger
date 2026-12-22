@@ -420,6 +420,9 @@ pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
 
 /// Sets cleared on each entry and, if a session is open, remembers the changes for Cancel. The list is written once.
 fn tick(t: &mut Tx, account: i64, txns: &[i64], to: Cleared) -> Result<()> {
+    if txns.is_empty() {
+        return Ok(()); // nothing changed, so no Undo step
+    }
     for id in txns {
         set_cleared_in(t, *id, to)?;
     }

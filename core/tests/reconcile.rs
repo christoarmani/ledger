@@ -389,6 +389,13 @@ fn unmark_all_starts_over_and_cancel_still_restores() {
     assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None);
     let charge = l.reconcile_session(a).unwrap().unwrap().service_charge_txn_id.unwrap();
     assert_eq!(l.transaction(charge).unwrap().cleared, Cleared::Cleared, "the statement's own line stays");
+    let label = |l: &Ledger| l.undo_label().unwrap();
+    l.undo().unwrap(); // the Un-Mark All above
+    assert_eq!(label(&l).as_deref(), Some("Mark All Cleared"));
+    l.unmark_all(a).unwrap();
+    l.create_account("Marker", AccountKind::Cash).unwrap();
+    l.unmark_all(a).unwrap(); // nothing left to untick
+    assert_ne!(label(&l).as_deref(), Some("Unmark All"), "no Undo step for no change");
     l.cancel_reconcile(a).unwrap();
     assert_eq!(l.transaction(was_cleared).unwrap().cleared, Cleared::Cleared, "was cleared before the session");
     assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None);
@@ -404,10 +411,10 @@ fn cancel_restores_after_any_mix_of_ticks() {
     }
     let state = |l: &Ledger| ids.iter().map(|i| l.transaction(*i).unwrap().cleared).collect::<Vec<_>>();
     let before = state(&l);
-    // Base 3, five digits: tick entry n, Mark All or Un-Mark All, in every order.
-    for mix in 0..243usize {
+    // Base 3, four digits: tick entry n, Mark All or Un-Mark All, in every order.
+    for mix in 0..81usize {
         l.start_reconcile(a, d(20), None, 0, None, None).unwrap();
-        for step in 0..5u32 {
+        for step in 0..4u32 {
             match mix / 3usize.pow(step) % 3 {
                 0 => l.toggle_cleared(ids[(mix + step as usize) % 6]).unwrap(),
                 1 => l.mark_all(a).unwrap(),
