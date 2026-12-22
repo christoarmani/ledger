@@ -297,7 +297,8 @@ struct ReconcileWindow: View {
             // Space ticks or unticks the selected entries, as clicking their boxes does (N18).
             .onKeyPress(.space) {
                 guard !selection.wrappedValue.isEmpty else { return .ignored }
-                for id in selection.wrappedValue { toggle(id) }
+                let ids = selection.wrappedValue
+                model.run { for id in ids { try $0.toggleCleared(txnId: id) } }  // one refresh for them all
                 return .handled
             }
             .focused($focusedList, equals: side)
