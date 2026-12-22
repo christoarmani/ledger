@@ -328,7 +328,7 @@ struct CalendarButton: View {
     @AppStorage(calendarButtonsKey) private var shown = false
     @State private var open = false
     /// The button's width and its gap to the box: what the register's Date column grows by while it shows.
-    static let width: CGFloat = 20, gap: CGFloat = 4
+    nonisolated static let width: CGFloat = 20, gap: CGFloat = 4
 
     var body: some View {
         if shown {
