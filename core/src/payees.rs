@@ -72,7 +72,8 @@ impl Ledger {
         Ok(v)
     }
 
-    /// Edit the remembered amount and category (a category or a transfer account, not both).
+    /// Edit the remembered amount and category (a category or a transfer account, not both). A payee whose last entry was split
+    /// stays marked as split unless it gets one of those.
     pub fn edit_payee(&mut self, id: i64, amount_cents: Option<i64>, category_id: Option<i64>, transfer_account_id: Option<i64>) -> Result<()> {
         if category_id.is_some() && transfer_account_id.is_some() {
             return invalid("a payee remembers a category or a transfer account, not both");
@@ -81,7 +82,7 @@ impl Ledger {
             t.change(
                 "payees",
                 id,
-                "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = 0, memo_transfer_account_id = ?4 WHERE id = ?1",
+                "UPDATE payees SET memo_amount_cents = ?2, memo_category_id = ?3, memo_is_split = (memo_is_split AND ?3 IS NULL AND ?4 IS NULL), memo_transfer_account_id = ?4 WHERE id = ?1",
                 params![id, amount_cents, category_id, transfer_account_id],
             )
         })
