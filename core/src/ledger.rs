@@ -26,10 +26,22 @@ pub enum LedgerError {
     Invalid(String),
     #[error("nothing to undo")]
     NothingToUndo,
-    #[error("database: {0}")]
+    #[error("{}", plain(.0))]
     Db(#[from] rusqlite::Error),
     #[error("file: {0}")]
     Io(#[from] std::io::Error),
+}
+
+/// The database errors people do meet, said plainly.
+fn plain(e: &rusqlite::Error) -> String {
+    use rusqlite::ErrorCode::*;
+    match e.sqlite_error_code() {
+        Some(NotADatabase) => "not a Ledger file".into(),
+        Some(DatabaseCorrupt) => "The file is damaged.".into(),
+        Some(ReadOnly) => "The file can’t be changed: it or its folder is read-only.".into(),
+        Some(DiskFull) => "The disk is full, so nothing was saved.".into(),
+        _ => format!("database: {e}"),
+    }
 }
 
 /// Called `LedgerError` across the bindings (Swift already has `Error`).

@@ -210,3 +210,18 @@ fn undo_is_named_for_the_edit_menu() {
     Connection::open(&p).unwrap().execute("UPDATE undo_log SET label = NULL", []).unwrap();
     assert_eq!(Ledger::open(&p).unwrap().undo_label().unwrap().as_deref(), Some(""));
 }
+
+/// Database errors people meet are said plainly.
+#[test]
+fn plain_messages_for_damaged_and_read_only_files() {
+    let (_d, p) = tmp();
+    std::fs::write(&p, "just some text, long enough to be looked at".repeat(40)).unwrap();
+    assert_eq!(Ledger::open(&p).err().unwrap().to_string(), "not a Ledger file");
+    std::fs::remove_file(&p).unwrap();
+    drop(Ledger::create(&p).unwrap());
+    let mut ro = std::fs::metadata(&p).unwrap().permissions();
+    ro.set_readonly(true);
+    std::fs::set_permissions(&p, ro).unwrap();
+    let mut l = Ledger::open(&p).unwrap(); // looking is fine
+    assert_eq!(l.create_account("A", AccountKind::Checking).unwrap_err().to_string(), "The file can’t be changed: it or its folder is read-only.");
+}
