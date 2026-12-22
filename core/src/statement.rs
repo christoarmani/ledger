@@ -50,6 +50,9 @@ pub struct ImportLine {
     pub category_id: Option<i64>,
     /// Which copy of this date, bank name and amount it is in the file (two equal charges on one day are 1 and 2).
     pub occurrence: u32,
+    /// An entry in the register not made by an import has this amount and a date at most `NEAR_DAYS` away: probably this
+    /// line, typed by hand. The apps leave such a line out unless it is ticked.
+    pub in_register: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -199,6 +202,45 @@ fn only_categories<'a>(c: &Connection, payees: impl Iterator<Item = &'a str>) ->
     Ok(used.into_iter().filter_map(|(p, cats)| if let [Some(cat)] = cats[..] { Some((p, cat)) } else { None }).collect())
 }
 
+/// How many days a typed entry's date can be off from the statement's.
+const NEAR_DAYS: i64 = 3;
+
+/// Marks the lines already in the register. One entry stands for one line: the closest dates are paired first.
+fn mark_in_register(c: &Connection, account_id: i64, lines: &mut [ImportLine]) -> Result<()> {
+    let (Some(first), Some(last)) = (lines.iter().map(|l| l.date).min(), lines.iter().map(|l| l.date).max()) else { return Ok(()) };
+    let near = chrono::Duration::days(NEAR_DAYS);
+    let (from, to) = (first.checked_sub_signed(near).unwrap_or(first), last.checked_add_signed(near).unwrap_or(last));
+    // The entries an import made aren't marked as such, but each has a row in statement_imports with its date and amount.
+    let mut imported: HashMap<(NaiveDate, i64), i64> = HashMap::new();
+    let mut st = c.prepare("SELECT date, amount_cents, count(*) FROM statement_imports WHERE account_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY 1, 2")?;
+    for r in st.query_map(params![account_id, from, to], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))? {
+        let (k, n) = r?;
+        imported.insert(k, n);
+    }
+    let mut st = c.prepare(
+        "SELECT t.date, sum(s.amount_cents) FROM transactions t JOIN splits s ON s.transaction_id = t.id
+         WHERE t.account_id = ?1 AND t.date BETWEEN ?2 AND ?3 AND t.void = 0 GROUP BY t.id",
+    )?;
+    let mut typed: HashMap<i64, Vec<NaiveDate>> = HashMap::new();
+    for r in st.query_map(params![account_id, from, to], |r| Ok((r.get::<_, NaiveDate>(0)?, r.get::<_, i64>(1)?)))? {
+        let (date, cents) = r?;
+        match imported.get_mut(&(date, cents)) {
+            Some(n) if *n > 0 => *n -= 1,
+            _ => typed.entry(cents).or_default().push(date),
+        }
+    }
+    for apart in 0..=NEAR_DAYS {
+        for l in lines.iter_mut().filter(|l| !l.in_register) {
+            let Some(dates) = typed.get_mut(&l.amount_cents) else { continue };
+            if let Some(i) = dates.iter().position(|d| (*d - l.date).num_days().abs() == apart) {
+                dates.swap_remove(i);
+                l.in_register = true;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Ledger {
     /// Reads a statement file for `account_id` and works out each line's payee and category.
     pub fn preview_statement(&self, account_id: i64, path: &Path) -> Result<StatementPreview> {
@@ -236,12 +278,13 @@ impl Ledger {
                     None => (String::new(), PayeeMatch::New),
                 },
             };
-            out.lines.push(ImportLine { date: r.date, bank_name: r.bank_name, link_name, amount_cents: r.amount_cents, payee, matched, category_id: None, occurrence: *n as u32 });
+            out.lines.push(ImportLine { date: r.date, bank_name: r.bank_name, link_name, amount_cents: r.amount_cents, payee, matched, category_id: None, occurrence: *n as u32, in_register: false });
         }
         let cats = only_categories(&self.conn, out.lines.iter().map(|l| l.payee.as_str()).filter(|p| !p.is_empty()))?;
         for l in &mut out.lines {
             l.category_id = cats.get(&l.payee.trim().to_ascii_lowercase()).copied();
         }
+        mark_in_register(&self.conn, account_id, &mut out.lines)?;
         Ok(out)
     }
 

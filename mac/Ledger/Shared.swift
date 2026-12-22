@@ -313,7 +313,7 @@ extension Col {
     static var reconcileChk: CGFloat { 44 * TextSize.scale }
     static var reconcileAmount: CGFloat { 74 * TextSize.scale }
     /// Import Statement's Status: as wide as "Needs category", its longest word (measured at Medium: 96 pt).
-    static var statementStatus: CGFloat { 98 * TextSize.scale }
+    static var statementStatus: CGFloat { 122 * TextSize.scale }
     /// Scheduled's This Month Status: "Received" or "Paid".
     static let enteredStatus: CGFloat = 64
 }

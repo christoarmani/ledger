@@ -43,6 +43,8 @@ struct StatementImportWindow: View {
         var category: String
         /// The category came from the payee, so picking another payee replaces it.
         var auto: Bool
+        /// Ticked: Add enters it. Off at first for a line already typed in the register (Chris, 2026-12-22).
+        var included: Bool
     }
 
     @State private var rows: [Row] = []
@@ -60,7 +62,8 @@ struct StatementImportWindow: View {
     @State private var confirmCancel = false
 
     private var accountName: String { model.accounts.first { $0.id == request.accountId }?.name ?? "" }
-    private var ready: Bool { !rows.isEmpty && rows.allSatisfy { !$0.payee.trimmed.isEmpty && !$0.category.trimmed.isEmpty } }
+    private var included: [Row] { rows.filter(\.included) }
+    private var ready: Bool { !included.isEmpty && included.allSatisfy { !$0.payee.trimmed.isEmpty && !$0.category.trimmed.isEmpty } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,7 +85,7 @@ struct StatementImportWindow: View {
             }
             .frame(maxHeight: .infinity)
             Divider().padding(.top, 12)
-            SheetFooter(main: rows.isEmpty ? "Add" : "Add \(rows.count) \(rows.count == 1 ? "Entry" : "Entries")", disabled: !ready,
+            SheetFooter(main: included.isEmpty ? "Add" : "Add \(included.count) \(included.count == 1 ? "Entry" : "Entries")", disabled: !ready,
                         cancel: { if changed { confirmCancel = true } else { dismiss() } }, escCancels: false, action: add) {
                 Text(skippedText).foregroundStyle(.secondary)
             }
@@ -110,16 +113,20 @@ struct StatementImportWindow: View {
 
     private var table: some View {
         Table(rows) {
+            // As Reconcile's Cleared column.
+            TableColumn("") { r in Toggle("Add \(r.line.bankName)", isOn: includedBinding(r.id)).labelsHidden() }.width(14)
             TableColumn("Status") { r in status(r) }.width(Col.statementStatus)
             TableColumn("Date") { r in Text(Format.date(r.line.date)) }.width(Col.date).alignment(.trailing)
-            TableColumn("Bank Name") { r in Text(r.line.bankName).help(r.line.bankName) }.width(min: 120, ideal: 260)
+            TableColumn("Bank Name") { r in Text(r.line.bankName).help(r.line.bankName) }.width(min: 120, ideal: 205)
             TableColumn("Payee") { r in
                 SuggestField(title: "Payee", text: payeeBinding(r.id), names: payeeNames, prompt: Text("Payee")).labelsHidden()
+                    .disabled(!r.included)
             }
             .width(min: 120, ideal: 160)
             TableColumn("Category") { r in
                 SuggestField(title: "Category", text: categoryBinding(r.id), names: names.all, pick: names.pick, parts: true, prompt: Text("Category"))
                     .labelsHidden()
+                    .disabled(!r.included)
             }
             .width(min: 140, ideal: Col.category)
             // As the statement shows it: a charge positive, a refund with a minus.
@@ -130,7 +137,9 @@ struct StatementImportWindow: View {
 
     /// What a line still needs, or how its payee was found. Words, not colour alone.
     @ViewBuilder private func status(_ r: Row) -> some View {
-        if r.payee.trimmed.isEmpty {
+        if !r.included {
+            if r.line.inRegister { Text("Already in register").foregroundStyle(.secondary) }
+        } else if r.payee.trimmed.isEmpty {
             Text("Needs payee").foregroundStyle(.orange)
         } else if r.category.trimmed.isEmpty {
             Text("Needs category").foregroundStyle(.orange)
@@ -146,6 +155,12 @@ struct StatementImportWindow: View {
         if skipped.payments > 0 { parts.append("\(skipped.payments) \(skipped.payments == 1 ? "payment" : "payments") skipped") }
         if skipped.duplicates > 0 { parts.append("\(skipped.duplicates) already imported") }
         return parts.joined(separator: ", ")
+    }
+
+    private func includedBinding(_ id: Int) -> Binding<Bool> {
+        Binding(get: { rows.first { $0.id == id }?.included ?? false }, set: { new in
+            if let i = rows.firstIndex(where: { $0.id == id }) { rows[i].included = new }
+        })
     }
 
     private func payeeBinding(_ id: Int) -> Binding<String> {
@@ -182,10 +197,10 @@ struct StatementImportWindow: View {
             let p = try file.previewStatement(accountId: request.accountId, path: request.path)
             skipped = (p.paymentsSkipped, p.duplicatesSkipped)
             let all = p.lines.enumerated().map { i, l in
-                Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { categoryNames[$0] } ?? "", auto: true)
+                Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { categoryNames[$0] } ?? "", auto: true, included: !l.inRegister)
             }
-            // Lines needing an answer on top, in the statement's order; Known lines with a category below (plan, Flow).
-            let answered = { (r: Row) in r.line.matched == .known && !r.category.isEmpty }
+            // Lines needing an answer on top, in the statement's order; Known lines with a category and lines left out below (plan, Flow).
+            let answered = { (r: Row) in !r.included || r.line.matched == .known && !r.category.isEmpty }
             rows = all.filter { !answered($0) } + all.filter(answered)
         } catch {
             problem = AppModel.message(error)
@@ -202,7 +217,7 @@ struct StatementImportWindow: View {
 
     private func add() {
         var lines: [ImportLine] = []
-        for r in rows {
+        for r in included {
             guard let cat = categoryIds[r.category.trimmed.lowercased()] else { error = "There’s no category named \(r.category.trimmed)."; return }
             var l = r.line
             l.payee = r.payee.trimmed

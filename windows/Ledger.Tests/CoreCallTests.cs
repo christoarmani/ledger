@@ -135,7 +135,7 @@ public class CoreCallTests : IDisposable
 /// Import Statement's rules for one line (LedgerKit.Statement).
 public class StatementRuleTests
 {
-    static ImportLine Line(PayeeMatch matched, string payee) => new("2026-12-01", "CORNER MARKET 0042", "CORNER MARKET", -1234, payee, matched, null, 1);
+    static ImportLine Line(PayeeMatch matched, string payee) => new("2026-12-01", "CORNER MARKET 0042", "CORNER MARKET", -1234, payee, matched, null, 1, false);
     static readonly string[] Payees = ["Corner Market", "Pizza Place"];
 
     [Fact]

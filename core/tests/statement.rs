@@ -235,3 +235,30 @@ fn a_payee_in_other_capitals_is_the_existing_one() {
     let paddle = f.l.payees("Paddle").unwrap()[0].id;
     assert_eq!(f.l.payee_bank_names(paddle).unwrap(), ["SOMEWHERE NEW"], "the link goes to the existing payee");
 }
+
+/// Release blocker 4: a charge already typed by hand came in a second time.
+#[test]
+fn marks_lines_typed_by_hand_already() {
+    let mut f = setup();
+    let mut typed = |day: u32, cents: i64| {
+        let split = |c| SplitInput { category_id: Some(f.food), amount_cents: c, ..Default::default() };
+        f.l.add_transaction(&TxnInput {
+            account_id: f.card, date: ymd(2026, 10, day), chk_no: String::new(), payee: "Typed".into(), memo: String::new(), cleared: Cleared::None,
+            splits: vec![split(cents + 100), split(-100)],
+        }).unwrap()
+    };
+    typed(10, -500); // one entry, two lines of the same amount: only the closer one is marked
+    typed(12, -700); // three days off
+    typed(12, -800); // four days off
+    let void = typed(20, -900);
+    f.l.set_void(void, true, false).unwrap();
+    let marks = |l: &Ledger, text: &str| l.preview_statement_text(f.card, text).unwrap().lines.iter().map(|x| x.in_register).collect::<Vec<_>>();
+    let text = "Date,Description,Amount\n10/08/2026,A,5.00\n10/11/2026,A,5.00\n10/15/2026,B,7.00\n10/16/2026,C,8.00\n10/20/2026,D,9.00\n10/10/2026,E,-5.00\n";
+    assert_eq!(marks(&f.l, text), [false, true, true, false, false, false], "a refund isn't the charge");
+
+    // What an import made is no typed entry: the same amount the next day still comes in.
+    let mut line = f.l.preview_statement_text(f.card, "Date,Description,Amount\n10/25/2026,F,3.00\n").unwrap().lines.remove(0);
+    (line.payee, line.category_id) = ("Shop".into(), Some(f.food));
+    f.l.add_statement(f.card, &[line]).unwrap();
+    assert_eq!(marks(&f.l, "Date,Description,Amount\n10/26/2026,F,3.00\n"), [false]);
+}
