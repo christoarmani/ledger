@@ -100,9 +100,11 @@ pub struct QifFile {
     pub warnings: Vec<String>,
 }
 
-/// Decode Windows-1252 bytes and parse. Never fails; problems land in `warnings`.
+/// Decode and parse. Never fails; problems land in `warnings`.
+/// Quicken writes Windows-1252, other programs often UTF-8. Real Windows-1252 accents are almost never valid UTF-8.
 pub fn parse(bytes: &[u8]) -> QifFile {
-    let (text, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let text = std::str::from_utf8(bytes).map_or_else(|_| encoding_rs::WINDOWS_1252.decode(bytes).0, Into::into);
     Parser::default().run(&text)
 }
 
@@ -171,16 +173,22 @@ impl Parser {
     }
 
     fn account(&mut self, rec: Rec) {
+        let first = rec[0].2;
         let (mut name, mut kind) = (None, AccountKind::Unknown);
         for (c, v, _) in rec {
             match c {
-                'N' => name = Some(v.trim().to_string()),
+                'N' => name = non_empty(v),
                 'T' => kind = AccountKind::from_qif(v),
                 'D' => {} // the account's description: read, not kept
                 _ => self.ignore(c),
             }
         }
-        let Some(name) = name else { return };
+        let Some(name) = name else {
+            // Its entries aren't the account before it's: they get an account without a name.
+            self.warn(first, "account without a name");
+            self.current = None;
+            return;
+        };
         let idx = match self.out.accounts.iter().position(|a| a.name == name) {
             Some(i) => i,
             None => {
@@ -307,7 +315,12 @@ impl Parser {
             None => {
                 self.warn(first, "transaction before any !Account; using an unnamed account");
                 let kind = AccountKind::from_qif(self.header.trim_start_matches("Type:"));
-                self.out.accounts.push(QifAccount { name: String::new(), kind, transactions: vec![] });
+                // Its own name: the import tells accounts apart by it.
+                let name = (1..)
+                    .map(|n| if n == 1 { "Unnamed Account".to_string() } else { format!("Unnamed Account {n}") })
+                    .find(|n| self.out.accounts.iter().all(|a| a.name != *n))
+                    .expect("endless");
+                self.out.accounts.push(QifAccount { name, kind, transactions: vec![] });
                 let i = self.out.accounts.len() - 1;
                 self.current = Some(i);
                 i
@@ -420,5 +433,25 @@ mod tests {
         assert_eq!(target("[Checking]"), QifTarget::Transfer("Checking".into()));
         assert_eq!(target("[Checking]/Class"), QifTarget::Transfer("Checking".into()));
         assert_eq!(target(""), QifTarget::None);
+    }
+
+    #[test]
+    fn utf8_and_windows_1252_names() {
+        let qif = "!Account\nNCafé\nTBank\n^\n!Type:Bank\nD1/5'26\nT-3.50\nPJosé’s\n^\n";
+        let (ansi, _, _) = encoding_rs::WINDOWS_1252.encode(qif);
+        let bom = [b"\xEF\xBB\xBF", qif.as_bytes()].concat();
+        for bytes in [qif.as_bytes(), &ansi, &bom] {
+            let f = parse(bytes);
+            assert_eq!(f.accounts.len(), 1);
+            assert_eq!(f.accounts[0].name, "Café");
+            assert_eq!(f.accounts[0].transactions[0].payee.as_deref(), Some("José’s"));
+        }
+    }
+
+    #[test]
+    fn an_account_without_a_name_keeps_its_entries_out_of_the_one_before() {
+        let f = parse(b"!Account\nNA\nTBank\n^\n!Type:Bank\nD1/5'26\nT1.00\n^\n!Account\nTBank\n^\n!Type:Bank\nD1/6'26\nT2.00\n^\n!Account\nTOth L\n^\n!Type:Oth L\nD1/6'26\nT2.00\n^\n");
+        assert_eq!(f.accounts.iter().map(|a| (a.name.as_str(), a.transactions.len())).collect::<Vec<_>>(), [("A", 1), ("Unnamed Account", 1), ("Unnamed Account 2", 1)]);
+        assert!(f.warnings.iter().any(|w| w.contains("account without a name")), "{:?}", f.warnings);
     }
 }
