@@ -172,6 +172,7 @@ check(RegisterState.splitSum(["90000000000000000", "90000000000000000"]) == nil,
 // Synced folders are named; a plain folder isn't.
 for (path, service) in [("/Users/sam/Library/Mobile Documents/com~apple~CloudDocs/Sam.ldg", "iCloud Drive"),
                         ("/Users/sam/OneDrive - Home/Sam.ldg", "OneDrive"), ("/Users/sam/Dropbox/Sam.ldg", "Dropbox"),
+                        ("/Users/sam/Google Drive/Sam.ldg", "Google Drive"), ("/Users/sam/Box/Sam.ldg", "Box"),
                         ("/Users/sam/Library/CloudStorage/GoogleDrive-sam/Sam.ldg", "a cloud storage service")] {
     check(AppModel.syncService(for: path) == service, "synced: \(service)")
 }

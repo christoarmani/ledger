@@ -302,6 +302,8 @@ final class AppModel {
         if path.contains("/Library/Mobile Documents/") || FileManager.default.isUbiquitousItem(at: folder) { return "iCloud Drive" }
         if path.contains("/OneDrive") { return "OneDrive" }
         if path.contains("/Dropbox") { return "Dropbox" }
+        // Older Google Drive and Box apps keep their folder in the home folder, as on Windows.
+        if let old = path.firstMatch(of: /^\/Users\/[^\/]+\/(Google Drive|My Drive|Box)\//) { return old.1 == "Box" ? "Box" : "Google Drive" }
         if path.contains("/Library/CloudStorage/") { return "a cloud storage service" }
         return nil
     }
