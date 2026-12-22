@@ -77,7 +77,7 @@ struct SplitEditor: View {
                      memo: s.memo, amount: Format.money(s.amountCents * sign))
             }
         } else if !reg.draft.category.isEmpty || total != nil {
-            lines = [Line(category: reg.draft.category, amount: total.map(Format.money) ?? "")]
+            lines = [Line(category: reg.draft.category, memo: reg.draft.splitMemo, amount: total.map(Format.money) ?? "")]
         }
         addBlankLineIfNeeded()
     }

@@ -107,6 +107,12 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     check(reg.draft.payment == "3.50" && reg.draft.deposit.isEmpty && reg.draft.category == "--Split--" && reg.draft.keptSplits?.count == 2, "split")
     reg.applySplit([line(nil, savings, 250)])
     check(reg.draft.deposit == "2.50" && reg.draft.payment.isEmpty && reg.draft.category == "[Savings]" && reg.draft.keptSplits == nil, "one line")
+    var noted = line(food, nil, -100)
+    noted.memo = "just one line"
+    reg.applySplit([noted])
+    check((try? reg.input().get().splits.first?.memo) == "just one line", "a one-line split keeps its memo")
+    reg.draft.memo = "new note"
+    check((try? reg.input().get().splits.first?.memo) == "just one line", "a memo from the split editor is kept")
     reg.endEdit()
 
     // An unchanged entry closes without asking; a reconciled one takes a memo, but a new amount only when allowed.

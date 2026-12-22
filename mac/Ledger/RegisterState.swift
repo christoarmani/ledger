@@ -149,7 +149,9 @@ final class RegisterState {
             // A split entry's lines are changed in the split editor; here only the other fields change.
             splits = kept
         } else {
-            var line = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: amount, memo: "")
+            // The line's memo isn't on the row, and exports and search prefer it: a new Memo replaces it.
+            let stale = draft.memo != original.memo && draft.splitMemo == original.splitMemo
+            var line = SplitInput(categoryId: nil, transferAccountId: nil, amountCents: amount, memo: stale ? "" : draft.splitMemo)
             do { try line.setCategory(draft.category, categoryIds, transferIds) } catch { return .failure(DraftError(error.message, field: .category)) }
             splits = [line]
         }
@@ -213,6 +215,7 @@ final class RegisterState {
         draft.deposit = total > 0 ? Format.money(total) : ""
         if lines.count == 1, let l = lines.first {
             draft.keptSplits = nil
+            draft.splitMemo = l.memo
             draft.category = Self.categoryText(category: l.categoryId, transfer: l.transferAccountId, categoryNames, transferNames)
         } else {
             draft.keptSplits = lines
@@ -279,6 +282,8 @@ struct Draft: Equatable {
     var memo = ""
     /// Set for a split entry, whose amount and lines only the split editor changes.
     var keptSplits: [SplitInput]?
+    /// The memo of the only line. Shown in the split editor alone; kept as it was.
+    var splitMemo = ""
 
     init() {}
     init(_ t: Txn, category: String) {
@@ -293,6 +298,8 @@ struct Draft: Equatable {
         memo = t.memo
         if t.splits.count > 1 {
             keptSplits = t.splits.map { SplitInput(categoryId: $0.categoryId, transferAccountId: $0.transferAccountId, amountCents: $0.amountCents, memo: $0.memo) }
+        } else {
+            splitMemo = t.splits.first?.memo ?? ""
         }
     }
 }
