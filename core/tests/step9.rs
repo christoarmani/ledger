@@ -371,6 +371,16 @@ fn weekly_quarterly_and_yearly_schedules() {
 }
 
 #[test]
+fn csv_export_never_overwrites_the_open_file() {
+    let (_d, mut l, chk, _sav) = setup();
+    l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Opening", vec![amt(100_000)])).unwrap();
+    let path = l.path().to_path_buf();
+    assert!(matches!(l.export_csv(&path, None, ymd(2026, 1, 1), ymd(2026, 12, 31)), Err(Error::Invalid(_))));
+    drop(l);
+    assert_eq!(Ledger::open(&path).unwrap().ending_balance(chk).unwrap(), 100_000);
+}
+
+#[test]
 fn csv_export_keeps_to_its_dates_and_account() {
     let (d, mut l, chk, sav) = setup();
     for day in 1..=5 {

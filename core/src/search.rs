@@ -98,6 +98,9 @@ impl Ledger {
         if from > to {
             return invalid("The From date is after the To date.");
         }
+        if self.is_open_file(path) {
+            return invalid("That’s the file you have open. The export needs its own name.");
+        }
         let cats = full_names(&self.conn)?;
         let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
         let mut st = self.conn.prepare(&format!(

@@ -41,6 +41,13 @@ impl Ledger {
         self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Ledger".into())
     }
 
+    /// True when `p` is the file that is open. Nothing may be written over it.
+    pub(crate) fn is_open_file(&self, p: &Path) -> bool {
+        // Compared without capitals: Windows and Mac treat sam.ldg and Sam.ldg as one file.
+        let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
+        real(p).is_some_and(|d| Some(d) == real(&self.path))
+    }
+
     /// Copies the open file to `dest` with SQLite's online backup (safe while open). Overwrites `dest`,
     /// unless that is the open file itself.
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
@@ -48,9 +55,7 @@ impl Ledger {
         if self.conn.path().is_none_or(str::is_empty) {
             return invalid("No file is open, so there’s nothing to back up.");
         }
-        // Compared without capitals: Windows and Mac treat sam.ldg and Sam.ldg as one file.
-        let real = |p: &Path| std::fs::canonicalize(p).ok().map(|p| p.to_string_lossy().to_lowercase());
-        if real(dest).is_some_and(|d| Some(d) == real(&self.path)) {
+        if self.is_open_file(dest) {
             return invalid("That’s the file you have open. A backup needs its own name or folder.");
         }
         // Write to a temp name first so a failed copy never leaves a half-written backup under the real name.
@@ -154,7 +159,10 @@ impl Ledger {
         // 1. Validate a copy of the backup (opening may migrate it; the original backup stays untouched).
         let staged = dir.join(format!("{}.restore-tmp", self.owner()));
         let _ = std::fs::remove_file(&staged);
-        std::fs::copy(from, &staged)?;
+        if let Err(e) = std::fs::copy(from, &staged) {
+            let _ = std::fs::remove_file(&staged); // a full disk can leave part of it
+            return Err(e.into());
+        }
         // Opening an empty file would turn it into a new, empty ledger, so it must already be one.
         let version = Connection::open(&staged).and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)));
         if !matches!(version, Ok(v) if v > 0) {
