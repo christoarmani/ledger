@@ -236,6 +236,11 @@ fn a_payee_in_other_capitals_is_the_existing_one() {
     assert_eq!(f.l.payee_bank_names(paddle).unwrap(), ["SOMEWHERE NEW"], "the link goes to the existing payee");
 }
 
+fn typed_again(f: &mut F, day: u32) {
+    let splits = vec![SplitInput { category_id: Some(f.food), amount_cents: -600, ..Default::default() }];
+    f.l.add_transaction(&TxnInput { account_id: f.card, date: ymd(2026, 10, day), chk_no: String::new(), payee: "Typed".into(), memo: String::new(), cleared: Cleared::None, splits }).unwrap();
+}
+
 /// Release blocker 4: a charge already typed by hand came in a second time.
 #[test]
 fn marks_lines_typed_by_hand_already() {
@@ -252,9 +257,23 @@ fn marks_lines_typed_by_hand_already() {
     typed(12, -800); // four days off
     let void = typed(20, -900);
     f.l.set_void(void, true, false).unwrap();
-    let marks = |l: &Ledger, text: &str| l.preview_statement_text(f.card, text).unwrap().lines.iter().map(|x| x.in_register).collect::<Vec<_>>();
+    let card = f.card;
+    let marks = |l: &Ledger, text: &str| l.preview_statement_text(card, text).unwrap().lines.iter().map(|x| x.in_register).collect::<Vec<_>>();
     let text = "Date,Description,Amount\n10/08/2026,A,5.00\n10/11/2026,A,5.00\n10/15/2026,B,7.00\n10/16/2026,C,8.00\n10/20/2026,D,9.00\n10/10/2026,E,-5.00\n";
     assert_eq!(marks(&f.l, text), [false, true, true, false, false, false], "a refund isn't the charge");
+
+    // Left out once, a line is remembered, and its entry (typed a day later here) doesn't stand for the next statement's charge.
+    typed_again(&mut f, 28);
+    let first = "Date,Description,Amount\n10/27/2026,G,6.00\n10/27/2026,H,1.00\n";
+    let mut p = f.l.preview_statement_text(f.card, first).unwrap().lines;
+    assert!(p[0].in_register && !p[1].in_register);
+    let left = p.remove(0);
+    (p[0].payee, p[0].category_id) = ("Shop".into(), Some(f.food));
+    assert_eq!(f.l.add_statement_except(f.card, &p, &[left]).unwrap(), 1);
+    assert_eq!(marks(&f.l, "Date,Description,Amount\n10/29/2026,G,6.00\n"), [false]);
+    assert_eq!(f.l.preview_statement_text(f.card, first).unwrap().duplicates_skipped, 2);
+    f.l.undo().unwrap();
+    assert_eq!(marks(&f.l, first), [true, false]);
 
     // What an import made is no typed entry: the same amount the next day still comes in.
     let mut line = f.l.preview_statement_text(f.card, "Date,Description,Amount\n10/25/2026,F,3.00\n").unwrap().lines.remove(0);

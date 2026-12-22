@@ -224,7 +224,8 @@ struct StatementImportWindow: View {
             l.categoryId = cat
             lines.append(l)
         }
-        error = model.tried { _ = try $0.addStatement(accountId: request.accountId, lines: lines) }
+        let leftOut = rows.filter { !$0.included && $0.line.inRegister }.map(\.line)
+        error = model.tried { _ = try $0.addStatementExcept(accountId: request.accountId, lines: lines, leftOut: leftOut) }
         if error == nil { dismiss() }
     }
 }

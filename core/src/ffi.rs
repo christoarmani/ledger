@@ -297,6 +297,10 @@ impl LedgerFile {
     pub fn add_statement(&self, account_id: i64, lines: Vec<ImportLine>) -> Result<u32, Error> {
         self.l().add_statement(account_id, &lines)
     }
+    /// `left_out`: the lines not added because they are in the register already.
+    pub fn add_statement_except(&self, account_id: i64, lines: Vec<ImportLine>, left_out: Vec<ImportLine>) -> Result<u32, Error> {
+        self.l().add_statement_except(account_id, &lines, &left_out)
+    }
     pub fn payee_bank_names(&self, payee_id: i64) -> Result<Vec<String>, Error> {
         self.l().payee_bank_names(payee_id)
     }

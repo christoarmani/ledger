@@ -1,5 +1,5 @@
 //! Back Up Now, the daily automatic backup, backup status and restore.
-//! Settings: backup.folder, backup.last_auto_date, backup.last_success_date, backup.last_success_time, backup.last_error.
+//! Settings: ledger.id, backup.folder, backup.last_auto_date, backup.last_success_date, backup.last_success_time, backup.last_error.
 
 use crate::ledger::{invalid, Error, Ledger, Result};
 use chrono::{Local, NaiveDate};
@@ -99,13 +99,18 @@ impl Ledger {
         Ok(false)
     }
 
-    /// Whether the ledger at `path` isn't this one, or an older or newer copy of it: they have no entry in common, by its number
-    /// and the second it was made, which no edit changes. None if `path` can't be read or has no entries to tell by.
+    /// Whether the ledger at `path` isn't this one, or an older or newer copy of it: neither its id (kept in
+    /// the file from its first daily backup on) nor any entry is the same, by its number and the second it was made. None if `path` can't be read or has no entries to tell by.
     fn is_other_ledger(&self, path: &Path) -> Result<Option<bool>> {
         let mut mine = self.conn.prepare("SELECT 1 FROM transactions WHERE id = ?1 AND created_at = ?2")?;
+        let my_id = self.setting("ledger.id")?;
         // The other file's errors only mean it can't be told apart; this file's are returned.
         let read = (|| {
             let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+            let id: Option<String> = c.query_row("SELECT value FROM settings WHERE key = 'ledger.id'", [], |r| r.get(0)).optional()?;
+            if id.is_some() && id == my_id {
+                return Ok(Ok(Some(false)));
+            }
             let mut st = c.prepare("SELECT id, created_at FROM transactions ORDER BY id")?;
             let mut rows = st.query([])?;
             let mut other = None;
@@ -131,6 +136,10 @@ impl Ledger {
             return Ok(false);
         }
         self.check_not_replaced()?; // or an old copy would take the place of today's good backup
+        if self.setting("ledger.id")?.is_none() {
+            let id: String = self.conn.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+            self.set_setting("ledger.id", Some(&id))?;
+        }
         let folder = PathBuf::from(folder);
         let owner = self.owner();
         let res = if folder.is_dir() {

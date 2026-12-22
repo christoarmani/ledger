@@ -258,6 +258,11 @@ fn a_folder_with_another_ledgers_backups_is_refused() {
     assert_eq!(std::fs::read(folder.join("Sam 2026-11-27.ldg")).unwrap(), first, "the first ledger's backup is untouched");
     assert!(!folder.join("Sam 2026-11-28.ldg").exists());
 
+    // The only entry deleted since: still the same ledger.
+    let t = l.register(l.accounts().unwrap()[0].id).unwrap()[0].txn.id;
+    l.delete_transaction(t, true).unwrap();
+    assert!(!l.other_ledger_in(&folder).unwrap());
+
     // The same ledger, changed since and moved to another folder, goes on.
     l.backup_to(&home.join("moved.ldg")).unwrap();
     drop(l);

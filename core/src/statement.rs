@@ -205,37 +205,35 @@ fn only_categories<'a>(c: &Connection, payees: impl Iterator<Item = &'a str>) ->
 /// How many days a typed entry's date can be off from the statement's.
 const NEAR_DAYS: i64 = 3;
 
-/// Marks the lines already in the register. One entry stands for one line: the closest dates are paired first.
+/// Marks the lines already in the register. One entry stands for one line, this statement's or an earlier one's: the closest
+/// dates are paired first.
 fn mark_in_register(c: &Connection, account_id: i64, lines: &mut [ImportLine]) -> Result<()> {
     let (Some(first), Some(last)) = (lines.iter().map(|l| l.date).min(), lines.iter().map(|l| l.date).max()) else { return Ok(()) };
-    let near = chrono::Duration::days(NEAR_DAYS);
-    let (from, to) = (first.checked_sub_signed(near).unwrap_or(first), last.checked_add_signed(near).unwrap_or(last));
-    // The entries an import made aren't marked as such, but each has a row in statement_imports with its date and amount.
-    let mut imported: HashMap<(NaiveDate, i64), i64> = HashMap::new();
-    let mut st = c.prepare("SELECT date, amount_cents, count(*) FROM statement_imports WHERE account_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY 1, 2")?;
-    for r in st.query_map(params![account_id, from, to], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))? {
-        let (k, n) = r?;
-        imported.insert(k, n);
-    }
+    let near = chrono::Duration::days(2 * NEAR_DAYS); // an earlier statement's line that far off can own an entry near these
+    let range = params![account_id, first.checked_sub_signed(near).unwrap_or(first), last.checked_add_signed(near).unwrap_or(last)];
     let mut st = c.prepare(
         "SELECT t.date, sum(s.amount_cents) FROM transactions t JOIN splits s ON s.transaction_id = t.id
          WHERE t.account_id = ?1 AND t.date BETWEEN ?2 AND ?3 AND t.void = 0 GROUP BY t.id",
     )?;
-    let mut typed: HashMap<i64, Vec<NaiveDate>> = HashMap::new();
-    for r in st.query_map(params![account_id, from, to], |r| Ok((r.get::<_, NaiveDate>(0)?, r.get::<_, i64>(1)?)))? {
+    let mut entries: HashMap<i64, Vec<NaiveDate>> = HashMap::new();
+    for r in st.query_map(range, |r| Ok((r.get(0)?, r.get(1)?)))? {
         let (date, cents) = r?;
-        match imported.get_mut(&(date, cents)) {
-            Some(n) if *n > 0 => *n -= 1,
-            _ => typed.entry(cents).or_default().push(date),
-        }
+        entries.entry(cents).or_default().push(date);
+    }
+    let mut take = |date: NaiveDate, cents: i64, apart: i64| {
+        let Some(dates) = entries.get_mut(&cents) else { return false };
+        let found = dates.iter().position(|d| (*d - date).num_days().abs() == apart);
+        found.map(|i| dates.swap_remove(i)).is_some()
+    };
+    // Earlier statements' lines first: they made their entry, or were left out because of it.
+    let mut st = c.prepare("SELECT date, amount_cents FROM statement_imports WHERE account_id = ?1 AND date BETWEEN ?2 AND ?3")?;
+    let mut before: Vec<(NaiveDate, i64)> = st.query_map(range, |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    for apart in 0..=NEAR_DAYS {
+        before.retain(|(date, cents)| !take(*date, *cents, apart));
     }
     for apart in 0..=NEAR_DAYS {
         for l in lines.iter_mut().filter(|l| !l.in_register) {
-            let Some(dates) = typed.get_mut(&l.amount_cents) else { continue };
-            if let Some(i) = dates.iter().position(|d| (*d - l.date).num_days().abs() == apart) {
-                dates.swap_remove(i);
-                l.in_register = true;
-            }
+            l.in_register = take(l.date, l.amount_cents, apart);
         }
     }
     Ok(())
@@ -296,20 +294,30 @@ impl Ledger {
     /// Adds the lines as uncleared entries, links each bank name to its payee and records the lines as imported.
     /// One undo step. Every line needs a payee and a category.
     pub fn add_statement(&mut self, account_id: i64, lines: &[ImportLine]) -> Result<u32> {
+        self.add_statement_except(account_id, lines, &[])
+    }
+
+    /// The same, and remembers the lines `left_out` because they are in the register already: the next statement skips them,
+    /// and the entry typed for one doesn't stand for another charge.
+    pub fn add_statement_except(&mut self, account_id: i64, lines: &[ImportLine], left_out: &[ImportLine]) -> Result<u32> {
         if lines.iter().any(|l| l.payee.trim().is_empty() || l.category_id.is_none()) {
             return invalid("Every line needs a payee and a category.");
         }
         self.mutate("Import Statement", |t| {
-            for l in lines {
+            for l in lines.iter().chain(left_out) {
                 // Added meanwhile (another Import Statement window, an overlapping file): never enter a line twice.
                 if imported_before(t.conn(), account_id, l.date, l.amount_cents, &l.bank_name)? >= l.occurrence as i64 {
                     return invalid("Some of these lines were imported meanwhile. Close this window and import the statement again.");
                 }
+            }
+            for l in lines {
                 // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
                 let payee = existing_payee(t.conn(), l.payee.trim())?.unwrap_or_else(|| l.payee.trim().to_string());
                 let split = SplitInput { category_id: l.category_id, amount_cents: l.amount_cents, ..Default::default() };
                 add_one_line(t, account_id, l.date, &payee, Cleared::None, split)?;
                 link(t, &l.link_name, &payee)?;
+            }
+            for l in lines.iter().chain(left_out) {
                 t.insert(
                     "statement_imports",
                     "INSERT INTO statement_imports (account_id, date, bank_name, amount_cents) VALUES (?1, ?2, ?3, ?4)",
