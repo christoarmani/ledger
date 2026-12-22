@@ -235,3 +235,33 @@ fn back_up_now_counts_as_the_last_backup() {
     assert!(s.last_success_time.is_some());
     assert!(l.daily_backup_if_due(today).unwrap(), "the daily backup still runs: it goes to the backup folder");
 }
+
+/// Release blocker 5: two ledgers with one name replaced each other's daily backups.
+#[test]
+fn a_folder_with_another_ledgers_backups_is_refused() {
+    let (dir, mut l, folder) = setup();
+    assert!(!l.other_ledger_in(&folder).unwrap(), "empty");
+    l.daily_backup_if_due(d(27)).unwrap();
+    assert!(!l.other_ledger_in(&folder).unwrap(), "its own backup");
+    let first = std::fs::read(folder.join("Sam 2026-11-27.ldg")).unwrap();
+
+    let home = dir.path().join("home");
+    std::fs::create_dir(&home).unwrap();
+    let mut other = Ledger::create(home.join("Sam.ldg")).unwrap();
+    other.set_setting("backup.folder", Some(folder.to_str().unwrap())).unwrap();
+    assert!(other.other_ledger_in(&folder).unwrap(), "a new ledger, still empty");
+    for day in [27, 28] {
+        let e = other.daily_backup_if_due(d(day)).unwrap_err().to_string();
+        assert!(e.contains("another ledger called “Sam”"), "{e}");
+    }
+    assert!(other.backup_status(d(28)).unwrap().problem.is_some_and(|p| p.starts_with("This folder already has backups of another ledger")));
+    assert_eq!(std::fs::read(folder.join("Sam 2026-11-27.ldg")).unwrap(), first, "the first ledger's backup is untouched");
+    assert!(!folder.join("Sam 2026-11-28.ldg").exists());
+
+    // The same ledger, changed since and moved to another folder, goes on.
+    l.backup_to(&home.join("moved.ldg")).unwrap();
+    drop(l);
+    std::fs::rename(home.join("moved.ldg"), dir.path().join("Sam.ldg")).unwrap();
+    let mut l = Ledger::open(dir.path().join("Sam.ldg")).unwrap();
+    assert!(l.daily_backup_if_due(d(28)).unwrap());
+}

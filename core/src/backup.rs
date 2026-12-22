@@ -3,7 +3,7 @@
 
 use crate::ledger::{invalid, Error, Ledger, Result};
 use chrono::{Local, NaiveDate};
-use rusqlite::{backup::Backup, Connection};
+use rusqlite::{backup::Backup, Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -88,6 +88,40 @@ impl Ledger {
         self.set_setting("backup.last_success_time", Some(&Local::now().format("%H:%M").to_string()))
     }
 
+    /// True when the daily backups in `folder` under this file's name are another ledger's: this one's would replace them.
+    /// Asked when a folder is chosen; the daily backup checks it again. Only the newest one that can be read is looked at.
+    pub fn other_ledger_in(&self, folder: &Path) -> Result<bool> {
+        for (_, p) in dailies(folder, &self.owner()).into_iter().rev() {
+            if let Some(other) = self.is_other_ledger(&p)? {
+                return Ok(other);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the ledger at `path` isn't this one, or an older or newer copy of it: they have no entry in common, by its number
+    /// and the second it was made, which no edit changes. None if `path` can't be read or has no entries to tell by.
+    fn is_other_ledger(&self, path: &Path) -> Result<Option<bool>> {
+        let mut mine = self.conn.prepare("SELECT 1 FROM transactions WHERE id = ?1 AND created_at = ?2")?;
+        // The other file's errors only mean it can't be told apart; this file's are returned.
+        let read = (|| {
+            let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+            let mut st = c.prepare("SELECT id, created_at FROM transactions ORDER BY id")?;
+            let mut rows = st.query([])?;
+            let mut other = None;
+            while let Some(r) = rows.next()? {
+                let same = mine.query_row((r.get::<_, i64>(0)?, r.get::<_, String>(1)?), |_| Ok(())).optional();
+                match same {
+                    Ok(None) => other = Some(true),
+                    Ok(Some(())) => return Ok(Ok(Some(false))),
+                    Err(e) => return Ok(Err(e.into())),
+                }
+            }
+            Ok::<_, rusqlite::Error>(Ok(other))
+        })();
+        read.unwrap_or(Ok(None))
+    }
+
     /// Runs the daily backup if it hasn't run today. Returns Ok(true) if a backup was written.
     /// A failure (folder not reachable) is saved in backup.last_error and retried on the next call.
     pub fn daily_backup_if_due(&mut self, today: NaiveDate) -> Result<bool> {
@@ -100,7 +134,14 @@ impl Ledger {
         let folder = PathBuf::from(folder);
         let owner = self.owner();
         let res = if folder.is_dir() {
-            self.backup_to(&folder.join(format!("{owner} {today_s}.ldg"))).map(|_| prune(&folder, &owner))
+            self.other_ledger_in(&folder).and_then(|other| {
+                if other {
+                    return invalid(format!("This folder already has backups of another ledger called “{owner}”. Choose a different folder so they don’t replace each other."));
+                }
+                self.backup_to(&folder.join(format!("{owner} {today_s}.ldg")))?;
+                self.prune(&folder, &owner);
+                Ok(())
+            })
         } else {
             invalid("Backup folder not reachable")
         };
@@ -213,6 +254,18 @@ impl Ledger {
         }
     }
 
+    /// Keeps the newest 30 daily backups; another ledger's are left alone. Best effort: an old one that can't be deleted (in use,
+    /// locked) is tried again next time, and today's backup still counts as done.
+    fn prune(&self, folder: &Path, owner: &str) {
+        let ours = dailies(folder, owner);
+        let extra = ours.len().saturating_sub(KEEP);
+        for (_, p) in ours.into_iter().take(extra) {
+            if !matches!(self.is_other_ledger(&p), Ok(Some(true))) {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+
     /// After a failed restore: opens this file again and returns `err`. If even that fails, this object stays closed
     /// (no backup can be written from it) and the message says where the data is.
     fn reopen_after(&mut self, err: Error, aside: Option<&Path>) -> Result<()> {
@@ -255,10 +308,9 @@ fn quick_check(c: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Keeps the newest 30 daily backups; only names exactly "<Owner> YYYY-MM-DD.ldg" are touched. Best effort: an old one that can't be deleted (in use, locked) is tried again next
-/// time, and today's backup still counts as done.
-fn prune(folder: &Path, owner: &str) {
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
+/// The daily backups in `folder`, oldest first: only names exactly "<Owner> YYYY-MM-DD.ldg".
+fn dailies(folder: &Path, owner: &str) -> Vec<(NaiveDate, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(folder) else { return vec![] };
     let mut ours: Vec<(NaiveDate, PathBuf)> = entries
         .filter_map(|e| e.ok())
         .filter_map(|e| {
@@ -269,10 +321,7 @@ fn prune(folder: &Path, owner: &str) {
         })
         .collect();
     ours.sort();
-    let extra = ours.len().saturating_sub(KEEP);
-    for (_, p) in ours.into_iter().take(extra) {
-        let _ = std::fs::remove_file(p);
-    }
+    ours
 }
 
 #[cfg(test)]

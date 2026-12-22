@@ -8,6 +8,8 @@ struct BackupSettings: View {
     @State private var folder: String?
     /// The folder before the daily backup was turned off, so turning it on again needs no new choice.
     @State private var lastFolder: String?
+    /// The folder picked has another ledger's backups under this file's name.
+    @State private var folderTaken = false
     @AppStorage(DateStyle.key) private var dateStyle = 0
 
     var body: some View {
@@ -26,7 +28,7 @@ struct BackupSettings: View {
                 }
                 Section("Daily Automatic Backup") {
                     Toggle(isOn: Binding(get: { folder != nil }, set: { on in
-                        if !on { lastFolder = folder; setFolder(nil) } else if let lastFolder { setFolder(lastFolder) } else { chooseFolder() }
+                        if !on { lastFolder = folder; setFolder(nil) } else if let lastFolder { useFolder(lastFolder) } else { chooseFolder() }
                     })) {
                         Text("Back up every day")
                         Text(status?.keptNote ?? "")
@@ -58,6 +60,13 @@ struct BackupSettings: View {
         .id(dateStyle)
         .task(id: model.revision) { reload() }
         .restoreConfirmation(model: model, path: $restoreAsk)
+        .confirmationDialog("This folder already has backups of another ledger called “\(model.fileName)”.", isPresented: $folderTaken) {
+            // After the question has gone: the panel is modal.
+            Button("Choose Another Folder…") { DispatchQueue.main.async { chooseFolder() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Choose a different folder so they don’t replace each other.")
+        }
     }
 
     private func reload() {
@@ -73,7 +82,14 @@ struct BackupSettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        setFolder(url.path)
+        useFolder(url.path)
+    }
+
+    /// Refused when another ledger with this name backs up there (Chris, 2026-12-22). The daily backup checks it again.
+    private func useFolder(_ path: String) {
+        do {
+            if try model.file?.otherLedgerIn(folder: path) == true { folderTaken = true } else { setFolder(path) }
+        } catch { model.alert = AppModel.message(error) }
     }
 
     /// nil turns the daily backup off. A new folder gets today's backup at once, even if another folder had it already, so a problem shows now.

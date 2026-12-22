@@ -333,6 +333,10 @@ impl LedgerFile {
     pub fn daily_backup_if_due(&self, today: NaiveDate) -> Result<bool, Error> {
         self.l().daily_backup_if_due(today)
     }
+    /// The folder already has daily backups of another ledger with this file's name.
+    pub fn other_ledger_in(&self, folder: String) -> Result<bool, Error> {
+        self.l().other_ledger_in(Path::new(&folder))
+    }
     pub fn backup_status(&self, today: NaiveDate) -> Result<BackupStatus, Error> {
         self.l().backup_status(today)
     }
