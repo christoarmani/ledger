@@ -182,18 +182,21 @@ pub fn suggest_payee<'a>(link_name: &str, payees: &'a [String]) -> Option<&'a St
         .max_by_key(|p| p.trim().chars().count())
 }
 
-/// The category to fill for `payee`: the one it has always used, or None when it has used more than one (or none,
-/// or a transfer). Uncategorized entries don't count.
-pub(crate) fn only_category(c: &Connection, payee: &str) -> Result<Option<i64>> {
+/// The category to fill for each of `payees`: the one it has always used. Left out when it has used more than one (or
+/// none, or a transfer). Uncategorized entries don't count. The keys are ASCII-lowercase, as SQL's `lower` makes them.
+/// One read of the entries for all of them: one per statement line took seconds on a long history.
+fn only_categories<'a>(c: &Connection, payees: impl Iterator<Item = &'a str>) -> Result<HashMap<String, i64>> {
+    let names = serde_json::Value::from_iter(payees.map(|p| p.trim().to_ascii_lowercase())).to_string();
     let mut st = c.prepare_cached(
-        "SELECT DISTINCT s.category_id, s.transfer_account_id FROM transactions t JOIN splits s ON s.transaction_id = t.id
-         WHERE t.payee = ?1 COLLATE NOCASE AND t.void = 0 AND (s.category_id IS NOT NULL OR s.transfer_account_id IS NOT NULL) LIMIT 2",
+        "SELECT DISTINCT lower(t.payee), s.category_id FROM transactions t JOIN splits s ON s.transaction_id = t.id
+         WHERE lower(t.payee) IN (SELECT value FROM json_each(?1)) AND t.void = 0 AND (s.category_id IS NOT NULL OR s.transfer_account_id IS NOT NULL)",
     )?;
-    let used: Vec<(Option<i64>, Option<i64>)> = st.query_map([payee.trim()], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-    Ok(match used[..] {
-        [(Some(cat), None)] => Some(cat),
-        _ => None,
-    })
+    let mut used: HashMap<String, Vec<Option<i64>>> = HashMap::new();
+    for r in st.query_map([names], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (payee, cat) = r?;
+        used.entry(payee).or_default().push(cat);
+    }
+    Ok(used.into_iter().filter_map(|(p, cats)| if let [Some(cat)] = cats[..] { Some((p, cat)) } else { None }).collect())
 }
 
 impl Ledger {
@@ -233,15 +236,18 @@ impl Ledger {
                     None => (String::new(), PayeeMatch::New),
                 },
             };
-            let category_id = if payee.is_empty() { None } else { only_category(&self.conn, &payee)? };
-            out.lines.push(ImportLine { date: r.date, bank_name: r.bank_name, link_name, amount_cents: r.amount_cents, payee, matched, category_id, occurrence: *n as u32 });
+            out.lines.push(ImportLine { date: r.date, bank_name: r.bank_name, link_name, amount_cents: r.amount_cents, payee, matched, category_id: None, occurrence: *n as u32 });
+        }
+        let cats = only_categories(&self.conn, out.lines.iter().map(|l| l.payee.as_str()).filter(|p| !p.is_empty()))?;
+        for l in &mut out.lines {
+            l.category_id = cats.get(&l.payee.trim().to_ascii_lowercase()).copied();
         }
         Ok(out)
     }
 
-    /// The category to fill when Chris picks `payee` for a line (see `only_category`).
+    /// The category to fill when Chris picks `payee` for a line (see `only_categories`).
     pub fn payee_category(&self, payee: &str) -> Result<Option<i64>> {
-        only_category(&self.conn, payee)
+        Ok(only_categories(&self.conn, [payee].into_iter())?.into_values().next())
     }
 
     /// Adds the lines as uncleared entries, links each bank name to its payee and records the lines as imported.

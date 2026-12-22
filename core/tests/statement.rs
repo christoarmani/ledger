@@ -57,6 +57,27 @@ fn setup() -> F {
 }
 
 #[test]
+fn the_filled_category_is_the_only_one_ever_used() {
+    let mut f = setup();
+    let other = f.l.create_account("Checking", AccountKind::Checking).unwrap();
+    let mut add = |payee: &str, split: SplitInput| {
+        f.l.add_transaction(&TxnInput {
+            account_id: f.card, date: ymd(2026, 8, 2), chk_no: String::new(), payee: payee.into(), memo: String::new(), cleared: Cleared::None, splits: vec![split],
+        }).unwrap()
+    };
+    add("BURGER SPOT", SplitInput { category_id: Some(f.food), amount_cents: -1, ..Default::default() });
+    add("Burger Spot", SplitInput { amount_cents: -1, ..Default::default() });
+    add("Paddle", SplitInput { transfer_account_id: Some(other), amount_cents: -1, ..Default::default() });
+    let voided = add("Burger Spot", SplitInput { category_id: Some(f.home), amount_cents: -1, ..Default::default() });
+    f.l.set_void(voided, true, false).unwrap();
+    let p = f.l.preview_statement_text(f.card, "Date,Description,Amount\n10/01/2026,BURGER SPOT NY,5.00\n10/02/2026,PADDLE NY,5.00\n10/03/2026,NOBODY,5.00\n").unwrap();
+    let got: Vec<_> = p.lines.iter().map(|l| l.category_id).collect();
+    assert_eq!(got, [Some(f.food), None, None], "other capitals, uncategorized and void entries don't count; a transfer does");
+    assert_eq!(f.l.payee_category(" burger spot ").unwrap(), Some(f.food));
+    assert_eq!(f.l.payee_category("Paddle").unwrap(), None);
+}
+
+#[test]
 fn reads_both_layouts() {
     let a = read_card_csv(AMEX).unwrap();
     assert_eq!(a.len(), 6);
