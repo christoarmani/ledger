@@ -79,6 +79,10 @@ impl Ledger {
         if !path.exists() {
             return Err(Error::NotFound);
         }
+        // An empty file isn't a new ledger: a sync or a full disk can leave one behind. (SQLite would write to it.)
+        if std::fs::metadata(path)?.len() == 0 {
+            return invalid("not a Ledger file");
+        }
         Self::open_inner(path, false)
     }
 
@@ -101,10 +105,14 @@ impl Ledger {
         if version > MIGRATIONS.len() as i64 {
             return Err(Error::TooNew);
         }
-        if !create && version == 0 {
-            // An empty or foreign SQLite file: only accept it if it has no tables.
-            let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
-            if tables > 0 {
+        if !create {
+            // Another app's database, whatever its version number, mustn't get our tables.
+            let ours: i64 = conn.query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('accounts', 'transactions', 'splits', 'settings', 'undo_log')",
+                [],
+                |r| r.get(0),
+            )?;
+            if version < 1 || ours < 5 {
                 return invalid("not a Ledger file");
             }
         }

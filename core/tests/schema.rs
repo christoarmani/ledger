@@ -49,6 +49,29 @@ fn newer_file_is_refused() {
     assert!(matches!(Ledger::open(&p), Err(Error::TooNew)));
 }
 
+/// A 0-byte file (left by a sync or a full disk) used to open as a new, empty ledger.
+#[test]
+fn an_empty_file_is_not_a_ledger() {
+    let (_d, p) = tmp();
+    std::fs::write(&p, b"").unwrap();
+    assert!(matches!(Ledger::open(&p), Err(Error::Invalid(m)) if m == "not a Ledger file"));
+    assert_eq!(std::fs::metadata(&p).unwrap().len(), 0, "left as it was");
+}
+
+/// Another app's database got Ledger's tables when its version number happened to fit.
+#[test]
+fn another_apps_database_is_refused_and_unchanged() {
+    for version in [0, 1, 4, 5] {
+        let (_d, p) = tmp();
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch(&format!("CREATE TABLE photos (id INTEGER); PRAGMA user_version = {version};")).unwrap();
+        drop(c);
+        let before = std::fs::read(&p).unwrap();
+        assert!(matches!(Ledger::open(&p), Err(Error::Invalid(m)) if m == "not a Ledger file"), "version {version}");
+        assert_eq!(std::fs::read(&p).unwrap(), before, "version {version}");
+    }
+}
+
 #[test]
 fn check_constraints() {
     let (_d, p) = tmp();
