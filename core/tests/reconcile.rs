@@ -394,6 +394,31 @@ fn unmark_all_starts_over_and_cancel_still_restores() {
     assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None);
 }
 
+/// Every mix of single ticks, Mark All and Un-Mark All must leave Cancel able to put each entry back.
+#[test]
+fn cancel_restores_after_any_mix_of_ticks() {
+    let (_d, mut l, a) = setup();
+    let ids: Vec<i64> = (1..=6).map(|i| txn(&mut l, a, i, -100)).collect();
+    for id in &ids[..3] {
+        l.set_cleared(*id, Cleared::Cleared).unwrap();
+    }
+    let state = |l: &Ledger| ids.iter().map(|i| l.transaction(*i).unwrap().cleared).collect::<Vec<_>>();
+    let before = state(&l);
+    // Base 3, five digits: tick entry n, Mark All or Un-Mark All, in every order.
+    for mix in 0..243usize {
+        l.start_reconcile(a, d(20), None, 0, None, None).unwrap();
+        for step in 0..5u32 {
+            match mix / 3usize.pow(step) % 3 {
+                0 => l.toggle_cleared(ids[(mix + step as usize) % 6]).unwrap(),
+                1 => l.mark_all(a).unwrap(),
+                _ => l.unmark_all(a).unwrap(),
+            }
+        }
+        l.cancel_reconcile(a).unwrap();
+        assert_eq!(state(&l), before, "mix {mix}");
+    }
+}
+
 #[test]
 fn a_credit_cards_interest_is_a_charge() {
     let (_d, mut l, _) = setup();

@@ -284,28 +284,16 @@ impl Ledger {
                 Cleared::Cleared => Cleared::None,
                 Cleared::Reconciled => return invalid("already reconciled"),
             };
-            tick(t, x.account_id, txn, next)
+            tick(t, x.account_id, &[txn], next)
         })
     }
 
     /// Mark All: ticks every unreconciled entry dated on or before the statement date.
     pub fn mark_all(&mut self, account: i64) -> Result<()> {
         self.mutate("Mark All Cleared", |t| {
-            let (s, _, _, mut ticks) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
+            let (s, ..) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'none' AND date <= ?2", params![account, s.statement_date])?;
-            // As tick() for each entry, with the tick list written once: one this session unticked is forgotten, the rest recorded.
-            let unticked: HashSet<i64> = ticks.iter().filter(|x| **x < 0).map(|x| -x).collect();
-            let mut forget = HashSet::new();
-            for id in ids {
-                set_cleared_in(t, id, Cleared::Cleared)?;
-                if unticked.contains(&id) {
-                    forget.insert(-id);
-                } else {
-                    ticks.push(id);
-                }
-            }
-            ticks.retain(|x| !forget.contains(x));
-            write_ticks(t, account, &ticks)
+            tick(t, account, &ids, Cleared::Cleared)
         })
     }
 
@@ -314,10 +302,8 @@ impl Ledger {
         self.mutate("Unmark All", |t| {
             let (_, sc, int, _) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             let ids = ids(t.conn(), "SELECT id FROM transactions WHERE account_id = ?1 AND cleared = 'cleared'", [account])?;
-            for id in ids.into_iter().filter(|id| Some(*id) != sc && Some(*id) != int) {
-                tick(t, account, id, Cleared::None)?;
-            }
-            Ok(())
+            let ids: Vec<i64> = ids.into_iter().filter(|id| Some(*id) != sc && Some(*id) != int).collect();
+            tick(t, account, &ids, Cleared::None)
         })
     }
 
@@ -432,23 +418,19 @@ pub(crate) fn forget_txn(t: &mut Tx, txn: i64) -> Result<()> {
     Ok(())
 }
 
-/// Sets cleared and, if a session is open, remembers the change for Cancel.
-fn tick(t: &mut Tx, account: i64, txn: i64, to: Cleared) -> Result<()> {
-    set_cleared_in(t, txn, to)?;
-    if let Some((_, _, _, mut ticks)) = session_in(t.conn(), account)? {
-        // Ticking back what this session unticked (or the reverse) just forgets it: it is as it was.
-        let undone = if to == Cleared::Cleared { -txn } else { txn };
-        let before = ticks.len();
-        ticks.retain(|x| *x != undone);
-        if ticks.len() == before {
-            ticks.push(-undone);
-        }
-        write_ticks(t, account, &ticks)?;
+/// Sets cleared on each entry and, if a session is open, remembers the changes for Cancel. The list is written once.
+fn tick(t: &mut Tx, account: i64, txns: &[i64], to: Cleared) -> Result<()> {
+    for id in txns {
+        set_cleared_in(t, *id, to)?;
     }
-    Ok(())
-}
-
-fn write_ticks(t: &mut Tx, account: i64, ticks: &[i64]) -> Result<()> {
-    let json = serde_json::to_string(ticks).map_err(|e| Error::Invalid(e.to_string()))?;
+    let Some((_, _, _, mut ticks)) = session_in(t.conn(), account)? else { return Ok(()) };
+    // Ticking back what this session unticked (or the reverse) just forgets it: it is as it was.
+    let sign = if to == Cleared::Cleared { 1 } else { -1 };
+    let had: HashSet<i64> = ticks.iter().copied().collect();
+    let (undone, new): (Vec<i64>, Vec<i64>) = txns.iter().map(|id| sign * id).partition(|x| had.contains(&-x));
+    let undone: HashSet<i64> = undone.into_iter().collect();
+    ticks.retain(|x| !undone.contains(&-x));
+    ticks.extend(new);
+    let json = serde_json::to_string(&ticks).map_err(|e| Error::Invalid(e.to_string()))?;
     t.change("reconcile_sessions", account, "UPDATE reconcile_sessions SET ticks_json = ?2 WHERE account_id = ?1", params![account, json])
 }
