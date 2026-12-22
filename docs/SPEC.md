@@ -73,7 +73,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Scheduled transactions (no reminders)
 - Types: Bill, Income, Group (several lines entered together, e.g. 13 monthly transfers on the 4th).
-- Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes. Saving a schedule that would enter more than one missed entry at once (resuming a paused one, or a next due date long ago) asks first: **Resume From Today** (the default: skip them, next due becomes the first date from today on the schedule's day) or **Enter All N**, or Cancel. Catch-up at launch doesn't ask (Chris, 2026-12-04). Entering them isn't offered for Undo, and Undo can't go back past it: undone entries would only be entered again at the next launch (Chris, 2026-12-05).
+- Entered automatically on the due date. If the app wasn't open, missed ones are entered on next launch. If the app stays open overnight, they are entered when the date changes. Saving a schedule that would enter more than one missed entry at once (resuming a paused one, or a next due date long ago) asks first: **Resume From Today** (the default: skip them, next due becomes the first date from today on the schedule's day) or **Enter All N**, or Cancel. Catch-up at launch doesn't ask (Chris, 2026-12-04), except beyond a year (below). Entering them isn't offered for Undo, and Undo can't go back past it: undone entries would only be entered again at the next launch (Chris, 2026-12-05). At launch or when the date changes, a catch-up that goes back more than a year asks first, since the computer's date may be wrong: **Enter 1,200 scheduled entries?** with Not Now (the default; it asks again next time) and Enter Them (Chris, 2026-12-22).
 - No Enter-early / Skip — edit or delete the created entry instead.
 - Saving a schedule whose payee was changed, when the old name is still a payee, asks **Rename “Comcst” to “Comcast” everywhere?** (Merge … into … when the new name is another payee): **Rename Everywhere** does what Payees > Merge/Rename does, so entries already made and the payee list follow; **Only This Schedule** (Esc) leaves them. Lines are matched by position, so nothing is asked when lines were added or removed. Entries already made are history: a schedule never changes their amount or date (Chris, 2026-12-06).
 - Frequencies: weekly, every 2 weeks, monthly, quarterly, yearly.
@@ -107,7 +107,7 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Backup
 - Back Up Now: save dialog. Saving over the open file is refused. Suggested name: `Backup 2026-11-27.ldg`, which the automatic clean-up never deletes.
-- Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Sam 2026-11-27.ldg` for `Sam.ldg`. If the app stays open overnight, the backup also runs when the date changes.
+- Daily automatic: on first launch each day, copy to a chosen folder (e.g. NAS), keep last 30. Name: `Sam 2026-11-27.ldg` for `Sam.ldg`. If the app stays open overnight, the backup also runs when the date changes. A folder that has daily backups of another ledger with the same name is refused, when it is chosen and at each daily backup (Chris, 2026-12-22).
 - The bottom of the sidebar shows a warning only when backups need attention: not set up, the last try failed (with the reason, e.g. "Backup folder not reachable"), or 3 days without one. Nothing shows there while backups are working; the date and time of the last one are in the backup settings ("12/4/2026 at 3:42 PM"). Clicking the warning opens the backup settings. (Chris, 2026-12-02) The warning's sentence ("Backup not set up", the reason, "No backup for 4 days", "Not backed up yet"), the time text and "The last 30 backups are kept" come from the core, so both apps say the same in the sidebar and in Settings (Chris, 2026-12-05).
 - Restore: pick a backup; current file is copied aside first so the restore can be undone. Each restore makes its own copy and never overwrites an earlier one (`Sam before-restore 2026-11-27 141530.ldg`).
 
@@ -163,9 +163,11 @@ The stock Settings window (Ledger > Settings…, ⌘,): a sidebar of sections on
   window of its own for that card.
 - Payments on the statement are skipped (they come in at Reconcile); refunds are kept. Lines already imported from an earlier
   statement are skipped too (same date, amount and bank name; two equal charges on one day count as two).
+- A line already typed by hand (same amount, at most 3 days apart, one entry per line) says **Already in register** and is left
+  out: its checkbox is off. Every line has one, to add it anyway or leave it out (Chris, 2026-12-22; Windows: PC step W6-14).
 - Each line shows its status, date, bank name, payee, category and amount. The payee is filled when that bank name has been linked
   before (Known) or a payee's name is in it (Suggested); otherwise Chris picks or types one. The category is filled when the payee
-  has always used one. Every line needs both before **Add N Entries**, which adds them as uncleared entries in one undo step and
+  has always used one. Every ticked line needs both before **Add N Entries**, which adds them as uncleared entries in one undo step and
   links each bank name to its payee for next time. A payee typed in other capitals is the existing one.
 - Esc doesn't close the window. Once a payee or category was changed, Cancel asks **Discard this import?** (Discard Import /
   Keep Importing), and the close button is greyed out, as in the Quicken import window (Chris, 2026-12-09). Edit Payee in Manage lists the bank names linked
