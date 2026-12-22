@@ -75,10 +75,18 @@ final class AppModel {
         }
     }
 
+    /// Entries to catch up over more than a year, waiting for an answer: the computer's date may be wrong (Chris, 2026-12-22).
+    var longCatchUp: UInt64?
+
     /// Enters every schedule due up to today (catching up missed days). Runs on open and when the day changes.
-    func runDueSchedules() {
+    /// Going back more than a year it asks first, unless that many were already `confirmed`.
+    func runDueSchedules(confirmed: UInt64 = 0) {
+        longCatchUp = nil
         guard let file, case let today = Format.todayIso() else { return }
-        do { _ = try file.runDueSchedules(today: today) } catch { alert = Self.message(error) }
+        do {
+            let n = try file.longCatchUp(today: today)
+            if n > confirmed { longCatchUp = n } else { _ = try file.runDueSchedules(today: today) }
+        } catch { alert = Self.message(error) }
     }
 
     var fileName: String { file.map { URL(fileURLWithPath: $0.path()).deletingPathExtension().lastPathComponent } ?? "Ledger" }

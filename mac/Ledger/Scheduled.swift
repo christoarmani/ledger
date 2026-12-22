@@ -154,7 +154,7 @@ struct ScheduledView: View {
     private func resume(_ id: Int64, _ input: ScheduleInput) {
         if let e = model.tried({ try $0.editSchedule(id: id, input: input) }) { model.alert = e; return }
         // runDueSchedules doesn't refresh the screen itself; changed() after it shows what it entered (as the editor does).
-        model.runDueSchedules()
+        model.runDueSchedules(confirmed: input.missedEntries(today: Format.todayIso()) ?? 0)  // asked about by now
         model.changed()
     }
 
@@ -510,7 +510,7 @@ struct ScheduleEditor: View {
         do {
             if let s = schedule { try file.editSchedule(id: s.id, input: input) } else { _ = try file.createSchedule(input: input) }
             // A schedule due today or earlier is entered right away, as it would be at the next launch.
-            model.runDueSchedules()
+            model.runDueSchedules(confirmed: input.missedEntries(today: Format.todayIso()) ?? 0)  // asked about by now
             model.changed()
             renames = try renamed(from: schedule, to: input, file)
             if renames.isEmpty { dismiss() }

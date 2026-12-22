@@ -56,6 +56,9 @@ enum Format {
         return p.count == 3 ? calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
     }
 
+    /// "December 5, 2026", for a sentence.
+    static func longDate(_ d: Date) -> String { d.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: locale, calendar: calendar)) }
+
     /// "Dec 5": the Dashboard's short dates.
     static func shortDate(_ d: Date) -> String { shortDay.string(from: d) }
     private static let shortDay: DateFormatter = {

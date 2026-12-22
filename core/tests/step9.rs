@@ -76,6 +76,18 @@ fn schedule_catch_up_and_second_run_does_nothing() {
     assert_eq!(l.ending_balance(chk).unwrap(), -360_000);
 }
 
+/// Release blocker 6: with the computer's year at 2126, one monthly schedule made 1,200 entries that can't be undone.
+#[test]
+fn a_catch_up_of_more_than_a_year_is_told_first() {
+    let (_d, mut l, chk, _) = setup();
+    l.create_schedule(&bill(chk, ymd(2026, 9, 1), 1)).unwrap();
+    assert_eq!(l.long_catch_up(ymd(2026, 8, 1)).unwrap(), 0);
+    assert_eq!(l.long_catch_up(ymd(2027, 9, 1)).unwrap(), 0, "a year to the day");
+    assert_eq!(l.long_catch_up(ymd(2027, 9, 2)).unwrap(), 13);
+    assert_eq!(l.long_catch_up(ymd(2126, 8, 31)).unwrap(), 1200);
+    assert_eq!(l.run_due_schedules(ymd(2027, 9, 2)).unwrap(), 13);
+}
+
 #[test]
 fn month_end_rule() {
     use ledger_core::schedules::advance;

@@ -253,6 +253,10 @@ impl LedgerFile {
     pub fn run_due_schedules(&self, today: NaiveDate) -> Result<u32, Error> {
         Ok(self.l().run_due_schedules(today)? as u32)
     }
+    /// What `run_due_schedules` would make when it goes back more than a year, else 0: ask before running it.
+    pub fn long_catch_up(&self, today: NaiveDate) -> Result<u64, Error> {
+        self.l().long_catch_up(today)
+    }
     pub fn schedule_of(&self, txn: i64) -> Result<Option<i64>, Error> {
         self.l().schedule_of(txn)
     }

@@ -87,6 +87,13 @@ struct LedgerApp: App {
             } message: { _ in
                 Text("Syncing can damage a Ledger file. A folder that isn’t synced, like Ledger in your home folder, is safer.")
             }
+            .confirmationDialog("Enter \((model.longCatchUp ?? 0).formatted()) scheduled \(model.longCatchUp == 1 ? "entry" : "entries")?",
+                                isPresented: Binding(isSet: Bindable(model).longCatchUp), presenting: model.longCatchUp) { n in
+                Button("Not Now", role: .cancel) {}.keyboardShortcut(.defaultAction)
+                Button("Enter Them") { model.runDueSchedules(confirmed: n); model.changed() }
+            } message: { _ in
+                Text("Your computer’s date is \(Format.longDate(Date())). If that’s wrong, correct it first and open Ledger again.")
+            }
             .modelAlert(model, window: "main")
         }
         .commands {

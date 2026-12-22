@@ -192,6 +192,20 @@ check(AppModel.syncService(for: FileManager.default.temporaryDirectory.appending
     let checking = model.accounts.filter { $0.kind == .checking }
     model.move(in: checking, from: IndexSet(integer: 1), to: 0)
     check(model.alert == nil && model.accounts.map(\.name) == ["Joint", "Savings", "Checking"], "account order")
+
+    // More than a year to catch up is asked about first; the answer covers that many entries, not more.
+    let line = ScheduleLine(accountId: model.accounts[0].id, payee: "Rent", chkNo: "", memo: "",
+                            splits: [SplitInput(categoryId: nil, transferAccountId: nil, amountCents: -100, memo: "")])
+    let yearsAgo = Format.iso(Format.calendar.date(byAdding: .year, value: -3, to: Date())!)
+    model.run { _ = try $0.createSchedule(input: ScheduleInput(name: "Rent", kind: "bill", frequency: .yearly, anchorDay: 1, nextDue: yearsAgo, active: true, lines: [line])) }
+    let made = { model.reload(); return model.balances.values.reduce(0, +) / -100 }
+    model.runDueSchedules()
+    let n = model.longCatchUp ?? 0
+    check(n >= 3 && made() == 0, "asks before a long catch-up: \(n), made \(made())")
+    model.runDueSchedules(confirmed: n - 1)
+    check(model.longCatchUp == n && made() == 0, "a smaller answer doesn't cover it")
+    model.runDueSchedules(confirmed: n)
+    check(model.longCatchUp == nil && made() == n, "enters them once confirmed")
 }
 MainActor.assumeIsolated { do { try reorderChecks() } catch { check(false, "order: \(error)") } }
 
@@ -200,6 +214,7 @@ func day(_ s: String) -> Date { Format.day(iso: s)! }
 func isoDay(_ d: Date) -> String { Format.iso(d) }
 check(Format.day(iso: "2028-02-29").map(Format.iso) == "2028-02-29" && Format.day(iso: "not a date") == nil, "core dates and back")
 check(Format.shortDate(day("2026-12-05")) == "Dec 5", "short date")
+check(Format.longDate(day("2126-12-22")) == "December 22, 2126", "long date: \(Format.longDate(day("2126-12-22")))")
 for (period, today, from, to) in [
     (Period.lastQuarter, "2026-02-15", "2025-10-01", "2025-12-31"), (.lastQuarter, "2026-05-31", "2026-01-01", "2026-03-31"),
     (.lastQuarter, "2026-08-31", "2026-04-01", "2026-06-30"), (.lastQuarter, "2026-11-30", "2026-07-01", "2026-09-30"),

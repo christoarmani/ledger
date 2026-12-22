@@ -230,6 +230,17 @@ impl Ledger {
         ids.into_iter().map(|id| self.schedule(id)).collect()
     }
 
+    /// How many entries `run_due_schedules` would make, when that goes back more than a year; else 0. The apps ask first: a
+    /// computer clock that is wrong would otherwise fill the file with entries nothing can undo.
+    pub fn long_catch_up(&self, today: NaiveDate) -> Result<u64> {
+        let a_year_ago = today - Months::new(12);
+        let due: Vec<_> = self.schedules()?.into_iter().filter(|s| s.input.active && s.input.next_due <= today).collect();
+        if due.iter().all(|s| s.input.next_due >= a_year_ago) {
+            return Ok(0);
+        }
+        Ok(due.into_iter().map(|s| schedule_catch_up_count(s.input, today)).sum())
+    }
+
     /// Enters every due occurrence (<= today) of every active schedule, catching up missed ones.
     /// Not undoable, and Undo stops here: undone entries would only be entered again at the next launch (Chris, N3),
     /// and older changes can't be undone underneath them. Running it again the same day does nothing.
