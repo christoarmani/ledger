@@ -251,12 +251,18 @@ fn account_exists(c: &Connection, id: i64) -> Result<()> {
     }
 }
 
+/// 10 trillion dollars. Far bigger ones add up to more than a balance can hold, and then no balance shows at all.
+const MAX_CENTS: u64 = 1_000_000_000_000_000;
+
 pub(crate) fn validate(c: &Connection, input: &TxnInput) -> Result<()> {
     account_exists(c, input.account_id)?;
     if input.splits.is_empty() {
         return invalid("a transaction needs at least one split");
     }
     for s in &input.splits {
+        if s.amount_cents.unsigned_abs() > MAX_CENTS {
+            return invalid("That amount is too large.");
+        }
         if s.category_id.is_some() && s.transfer_account_id.is_some() {
             return invalid("a split can’t have both a category and a transfer");
         }

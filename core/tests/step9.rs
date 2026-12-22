@@ -381,6 +381,21 @@ fn csv_export_never_overwrites_the_open_file() {
 }
 
 #[test]
+fn an_absurd_amount_is_refused_and_balances_still_work() {
+    let (_d, mut l, chk, sav) = setup();
+    for a in [i64::MAX, i64::MIN, 1_000_000_000_000_001] {
+        let r = l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Typo", vec![amt(a)]));
+        assert!(matches!(r, Err(Error::Invalid(m)) if m == "That amount is too large."), "{a}");
+        assert!(l.transfer_money(chk, sav, a, ymd(2026, 1, 1), "").is_err(), "{a}");
+    }
+    for a in [1_000_000_000_000_000, -999_999_999_999_999] {
+        l.add_transaction(&entry(chk, ymd(2026, 1, 1), "Huge", vec![amt(a)])).unwrap();
+    }
+    assert_eq!(l.ending_balance(chk).unwrap(), 1);
+    assert!(l.net_worth().is_ok());
+}
+
+#[test]
 fn csv_export_keeps_to_its_dates_and_account() {
     let (d, mut l, chk, sav) = setup();
     for day in 1..=5 {
