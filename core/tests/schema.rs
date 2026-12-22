@@ -72,6 +72,40 @@ fn another_apps_database_is_refused_and_unchanged() {
     }
 }
 
+/// A sync service puts its own copy in the open file's place. Saves used to succeed and vanish when Ledger closed.
+#[cfg(unix)]
+#[test]
+fn saving_stops_when_the_file_was_replaced() {
+    let (d, p) = tmp();
+    let mut l = Ledger::create(&p).unwrap();
+    let copy = d.path().join("synced.ldg");
+    l.backup_to(&copy).unwrap();
+    l.create_account("Before", AccountKind::Checking).unwrap();
+    std::fs::rename(&copy, &p).unwrap();
+    for r in [l.create_account("After", AccountKind::Checking).map(|_| ()), l.set_setting("k", None), l.undo(), l.restore(&p)] {
+        assert!(matches!(r, Err(Error::Invalid(m)) if m.contains("“Test.ldg” was replaced")));
+    }
+    let kept = d.path().join("kept.ldg");
+    l.backup_now(&kept).unwrap();
+    assert_eq!(Ledger::open(&kept).unwrap().accounts().unwrap().len(), 1, "what was open can still be saved elsewhere");
+    drop(l);
+    Ledger::open(&p).unwrap();
+}
+
+/// Renamed in the Finder while open: the open file still has a name, so saving goes on and nothing is lost.
+#[cfg(unix)]
+#[test]
+fn saving_goes_on_when_the_file_was_renamed() {
+    let (d, p) = tmp();
+    let mut l = Ledger::create(&p).unwrap();
+    l.create_account("Before", AccountKind::Checking).unwrap();
+    let new = d.path().join("Renamed.ldg");
+    std::fs::rename(&p, &new).unwrap();
+    l.create_account("After", AccountKind::Checking).unwrap();
+    drop(l);
+    assert_eq!(Ledger::open(&new).unwrap().accounts().unwrap().len(), 2);
+}
+
 #[test]
 fn check_constraints() {
     let (_d, p) = tmp();

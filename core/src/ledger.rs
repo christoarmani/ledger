@@ -140,10 +140,38 @@ impl Ledger {
         Ok(self.conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
     }
 
+    /// True when another file has taken this one's name (a sync service bringing in its copy). The open one has no name
+    /// any more, so whatever is saved in it is gone when Ledger closes. SQLite looks only on the first save after opening.
+    /// Always false on Windows, which doesn't let an open file be replaced.
+    pub(crate) fn replaced(&self) -> bool {
+        let mut moved: std::os::raw::c_int = 0;
+        // SAFETY: the handle is open for as long as `conn` is, and this file control writes one int.
+        unsafe {
+            rusqlite::ffi::sqlite3_file_control(self.conn.handle(), c"main".as_ptr(), rusqlite::ffi::SQLITE_FCNTL_HAS_MOVED, (&raw mut moved).cast());
+        }
+        // Only moved or renamed: the open file has a name still, and saves go there.
+        moved != 0 && self.path.exists()
+    }
+
+    pub(crate) fn check_not_replaced(&self) -> Result<()> {
+        if self.replaced() {
+            let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+            return invalid(format!(
+                "“{name}” was replaced by another copy while it was open, so nothing more can be saved in it. Use Back Up Now to keep what you see here, then open the file again."
+            ));
+        }
+        Ok(())
+    }
+
+    fn begin(&mut self) -> Result<Transaction<'_>> {
+        self.check_not_replaced()?;
+        Ok(self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?)
+    }
+
     /// Runs `f` as one SQL transaction and one undo op. Every write in the core goes through here.
     /// `label` names the change for the Edit menu ("Undo Delete Payee").
     pub fn mutate<T>(&mut self, label: &'static str, f: impl FnOnce(&mut Tx) -> Result<T>) -> Result<T> {
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = self.begin()?;
         let op_id: i64 = tx.query_row("SELECT ifnull(max(op_id), 0) + 1 FROM undo_log", [], |r| r.get(0))?;
         let mut t = Tx { tx, op_id, seq: 0, logged: HashSet::new(), label };
         let out = f(&mut t)?;
@@ -154,7 +182,7 @@ impl Ledger {
 
     /// Writes that are not undoable (import, settings bookkeeping): one SQL transaction, no undo log.
     pub(crate) fn write_untracked<T>(&mut self, f: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = self.begin()?;
         let out = f(&tx)?;
         tx.commit()?;
         Ok(out)
@@ -175,7 +203,7 @@ impl Ledger {
 
     /// Reverses the latest op as a whole.
     pub fn undo(&mut self) -> Result<()> {
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = self.begin()?;
         let op: Option<i64> = tx.query_row("SELECT max(op_id) FROM undo_log", [], |r| r.get(0))?;
         let op = op.ok_or(Error::NothingToUndo)?;
         let entries: Vec<(String, i64, Option<String>)> = {

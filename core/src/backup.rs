@@ -72,6 +72,9 @@ impl Ledger {
     /// Back Up Now: a copy to a place the user chose, which counts as the last backup too (Chris, 2026-12-05).
     pub fn backup_now(&mut self, dest: &Path) -> Result<()> {
         self.backup_to(dest)?;
+        if self.replaced() {
+            return Ok(()); // the copy is made; there is no file left to record it in
+        }
         self.record_backup(&Local::now().date_naive().to_string())
     }
 
@@ -145,6 +148,7 @@ impl Ledger {
     /// "<Owner> before-restore YYYY-MM-DD HHMMSS.ldg" so the restore can be undone.
     /// On any failure this object still holds the original file, open.
     pub fn restore(&mut self, from: &Path) -> Result<()> {
+        self.check_not_replaced()?; // the copy kept aside would be the other file, not this one
         let path = self.path.clone();
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         // 1. Validate a copy of the backup (opening may migrate it; the original backup stays untouched).
