@@ -227,6 +227,19 @@ struct ImportCheckView: View {
             if let left { tidy(left) }
         }
         }
+        if !report.warnings.isEmpty {
+            // Shut at first: most are harmless, but an amount that couldn't be read came in as 0.00.
+            DisclosureGroup("\(report.warnings.count) \(report.warnings.count == 1 ? "line" : "lines") in the file to check") {
+                ScrollView {
+                    LazyVStack(alignment: .leading) {
+                        ForEach(Array(report.warnings.enumerated()), id: \.offset) { Text($1) }
+                    }
+                    .textSelection(.enabled)
+                }
+                .frame(height: 100)
+            }
+            .foregroundStyle(.secondary).padding([.horizontal, .top], 20)
+        }
         if !report.skippedAccounts.isEmpty {
             Text("Not imported: " + report.skippedAccounts.map { "\($0.name) (\($0.qifType))" }.joined(separator: ", "))
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
