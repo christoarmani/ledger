@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+/// 10 trillion dollars. Far bigger ones add up to more than a balance can hold, and then no balance shows at all.
+pub(crate) const MAX_CENTS: i64 = 1_000_000_000_000_000;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Money(pub i64);
 
@@ -36,7 +39,7 @@ impl Money {
         }
         let w: i64 = if whole.is_empty() { 0 } else { whole.parse().ok()? };
         let f: i64 = format!("{frac:0<2}").parse().ok()?;
-        let c = w.checked_mul(100)?.checked_add(f)?;
+        let c = w.checked_mul(100)?.checked_add(f).filter(|c| *c <= MAX_CENTS)?;
         Some(Money(if neg { -c } else { c }))
     }
 }
@@ -73,6 +76,8 @@ mod tests {
         assert_eq!(Money::parse("abc"), None);
         assert_eq!(Money::parse(""), None);
         assert_eq!(Money::parse("-"), None);
+        assert_eq!(Money::parse("10,000,000,000,000.00"), Some(Money(super::MAX_CENTS)));
+        assert_eq!(Money::parse("-10000000000000.01"), None, "two of the biggest i64 amounts would crash the Mac split editor");
     }
 
     #[test]

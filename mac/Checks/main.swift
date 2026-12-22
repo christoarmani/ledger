@@ -161,6 +161,7 @@ do { try MainActor.assumeIsolated { try registerChecks() } } catch { check(false
 // The split editor's Remaining: lines as typed, empty ones count as 0, a mistyped one leaves it unknown.
 check(RegisterState.splitSum(["12.50", "", "1,000.00"]) == 101_250, "split sum")
 check(RegisterState.splitSum(["12.50", "12,50"]) == nil && RegisterState.splitSum([]) == 0, "split sum unknown or empty")
+check(RegisterState.splitSum(["90000000000000000", "90000000000000000"]) == nil, "split amounts too large to add up are refused, not a crash")
 
 // Synced folders are named; a plain folder isn't.
 for (path, service) in [("/Users/sam/Library/Mobile Documents/com~apple~CloudDocs/Sam.ldg", "iCloud Drive"),
