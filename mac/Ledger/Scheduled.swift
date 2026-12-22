@@ -304,6 +304,10 @@ struct ScheduleEditor: View {
     @State private var catchUp: MissedEntries?
     /// Payees renamed on the saved schedule whose old name entries and the payee list still use: ask to rename them too.
     @State private var renames: [Rename] = []
+    /// The type picked for a group that has more lines than it can keep: ask first.
+    @State private var oneLine: String?
+    /// Lines with something in them.
+    private var filled: Int { lines.count(where: \.isFilled) }
 
     struct Line: Identifiable {
         let id = UUID()
@@ -317,6 +321,7 @@ struct ScheduleEditor: View {
         var splitMemo = ""
         /// A line read from the file with more than one split; kept as is (the editor shows its total).
         var keptSplits: [SplitInput]?
+        var isFilled: Bool { !(payee.isEmpty && amount.isEmpty && category.isEmpty) }
     }
 
     init(model: AppModel, schedule: Schedule?) {
@@ -340,7 +345,7 @@ struct ScheduleEditor: View {
     var body: some View {
         FormSheet(title: schedule == nil ? "New Schedule" : "Edit Schedule", width: 640, error: error, main: schedule == nil ? "Create" : "Save", action: save) {
             TextField("Name", text: $name)
-            Picker("Type", selection: $kind) {
+            Picker("Type", selection: Binding(get: { kind }, set: { if $0 != "group" && filled > 1 { oneLine = $0 } else { kind = $0 } })) {
                 Text("Bill").tag("bill")
                 Text("Income").tag("income")
                 Text("Group").tag("group")
@@ -399,6 +404,12 @@ struct ScheduleEditor: View {
             if error == nil { dismiss() }
         }
         .missedEntriesDialog($catchUp) { _, input in commit(input) }
+        .confirmationDialog("Keep only the first line?", isPresented: Binding(get: { oneLine != nil }, set: { if !$0 { oneLine = nil } }), presenting: oneLine) { new in
+            Button("Keep First Line", role: .destructive) { kind = new }
+            Button("Cancel", role: .cancel) {}
+        } message: { new in
+            Text("\(new == "bill" ? "A bill" : "Income") has one line. The other \(filled - 1) in this group \(filled == 2 ? "is" : "are") removed.")
+        }
         .confirmationDialog(renameTitle, isPresented: Binding(get: { !renames.isEmpty }, set: { if !$0 { renames = []; dismiss() } })) {
             let todo = renames  // read now: closing the dialog empties `renames`
             Button(renameMerges ? "Merge Everywhere" : "Rename Everywhere") {
@@ -457,7 +468,7 @@ struct ScheduleEditor: View {
     /// Bill and Income keep exactly one line; Group always ends with a blank line to type into.
     private func fitLines() {
         if kind != "group" {
-            if lines.count > 1 { lines = Array(lines.prefix(1)) }
+            if lines.count > 1 { lines = [lines.first(where: \.isFilled) ?? lines[0]] }
             return
         }
         if lines.last.map({ !$0.payee.isEmpty || !$0.amount.isEmpty }) ?? true {
@@ -470,7 +481,7 @@ struct ScheduleEditor: View {
         guard !n.isEmpty else { error = "Enter a name."; return }
         guard let due = Format.iso(nextDue) else { error = "Enter the next due date as \(DateStyle.current.hint)."; return }
         var out: [ScheduleLine] = []
-        for l in lines where !(l.payee.isEmpty && l.amount.isEmpty && l.category.isEmpty) {
+        for l in lines where l.isFilled {
             if let kept = l.keptSplits {
                 out.append(ScheduleLine(accountId: l.account, payee: l.payee, chkNo: l.chkNo, memo: l.memo, splits: kept)); continue
             }
