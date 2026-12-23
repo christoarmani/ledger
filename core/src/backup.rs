@@ -122,7 +122,8 @@ impl Ledger {
                     Err(e) => return Ok(Err(e.into())),
                 }
             }
-            Ok::<_, rusqlite::Error>(Ok(other))
+            // No entry to tell by (an empty ledger): two different ids are two ledgers.
+            Ok::<_, rusqlite::Error>(Ok(other.or((id.is_some() && my_id.is_some()).then_some(true))))
         })();
         read.unwrap_or(Ok(None))
     }

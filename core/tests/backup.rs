@@ -314,3 +314,25 @@ fn names_that_differ_only_by_capitals_share_no_backup_folder() {
     assert_eq!(std::fs::read(folder.join("Home 2026-11-27.ldg")).unwrap(), kept, "the first ledger's backup is untouched");
     assert!(first.daily_backup_if_due(d(28)).unwrap(), "the first ledger goes on");
 }
+
+/// Second review L6: an empty ledger's backup has no entry to tell it by. Its id does.
+#[test]
+fn an_empty_ledgers_backup_is_not_replaced_by_another_ledger() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, folder) = (dir.path().join("a"), dir.path().join("b"), dir.path().join("nas"));
+    for p in [&a, &b, &folder] {
+        std::fs::create_dir(p).unwrap();
+    }
+    let mut empty = Ledger::create(a.join("Sam.ldg")).unwrap();
+    empty.set_setting("backup.folder", Some(folder.to_str().unwrap())).unwrap();
+    assert!(empty.daily_backup_if_due(d(27)).unwrap());
+    let kept = std::fs::read(folder.join("Sam 2026-11-27.ldg")).unwrap();
+
+    let mut other = Ledger::create(b.join("Sam.ldg")).unwrap();
+    entry(&mut other, "Rent");
+    other.set_setting("backup.folder", Some(folder.to_str().unwrap())).unwrap();
+    let e = other.daily_backup_if_due(d(27)).unwrap_err().to_string();
+    assert!(e.contains("another ledger called “Sam”"), "{e}");
+    assert_eq!(std::fs::read(folder.join("Sam 2026-11-27.ldg")).unwrap(), kept, "the empty ledger's backup is untouched");
+    assert!(empty.daily_backup_if_due(d(28)).unwrap(), "and the empty ledger is not refused the next day");
+}
