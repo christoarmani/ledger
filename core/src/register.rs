@@ -698,7 +698,9 @@ pub(crate) fn edit_in(t: &mut Tx, id: i64, input: &TxnInput, allow_reconciled: b
         || input.date != old.date
         || input.account_id != old.account_id
         || input.splits.len() != old.splits.len()
-        || input.splits.iter().zip(&old.splits).any(|(n, o)| n.amount_cents != o.amount_cents);
+        || input.splits.iter().zip(&old.splits).any(|(n, o)| n.amount_cents != o.amount_cents)
+        // A row left open in the register while Reconcile finished would take its entry out of Reconciled unasked.
+        || (old.cleared == Cleared::Reconciled && input.cleared != Cleared::Reconciled);
     if guarded_change {
         guard(&group(t.conn(), &old)?, allow_reconciled)?;
     }

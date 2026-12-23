@@ -148,7 +148,20 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     reg.draft.memo = "typing"
     try file.toggleCleared(txnId: id)
     try reg.load(file)
-    check(reg.draft.memo == "typing" && reg.draft.cleared == .none, "typed row kept")
+    check(reg.draft.memo == "typing" && reg.isChanged, "typed row kept")
+    // Its Clr still follows: Enter doesn't undo a tick, or take the entry out of Reconciled after Reconcile's Done.
+    check(reg.draft.cleared == .cleared, "typed row follows a tick")
+    try file.setCleared(id: id, cleared: .reconciled)
+    try reg.load(file)
+    try save()
+    check(reg.rows.first?.cleared == .reconciled && reg.rows.first?.memo == "typing", "typed row saved, still reconciled")
+    // Clr changed in the row itself is kept as typed, and asks before it leaves Reconciled.
+    try reg.beginEdit(id)
+    reg.draft.cleared = .none
+    try file.setCleared(id: id, cleared: .cleared)
+    try file.setCleared(id: id, cleared: .reconciled)
+    try reg.load(file)
+    check(reg.draft.cleared == .none, "typed Clr kept")
     reg.endEdit()
 }
 // The missed-entries question: a 2-line Group due today enters 2 entries but misses nothing.

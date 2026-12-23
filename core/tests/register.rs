@@ -424,3 +424,23 @@ fn swapping_split_amounts_asks_about_a_reconciled_transfer_side() {
     t.l.edit_transaction(a, &swapped, true).unwrap();
     assert_eq!(t.l.ending_balance(t.sav).unwrap(), 4_000);
 }
+
+/// Deep hunt 2: a row left open in the register while Reconcile finished saved its entry as not reconciled, unasked.
+#[test]
+fn leaving_reconciled_is_guarded() {
+    let mut t = setup();
+    let input = simple(t.chk, d(1, 5), "City Water", -8_420);
+    let id = t.l.add_transaction(&input).unwrap();
+    t.l.set_cleared(id, Cleared::Reconciled).unwrap();
+    let mut payee = input.clone();
+    payee.payee = "City Water Dept".into();
+    assert!(matches!(t.l.edit_transaction(id, &payee, false), Err(Error::Reconciled)));
+    assert_eq!(t.l.transaction(id).unwrap().cleared, Cleared::Reconciled);
+    t.l.edit_transaction(id, &payee, true).unwrap();
+    assert_eq!(t.l.transaction(id).unwrap().cleared, Cleared::None, "after the question, it is the user's choice");
+    // Kept as reconciled, other fields change without a question, as before.
+    t.l.set_cleared(id, Cleared::Reconciled).unwrap();
+    payee.cleared = Cleared::Reconciled;
+    payee.memo = "note".into();
+    t.l.edit_transaction(id, &payee, false).unwrap();
+}

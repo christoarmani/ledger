@@ -53,9 +53,15 @@ final class RegisterState {
         if let id = editing, id != Self.newRow {
             if let line = rows.first(where: { $0.id == id }) {
                 // Untouched, it follows a change made elsewhere (a tick, a payee merge), so Enter can't save the old state over it.
-                if draft == original, let t = try? file.transaction(id: id), case let now = Draft(t, category: line.category), now != draft {
-                    draft = now
-                    original = now
+                if let t = try? file.transaction(id: id), case let now = Draft(t, category: line.category) {
+                    if draft == original {
+                        if now != draft { draft = now; original = now }
+                    } else if draft.cleared == original.cleared {
+                        // Being typed in, it keeps what was typed. Its Clr still follows a tick or Reconcile's Done,
+                        // unless Clr itself was changed here: Enter would take the entry out of Reconciled again.
+                        draft.cleared = now.cleared
+                        original.cleared = now.cleared
+                    }
                 }
             } else {
                 editing = nil  // gone (undone, or deleted from another window)
