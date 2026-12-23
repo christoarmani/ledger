@@ -318,13 +318,15 @@ fn quick_check(c: &Connection) -> Result<()> {
 }
 
 /// The daily backups in `folder`, oldest first: only names exactly "<Owner> YYYY-MM-DD.ldg".
+/// The owner is compared without capitals: Windows and Mac treat "home 2026-12-01.ldg" and "Home 2026-12-01.ldg" as one file.
 fn dailies(folder: &Path, owner: &str) -> Vec<(NaiveDate, PathBuf)> {
+    let owner = &owner.to_lowercase();
     let Ok(entries) = std::fs::read_dir(folder) else { return vec![] };
     let mut ours: Vec<(NaiveDate, PathBuf)> = entries
         .filter_map(|e| e.ok())
         .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let date = name.strip_prefix(owner)?.strip_prefix(' ')?.strip_suffix(".ldg")?;
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            let date = name.strip_prefix(owner.as_str())?.strip_prefix(' ')?.strip_suffix(".ldg")?;
             let ok = date.len() == 10 && date.as_bytes().iter().enumerate().all(|(i, b)| if i == 4 || i == 7 { *b == b'-' } else { b.is_ascii_digit() });
             Some((NaiveDate::parse_from_str(date, "%Y-%m-%d").ok().filter(|_| ok)?, e.path()))
         })

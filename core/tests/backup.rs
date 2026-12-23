@@ -270,3 +270,47 @@ fn a_folder_with_another_ledgers_backups_is_refused() {
     let mut l = Ledger::open(dir.path().join("Sam.ldg")).unwrap();
     assert!(l.daily_backup_if_due(d(28)).unwrap());
 }
+
+fn entry(l: &mut Ledger, payee: &str) {
+    let a = match l.accounts().unwrap().first() {
+        Some(a) => a.id,
+        None => l.create_account("Checking", AccountKind::Checking).unwrap(),
+    };
+    l.add_transaction(&TxnInput {
+        account_id: a,
+        date: d(1),
+        chk_no: String::new(),
+        payee: payee.into(),
+        memo: String::new(),
+        cleared: Cleared::None,
+        splits: vec![SplitInput { amount_cents: 500, ..Default::default() }],
+    })
+    .unwrap();
+}
+
+/// Second review L1: "Home" and "home" are one name to a Mac or Windows folder, so one replaced the other's backup.
+#[test]
+fn names_that_differ_only_by_capitals_share_no_backup_folder() {
+    let (dir, _l, folder) = setup();
+    let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+    std::fs::create_dir(&a).unwrap();
+    std::fs::create_dir(&b).unwrap();
+    let mut first = Ledger::create(a.join("Home.ldg")).unwrap();
+    entry(&mut first, "Rent");
+    first.set_setting("backup.folder", Some(folder.to_str().unwrap())).unwrap();
+    first.daily_backup_if_due(d(27)).unwrap();
+    let kept = std::fs::read(folder.join("Home 2026-11-27.ldg")).unwrap();
+
+    let mut second = Ledger::create(b.join("home.ldg")).unwrap();
+    // Ledgers are told apart by their entries' numbers and the second they were made: not the same number here, or
+    // this test's two ledgers, made in one second, would look like one.
+    entry(&mut second, "Gone");
+    entry(&mut second, "Groceries");
+    let gone = second.register(second.accounts().unwrap()[0].id).unwrap()[0].txn.id;
+    second.delete_transaction(gone, true).unwrap();
+    second.set_setting("backup.folder", Some(folder.to_str().unwrap())).unwrap();
+    assert!(second.other_ledger_in(&folder).unwrap());
+    assert!(second.daily_backup_if_due(d(27)).is_err());
+    assert_eq!(std::fs::read(folder.join("Home 2026-11-27.ldg")).unwrap(), kept, "the first ledger's backup is untouched");
+    assert!(first.daily_backup_if_due(d(28)).unwrap(), "the first ledger goes on");
+}
