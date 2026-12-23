@@ -298,7 +298,12 @@ struct ReconcileWindow: View {
             .onKeyPress(.space) {
                 guard !selection.wrappedValue.isEmpty else { return .ignored }
                 let ids = selection.wrappedValue
-                model.run { for id in ids { try $0.toggleCleared(txnId: id) } }  // one refresh for them all
+                // One refresh for them all. An entry that can't be ticked (deleted in another window) doesn't stop the others.
+                model.run { file in
+                    var failed: Error?
+                    for id in ids { do { try file.toggleCleared(txnId: id) } catch { failed = failed ?? error } }
+                    if let failed { throw failed }
+                }
                 return .handled
             }
             .focused($focusedList, equals: side)
