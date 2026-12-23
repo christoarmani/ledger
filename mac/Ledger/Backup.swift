@@ -86,10 +86,15 @@ struct BackupSettings: View {
     }
 
     /// Refused when another ledger with this name backs up there (Chris, 2026-12-22). The daily backup checks it again.
+    /// A sleeping NAS can take a minute to answer, so it is woken off the main thread first, as for the daily backup.
     private func useFolder(_ path: String) {
-        do {
-            if try model.file?.otherLedgerIn(folder: path) == true { folderTaken = true } else { setFolder(path) }
-        } catch { model.alert = AppModel.message(error) }
+        Task { [weak file = model.file] in
+            await Task.detached { _ = try? FileManager.default.contentsOfDirectory(atPath: path) }.value
+            guard let file, model.file === file else { return }
+            do {
+                if try file.otherLedgerIn(folder: path) { folderTaken = true } else { setFolder(path) }
+            } catch { model.alert = AppModel.message(error) }
+        }
     }
 
     /// nil turns the daily backup off. A new folder gets today's backup at once, even if another folder had it already, so a problem shows now.
