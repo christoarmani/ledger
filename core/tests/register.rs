@@ -444,3 +444,32 @@ fn leaving_reconciled_is_guarded() {
     payee.memo = "note".into();
     t.l.edit_transaction(id, &payee, false).unwrap();
 }
+
+/// Deep hunt 7: "Gas" and "gas" were two categories, and the apps, which look names up without capitals, saw one.
+#[test]
+fn names_in_other_capitals_are_taken() {
+    let mut t = setup();
+    let taken = |r: std::result::Result<i64, Error>, what: &str| assert_eq!(r.unwrap_err().to_string(), format!("There’s already {what}."));
+    let gas = t.l.create_category(None, "Gas", false, "").unwrap();
+    taken(t.l.create_category(None, "gas", false, ""), "a category named gas");
+    let auto = t.l.create_category(None, "Auto", false, "").unwrap();
+    let fuel = t.l.create_category(Some(auto), "gas", false, "").unwrap();
+    t.l.edit_category(fuel, "GAS", false, "", false).unwrap(); // under another parent: its full name differs
+    t.l.edit_category(gas, "GAS", false, "", false).unwrap();
+    taken(t.l.edit_category(auto, "gAs", false, "", false).map(|_| 0), "a category named gAs");
+    taken(t.l.create_account("checking", AccountKind::Cash), "an account named checking");
+    taken(t.l.rename_account(t.sav, "CHECKING").map(|_| 0), "an account named CHECKING");
+    t.l.rename_account(t.chk, "CHECKING").unwrap();
+
+    // A file that holds such a pair already (Quicken's export had both) keeps working: only a new clash is refused.
+    let dir = tempfile::tempdir().unwrap();
+    let qif = "!Type:Cat\nNGas\nE\n^\nNgas\nE\n^\n!Account\nNHome\nTBank\n^\nNhome\nTBank\n^\n";
+    let (mut l, _) = ledger_core::import::import_bytes(qif.as_bytes(), &dir.path().join("Q.ldg"), None, d(1, 1)).unwrap();
+    let cats = l.categories("", ledger_core::categories::CategoryFilter::All).unwrap();
+    let pair: Vec<_> = cats.iter().filter(|c| c.full_name.to_lowercase() == "gas").collect();
+    assert_eq!(pair.len(), 2);
+    l.edit_category(pair[0].id, &pair[0].full_name, false, "at the pump", true).unwrap();
+    let home = l.accounts().unwrap().into_iter().find(|a| a.name == "home").unwrap();
+    l.rename_account(home.id, "home").unwrap();
+    l.rename_account(home.id, "Cabin").unwrap();
+}

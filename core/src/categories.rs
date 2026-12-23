@@ -1,6 +1,6 @@
 //! Categories: nested parent:child up to 3 levels.
 
-use crate::ledger::{ids, invalid, name_taken, Error, Ledger, Result};
+use crate::ledger::{ids, invalid, name_taken, other_capitals, Error, Ledger, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 
@@ -80,6 +80,7 @@ impl Ledger {
                 return invalid("Categories can be at most 3 levels deep.");
             }
         }
+        other_capitals(&self.conn, "SELECT name FROM categories WHERE ifnull(parent_id, 0) = ifnull(?1, 0)", [parent_id], "a category", &name)?;
         let r = self.mutate("New Category", |t| {
             t.insert(
                 "categories",
@@ -95,6 +96,14 @@ impl Ledger {
         if name.is_empty() || name.contains(':') {
             return invalid("Enter a category name without a colon (:).");
         }
+        other_capitals(
+            &self.conn,
+            "SELECT name FROM categories WHERE id <> ?1 AND ifnull(parent_id, 0) = (SELECT ifnull(parent_id, 0) FROM categories WHERE id = ?1)
+             AND (SELECT name FROM categories WHERE id = ?1) <> ?2",
+            params![id, name],
+            "a category",
+            &name,
+        )?;
         let r = self.mutate("Edit Category", |t| {
             t.change(
                 "categories",

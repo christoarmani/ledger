@@ -4,7 +4,7 @@
 //! If a partner has more than one split, T is the "mirror side" of a split transfer, and the group also
 //! holds that partner's other mirrors. Delete and void act on the whole group.
 
-use crate::ledger::{invalid, name_taken, Error, Ledger, Result, Tx};
+use crate::ledger::{invalid, name_taken, other_capitals, Error, Ledger, Result, Tx};
 use chrono::NaiveDate;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
@@ -384,6 +384,7 @@ impl Ledger {
         if name.is_empty() {
             return invalid("Enter a name for the account.");
         }
+        other_capitals(&self.conn, "SELECT name FROM accounts", [], "an account", &name)?;
         let r = self.mutate("New Account", |t| {
             let order: i64 = t.conn().query_row("SELECT ifnull(max(sort_order), 0) + 1 FROM accounts", [], |r| r.get(0))?;
             t.insert(
@@ -400,6 +401,7 @@ impl Ledger {
         if name.is_empty() {
             return invalid("Enter a name for the account.");
         }
+        other_capitals(&self.conn, "SELECT name FROM accounts WHERE id <> ?1 AND (SELECT name FROM accounts WHERE id = ?1) <> ?2", params![id, name], "an account", &name)?;
         let r = self.mutate("Rename Account", |t| t.change("accounts", id, "UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name]));
         name_taken(r, "an account", &name)
     }

@@ -52,6 +52,19 @@ pub fn invalid<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error::Invalid(msg.into()))
 }
 
+/// Refuses `name` when one of the names `sql` finds is the same in other capitals ("gas" beside "Gas"): the apps look
+/// names up without capitals, so one of the two would stand for both. A file that holds such a pair already keeps it:
+/// the callers leave an unchanged name out of `sql`.
+pub(crate) fn other_capitals(c: &Connection, sql: &str, params: impl rusqlite::Params, what: &str, name: &str) -> Result<()> {
+    let mut st = c.prepare(sql)?;
+    for other in st.query_map(params, |r| r.get::<_, String>(0))? {
+        if other?.to_lowercase() == name.to_lowercase() {
+            return invalid(format!("There’s already {what} named {name}."));
+        }
+    }
+    Ok(())
+}
+
 /// A name the file already has, said plainly instead of as a database error.
 pub(crate) fn name_taken<T>(r: Result<T>, what: &str, name: &str) -> Result<T> {
     r.map_err(|e| match e {
