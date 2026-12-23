@@ -136,10 +136,19 @@ impl Ledger {
         if self.setting("backup.last_auto_date")?.as_deref() == Some(today_s.as_str()) {
             return Ok(false);
         }
-        self.check_not_replaced()?; // or an old copy would take the place of today's good backup
+        if matches!(&self.unrecorded_backup, Some(Ok((day, _))) if *day == today_s) {
+            return Ok(false);
+        }
+        // Or an old copy would take the place of today's good backup. Nothing can be saved in a replaced file, so
+        // the reason is kept here for the status line: the backups would otherwise just stop without a word.
+        if let Err(e) = self.check_not_replaced() {
+            self.unrecorded_backup = Some(Err(e.to_string()));
+            return Err(e);
+        }
         if self.setting("ledger.id")?.is_none() {
             let id: String = self.conn.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
-            self.set_setting("ledger.id", Some(&id))?;
+            // A read-only file can't keep an id. Its backup is made all the same, told apart by its entries.
+            let _ = self.set_setting("ledger.id", Some(&id));
         }
         let folder = PathBuf::from(folder);
         let owner = self.owner();
@@ -157,9 +166,13 @@ impl Ledger {
         };
         match res {
             Ok(()) => {
-                self.set_setting("backup.last_auto_date", Some(&today_s))?;
-                self.record_backup(&today_s)?;
-                self.set_setting("backup.last_error", None)?;
+                let time = Local::now().format("%H:%M").to_string();
+                let kept = self
+                    .set_setting("backup.last_auto_date", Some(&today_s))
+                    .and_then(|_| self.record_backup(&today_s))
+                    .and_then(|_| self.set_setting("backup.last_error", None));
+                // A read-only file can't remember its backup: this does, until the file is closed.
+                self.unrecorded_backup = kept.is_err().then_some(Ok((today_s, time)));
                 Ok(true)
             }
             Err(e) => {
@@ -167,17 +180,30 @@ impl Ledger {
                     Error::Invalid(m) => m.clone(),
                     other => format!("Backup failed: {other}"),
                 };
-                self.set_setting("backup.last_error", Some(&msg))?;
+                if self.set_setting("backup.last_error", Some(&msg)).is_err() {
+                    self.unrecorded_backup = Some(Err(msg));
+                }
                 Err(e)
             }
         }
     }
 
     pub fn backup_status(&self, today: NaiveDate) -> Result<BackupStatus> {
-        let last_success = self.setting("backup.last_success_date")?.and_then(|s| s.parse().ok());
+        // What the file couldn't keep itself comes first: it is the newest.
+        let (made, failed) = match &self.unrecorded_backup {
+            Some(Ok(made)) => (Some(made.clone()), None),
+            Some(Err(why)) => (None, Some(why.clone())),
+            None => (None, None),
+        };
+        let unrecorded = made.is_some();
+        let (day, time) = match made {
+            Some((day, time)) => (Some(day), Some(time)),
+            None => (self.setting("backup.last_success_date")?, self.setting("backup.last_success_time")?),
+        };
+        let last_success = day.and_then(|s| s.parse().ok());
         let days_since = last_success.map(|d: NaiveDate| (today - d).num_days());
         let folder_set = self.setting("backup.folder")?.is_some();
-        let last_error = self.setting("backup.last_error")?;
+        let last_error = if unrecorded { None } else { failed.or(self.setting("backup.last_error")?) };
         let warning = folder_set && days_since.is_none_or(|d| d > WARN_AFTER_DAYS - 1);
         let problem = if !folder_set {
             Some("Backup not set up".to_string())
@@ -188,7 +214,7 @@ impl Ledger {
         } else {
             None
         };
-        let last_success_time = self.setting("backup.last_success_time")?;
+        let last_success_time = time;
         Ok(BackupStatus {
             last_success,
             last_success_time_text: last_success_time.as_deref().and_then(time_text),

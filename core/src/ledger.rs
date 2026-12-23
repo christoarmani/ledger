@@ -65,6 +65,9 @@ pub(crate) fn name_taken<T>(r: Result<T>, what: &str, name: &str) -> Result<T> {
 pub struct Ledger {
     pub(crate) conn: Connection,
     pub(crate) path: PathBuf,
+    /// How the daily backup went, when the file itself can't keep that (it is read-only, or was replaced on disk):
+    /// the day and time it was made, or why it wasn't. Kept while the file is open.
+    pub(crate) unrecorded_backup: Option<std::result::Result<(String, String), String>>,
 }
 
 /// A write in progress. Every row change goes through `before()` / `inserted()` so undo can reverse it.
@@ -134,7 +137,7 @@ impl Ledger {
                 return invalid("not a Ledger file");
             }
         }
-        let mut l = Ledger { conn, path: path.to_path_buf() };
+        let mut l = Ledger { conn, path: path.to_path_buf(), unrecorded_backup: None };
         l.migrate()?;
         Ok(l)
     }

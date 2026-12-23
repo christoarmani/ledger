@@ -336,3 +336,39 @@ fn an_empty_ledgers_backup_is_not_replaced_by_another_ledger() {
     assert_eq!(std::fs::read(folder.join("Sam 2026-11-27.ldg")).unwrap(), kept, "the empty ledger's backup is untouched");
     assert!(empty.daily_backup_if_due(d(28)).unwrap(), "and the empty ledger is not refused the next day");
 }
+
+/// Second review L7: a ledger that can't be written to is backed up all the same, and the status says so.
+#[cfg(unix)]
+#[test]
+fn a_read_only_ledger_is_backed_up() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, l, folder) = setup();
+    drop(l);
+    let path = dir.path().join("Sam.ldg");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
+    let mut l = Ledger::open(&path).unwrap();
+    assert!(l.daily_backup_if_due(d(27)).unwrap());
+    assert!(folder.join("Sam 2026-11-27.ldg").exists());
+    let s = l.backup_status(d(27)).unwrap();
+    assert_eq!((s.last_success, s.problem, s.warning), (Some(d(27)), None, false));
+    assert!(s.last_success_time_text.is_some());
+    assert!(!l.daily_backup_if_due(d(27)).unwrap(), "once a day");
+    assert!(l.daily_backup_if_due(d(28)).unwrap(), "and again the next day");
+    assert!(Ledger::open(folder.join("Sam 2026-11-28.ldg")).is_ok());
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+}
+
+/// Second review L5: after a sync service replaced the open file, the daily backup stops. The status says why.
+#[cfg(unix)]
+#[test]
+fn a_replaced_file_says_why_it_isnt_backed_up() {
+    let (dir, mut l, folder) = setup();
+    l.daily_backup_if_due(d(1)).unwrap();
+    let path = dir.path().join("Sam.ldg");
+    std::fs::copy(&path, dir.path().join("incoming")).unwrap();
+    std::fs::rename(dir.path().join("incoming"), &path).unwrap();
+    assert!(l.daily_backup_if_due(d(27)).is_err());
+    assert!(!folder.join("Sam 2026-11-27.ldg").exists());
+    let s = l.backup_status(d(27)).unwrap();
+    assert!(s.problem.is_some_and(|p| p.contains("was replaced by another copy")));
+}
