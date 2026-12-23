@@ -5,7 +5,7 @@
 use crate::ledger::{invalid, Ledger, Result};
 use crate::qif::{self, AccountKind as QKind, Cleared as QCleared, QifTarget};
 use crate::register::Cleared;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, Transaction};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -91,6 +91,13 @@ pub fn import_bytes(bytes: &[u8], out_path: &Path, details_path: Option<&Path>, 
 fn fill(ledger: &mut Ledger, file: &qif::QifFile, details_path: Option<&Path>, today: NaiveDate) -> Result<ImportReport> {
     let (mut report, unmatched) = ledger.write_untracked(|tx| write_all(tx, file))?;
     ledger.check_consistency()?;
+    // Quicken writes 12/15/26 for 1926 and 12/15'26 for 2026. Other programs mean 2026 by the first.
+    let long_ago = today.year() - 80;
+    let old = file.accounts.iter().flat_map(|a| &a.transactions).filter(|t| t.date.year() < long_ago).count();
+    if old > 0 {
+        let entries = if old == 1 { "1 entry is" } else { &format!("{old} entries are") };
+        report.warnings.push(format!("{entries} dated before {long_ago}. A date like 12/15/26 is read as 1926, as Quicken writes it."));
+    }
     for a in &mut report.accounts {
         a.ending_balance_cents = ledger.ending_balance(a.id)?;
         a.balance_today_cents = ledger.balance_as_of(a.id, today)?;

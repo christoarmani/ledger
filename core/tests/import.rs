@@ -102,6 +102,16 @@ fn import_text(qif: &str) -> (tempfile::TempDir, Ledger, ledger_core::import::Im
     (dir, l, r)
 }
 
+/// Deep hunt 4: a file that isn't Quicken's own writes 12/15/26 for 2026. It comes in as 1926, and the check window says so.
+#[test]
+fn entries_dated_long_ago_are_pointed_out() {
+    let (_d, l, r) = import_text("!Account\nNChecking\nTBank\n^\n!Type:Bank\nD12/15/26\nT-4.00\nPCoffee\n^\nD1/5/88\nT-1.00\nPOld\n^\n");
+    assert_eq!(l.register(l.accounts().unwrap()[0].id).unwrap()[0].txn.date, NaiveDate::from_ymd_opt(1926, 12, 15).unwrap());
+    assert_eq!(r.warnings, ["1 entry is dated before 1946. A date like 12/15/26 is read as 1926, as Quicken writes it."]);
+    let (_d, _l, r) = import_text("!Account\nNChecking\nTBank\n^\n!Type:Bank\nD12/15'26\nT-4.00\nPCoffee\n^\n");
+    assert!(r.warnings.is_empty(), "Quicken's own way of writing 2026");
+}
+
 /// Deep hunt 6: an account record without its type line was left out of the import.
 #[test]
 fn an_account_without_a_type_line_takes_it_from_its_entries() {
