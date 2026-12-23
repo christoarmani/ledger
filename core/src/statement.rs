@@ -150,6 +150,13 @@ pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
         let is_payment = up.ends_with("PAYMENT - THANK YOU") || (up.starts_with("CAPITAL ONE") && up.ends_with("PYMT"));
         out.push(CardRow { date: d, bank_name, link_name: tidy_bank_name(get(desc).to_string()), amount_cents: cents, is_payment });
     }
+    // Other banks use the same three column names with charges as minus (Amex: plus). A statement that is mostly
+    // refunds is taken for one of those: every amount would come in backwards. One or two lines are too few to
+    // tell by: a month with nothing but a refund is a real statement.
+    let (credits, all) = out.iter().filter(|r| !r.is_payment).fold((0, 0), |(c, n), r| (c + usize::from(r.amount_cents > 0), n + 1));
+    if amount.is_some() && all >= 3 && credits * 2 > all {
+        return invalid(not_a_statement);
+    }
     Ok(out)
 }
 
