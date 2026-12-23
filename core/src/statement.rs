@@ -205,35 +205,94 @@ fn only_categories<'a>(c: &Connection, payees: impl Iterator<Item = &'a str>) ->
 /// How many days a typed entry's date can be off from the statement's.
 const NEAR_DAYS: i64 = 3;
 
-/// Marks the lines already in the register. One entry stands for one line, this statement's or an earlier one's: the closest
-/// dates are paired first.
-fn mark_in_register(c: &Connection, account_id: i64, lines: &mut [ImportLine]) -> Result<()> {
-    let (Some(first), Some(last)) = (lines.iter().map(|l| l.date).min(), lines.iter().map(|l| l.date).max()) else { return Ok(()) };
-    let near = chrono::Duration::days(2 * NEAR_DAYS); // an earlier statement's line that far off can own an entry near these
-    let range = params![account_id, first.checked_sub_signed(near).unwrap_or(first), last.checked_add_signed(near).unwrap_or(last)];
+/// Which of `wants` (the dates of statement lines of one amount) have an entry of their own among `entries`, at most
+/// NEAR_DAYS off. The entries used leave `entries`. The closest dates are paired first. Where that leaves a line without
+/// its entry (four coffees typed on the 1st to the 4th and posted on the 2nd to the 5th), they are paired in date order,
+/// which pairs as many as can be. The answer goes by the dates alone, not by the order of the lines.
+fn pair(entries: &mut Vec<NaiveDate>, wants: &[NaiveDate]) -> Vec<bool> {
+    entries.sort();
+    let mut order: Vec<usize> = (0..wants.len()).collect();
+    order.sort_by_key(|i| wants[*i]);
+    let (mut closest, mut left) = (vec![false; wants.len()], entries.clone());
+    for apart in 0..=NEAR_DAYS {
+        for &i in &order {
+            if closest[i] {
+                continue;
+            }
+            if let Some(p) = left.iter().position(|d| (*d - wants[i]).num_days().abs() == apart) {
+                left.remove(p);
+                closest[i] = true;
+            }
+        }
+    }
+    let (mut in_order, mut rest, mut next) = (vec![false; wants.len()], vec![], 0);
+    for &i in &order {
+        while next < entries.len() && (wants[i] - entries[next]).num_days() > NEAR_DAYS {
+            rest.push(entries[next]);
+            next += 1;
+        }
+        if next < entries.len() && (entries[next] - wants[i]).num_days() <= NEAR_DAYS {
+            in_order[i] = true;
+            next += 1;
+        }
+    }
+    rest.extend_from_slice(&entries[next..]);
+    let count = |v: &[bool]| v.iter().filter(|x| **x).count();
+    if count(&in_order) > count(&closest) {
+        *entries = rest;
+        in_order
+    } else {
+        *entries = left;
+        closest
+    }
+}
+
+/// The dates of the account's entries near `lines`, by amount, without those that stand for an earlier statement's line:
+/// it made its entry, or was left out because of it.
+fn free_entries(c: &Connection, account_id: i64, lines: &[&ImportLine]) -> Result<HashMap<i64, Vec<NaiveDate>>> {
+    let (Some(first), Some(last)) = (lines.iter().map(|l| l.date).min(), lines.iter().map(|l| l.date).max()) else { return Ok(HashMap::new()) };
+    // An entry can stand for a line NEAR_DAYS off. An earlier statement's line that could own such an entry is twice that
+    // far off at most, and needs to see every entry it could own itself, or it takes one of these. One more round of
+    // both is read, so that an entry right at the edge isn't given to the wrong line.
+    let range = |n: i64| {
+        let days = chrono::Duration::days(n * NEAR_DAYS);
+        (account_id, first.checked_sub_signed(days).unwrap_or(first), last.checked_add_signed(days).unwrap_or(last))
+    };
     let mut st = c.prepare(
         "SELECT t.date, sum(s.amount_cents) FROM transactions t JOIN splits s ON s.transaction_id = t.id
          WHERE t.account_id = ?1 AND t.date BETWEEN ?2 AND ?3 AND t.void = 0 GROUP BY t.id",
     )?;
     let mut entries: HashMap<i64, Vec<NaiveDate>> = HashMap::new();
-    for r in st.query_map(range, |r| Ok((r.get(0)?, r.get(1)?)))? {
+    for r in st.query_map(range(5), |r| Ok((r.get(0)?, r.get(1)?)))? {
         let (date, cents) = r?;
         entries.entry(cents).or_default().push(date);
     }
-    let mut take = |date: NaiveDate, cents: i64, apart: i64| {
-        let Some(dates) = entries.get_mut(&cents) else { return false };
-        let found = dates.iter().position(|d| (*d - date).num_days().abs() == apart);
-        found.map(|i| dates.swap_remove(i)).is_some()
-    };
-    // Earlier statements' lines first: they made their entry, or were left out because of it.
     let mut st = c.prepare("SELECT date, amount_cents FROM statement_imports WHERE account_id = ?1 AND date BETWEEN ?2 AND ?3")?;
-    let mut before: Vec<(NaiveDate, i64)> = st.query_map(range, |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-    for apart in 0..=NEAR_DAYS {
-        before.retain(|(date, cents)| !take(*date, *cents, apart));
+    let mut before: HashMap<i64, Vec<NaiveDate>> = HashMap::new();
+    for r in st.query_map(range(4), |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (date, cents) = r?;
+        before.entry(cents).or_default().push(date);
     }
-    for apart in 0..=NEAR_DAYS {
-        for l in lines.iter_mut().filter(|l| !l.in_register) {
-            l.in_register = take(l.date, l.amount_cents, apart);
+    for (cents, dates) in before {
+        if let Some(e) = entries.get_mut(&cents) {
+            pair(e, &dates);
+        }
+    }
+    Ok(entries)
+}
+
+/// Marks the lines already in the register. One entry stands for one line, this statement's or an earlier one's.
+fn mark_in_register(c: &Connection, account_id: i64, lines: &mut [ImportLine]) -> Result<()> {
+    let mut entries = free_entries(c, account_id, &lines.iter().collect::<Vec<_>>())?;
+    let mut by_amount: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (i, l) in lines.iter().enumerate() {
+        by_amount.entry(l.amount_cents).or_default().push(i);
+    }
+    for (cents, at) in by_amount {
+        let Some(e) = entries.get_mut(&cents) else { continue };
+        let dates: Vec<NaiveDate> = at.iter().map(|i| lines[*i].date).collect();
+        for (i, found) in at.iter().zip(pair(e, &dates)) {
+            lines[*i].in_register = found;
         }
     }
     Ok(())

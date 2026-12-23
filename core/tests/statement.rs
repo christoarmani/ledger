@@ -281,3 +281,41 @@ fn marks_lines_typed_by_hand_already() {
     f.l.add_statement(f.card, &[line]).unwrap();
     assert_eq!(marks(&f.l, "Date,Description,Amount\n10/26/2026,F,3.00\n"), [false]);
 }
+
+fn typed(f: &mut F, day: u32, cents: i64) -> i64 {
+    let splits = vec![SplitInput { category_id: Some(f.food), amount_cents: cents, ..Default::default() }];
+    f.l.add_transaction(&TxnInput { account_id: f.card, date: ymd(2026, 10, day), chk_no: String::new(), payee: "Typed".into(), memo: String::new(), cleared: Cleared::None, splits }).unwrap()
+}
+
+fn marks(f: &F, text: &str) -> Vec<bool> {
+    f.l.preview_statement_text(f.card, text).unwrap().lines.iter().map(|x| x.in_register).collect()
+}
+
+/// Second review L2: four coffees typed on the 1st to the 4th, posted a day later each. The fourth came in again.
+#[test]
+fn a_run_of_equal_charges_posted_a_day_late_is_all_recognized() {
+    let mut f = setup();
+    for day in 1..=4 {
+        typed(&mut f, day, -400);
+    }
+    let text = "Date,Description,Amount\n10/02/2026,COFFEE,4.00\n10/03/2026,COFFEE,4.00\n10/04/2026,COFFEE,4.00\n10/05/2026,COFFEE,4.00\n";
+    assert_eq!(marks(&f, text), [true; 4]);
+    // The other way round, and with one more line than entries: the one too far from any entry is the new one.
+    assert_eq!(marks(&f, "Date,Description,Amount\n10/12/2026,COFFEE,4.00\n10/03/2026,COFFEE,4.00\n10/05/2026,COFFEE,4.00\n10/04/2026,COFFEE,4.00\n10/02/2026,COFFEE,4.00\n"), [false, true, true, true, true]);
+}
+
+/// Second review L10: an earlier statement's line at the edge of the dates read took the entry typed for this statement's
+/// line, because its own entry was just outside them.
+#[test]
+fn an_entry_at_the_edge_of_the_dates_belongs_to_the_right_line() {
+    let mut f = setup();
+    typed(&mut f, 1, -400);
+    let old = "Date,Description,Amount\n10/04/2026,COFFEE,4.00\n";
+    let p = f.l.preview_statement_text(f.card, old).unwrap().lines;
+    assert!(p[0].in_register);
+    let mut other = f.l.preview_statement_text(f.card, "Date,Description,Amount\n10/04/2026,OTHER,1.00\n").unwrap().lines;
+    (other[0].payee, other[0].category_id) = ("Shop".into(), Some(f.food));
+    f.l.add_statement_except(f.card, &other, &p).unwrap();
+    typed(&mut f, 7, -400);
+    assert_eq!(marks(&f, "Date,Description,Amount\n10/10/2026,COFFEE,4.00\n"), [true]);
+}
