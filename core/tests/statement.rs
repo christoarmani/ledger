@@ -319,3 +319,43 @@ fn an_entry_at_the_edge_of_the_dates_belongs_to_the_right_line() {
     typed(&mut f, 7, -400);
     assert_eq!(marks(&f, "Date,Description,Amount\n10/10/2026,COFFEE,4.00\n"), [true]);
 }
+
+/// Second review L4: the register changed while the Import Statement window was open.
+#[test]
+fn add_checks_the_register_again() {
+    let mut f = setup();
+    typed(&mut f, 10, -500);
+    let text = "Date,Description,Amount\n10/10/2026,A,5.00\n10/20/2026,B,7.00\n";
+    let preview = |f: &F| {
+        let mut p = f.l.preview_statement_text(f.card, text).unwrap().lines;
+        assert_eq!((p[0].in_register, p[1].in_register), (true, false));
+        let left = p.remove(0);
+        (p[0].payee, p[0].category_id) = ("Shop".into(), Some(f.food));
+        (p, left)
+    };
+    let changed = |r: Result<u32, Error>| assert!(r.unwrap_err().to_string().starts_with("The register changed while this window was open."));
+    let entries = |f: &F| f.l.register(f.card).unwrap().len();
+
+    // B typed by hand meanwhile: adding it would enter it twice.
+    let (add, left) = preview(&f);
+    let b = typed(&mut f, 21, -700);
+    let n = entries(&f);
+    changed(f.l.add_statement_except(f.card, &add, std::slice::from_ref(&left)));
+    assert_eq!(entries(&f), n, "nothing was added");
+    f.l.delete_transaction(b, true).unwrap();
+
+    // A's entry deleted meanwhile: A would be remembered as entered, and never come in again.
+    let a = f.l.register(f.card).unwrap().iter().find(|r| r.txn.payee == "Typed").unwrap().txn.id;
+    f.l.delete_transaction(a, true).unwrap();
+    changed(f.l.add_statement_except(f.card, &add, std::slice::from_ref(&left)));
+    assert_eq!(marks(&f, text), [false, false], "A comes in with the next import");
+    f.l.undo().unwrap();
+
+    // Changes that don't touch these lines are fine, and so is adding a marked line anyway.
+    typed(&mut f, 12, -4200);
+    assert_eq!(f.l.add_statement_except(f.card, &add, &[left]).unwrap(), 1);
+    let mut marked = f.l.preview_statement_text(f.card, "Date,Description,Amount\n10/12/2026,C,42.00\n").unwrap().lines;
+    assert!(marked[0].in_register);
+    (marked[0].payee, marked[0].category_id) = ("Shop".into(), Some(f.food));
+    assert_eq!(f.l.add_statement(f.card, &marked).unwrap(), 1);
+}

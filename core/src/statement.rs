@@ -298,6 +298,25 @@ fn mark_in_register(c: &Connection, account_id: i64, lines: &mut [ImportLine]) -
     Ok(())
 }
 
+/// Whether the register still agrees with what the Import Statement window showed for `lines`: each line it marked as
+/// in the register still has its own entry, and none of the others has got one since.
+fn marks_still_hold(c: &Connection, account_id: i64, lines: &[&ImportLine]) -> Result<bool> {
+    let entries = free_entries(c, account_id, lines)?;
+    let mut by_amount: HashMap<i64, (Vec<NaiveDate>, Vec<NaiveDate>)> = HashMap::new();
+    for l in lines {
+        let (marked, all) = by_amount.entry(l.amount_cents).or_default();
+        all.push(l.date);
+        if l.in_register {
+            marked.push(l.date);
+        }
+    }
+    Ok(by_amount.into_iter().all(|(cents, (marked, all))| {
+        let e = entries.get(&cents).cloned().unwrap_or_default();
+        let found = |dates: &[NaiveDate]| pair(&mut e.clone(), dates).into_iter().filter(|x| *x).count();
+        found(&marked) == marked.len() && found(&all) == marked.len()
+    }))
+}
+
 impl Ledger {
     /// Reads a statement file for `account_id` and works out each line's payee and category.
     pub fn preview_statement(&self, account_id: i64, path: &Path) -> Result<StatementPreview> {
@@ -368,6 +387,10 @@ impl Ledger {
                 if imported_before(t.conn(), account_id, l.date, l.amount_cents, &l.bank_name)? >= l.occurrence as i64 {
                     return invalid("Some of these lines were imported meanwhile. Close this window and import the statement again.");
                 }
+            }
+            // An entry typed or deleted meanwhile: a line would come in twice, or be remembered as entered when it isn't.
+            if !marks_still_hold(t.conn(), account_id, &lines.iter().chain(left_out).collect::<Vec<_>>())? {
+                return invalid("The register changed while this window was open. Close this window and import the statement again.");
             }
             for l in lines {
                 // A payee typed in other capitals ("paddle") is the existing one, not a second payee.
