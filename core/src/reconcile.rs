@@ -123,6 +123,10 @@ fn update_statement_txn(t: &mut Tx, account: i64, id: Option<i64>, new: Option<&
         return Ok(id);
     }
     let (Some(id), Some(_)) = (id, &old) else {
+        // Voided in the register: the new entry takes its place, or the register would show both.
+        if let Some(id) = id.filter(|id| load_txn(t.conn(), *id).is_ok_and(|x| x.is_void)) {
+            delete_in(t, id, true)?;
+        }
         return new.map(|l| statement_txn(t, account, l, payee, sign)).transpose();
     };
     let Some(line) = new else {

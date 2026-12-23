@@ -480,3 +480,21 @@ fn record_payment_finishes_and_pays_in_one_undo_step() {
     assert!(l.reconcile_session(card).unwrap().is_some());
     l.check_consistency().unwrap();
 }
+
+/// Deep hunt 5: the interest entry voided in the register, then entered again in Statement Details, was there twice.
+#[test]
+fn a_voided_statement_entry_is_replaced() {
+    let (_d, mut l, a) = setup();
+    let line = |cents| Some(StatementLine { amount_cents: cents, date: d(20), category_id: None });
+    l.start_reconcile(a, d(20), None, 125, None, line(125)).unwrap();
+    let id = l.register(a).unwrap()[0].txn.id;
+    l.set_void(id, true, false).unwrap();
+    l.update_reconcile(a, d(20), None, 130, None, line(130)).unwrap();
+    let r = l.register(a).unwrap();
+    assert_eq!(r.len(), 1, "exactly one interest entry");
+    assert_eq!((r[0].txn.amount_cents, r[0].txn.is_void), (130, false));
+    assert_eq!(l.reconcile_session(a).unwrap().unwrap().interest, line(130));
+    l.undo().unwrap();
+    assert!(l.register(a).unwrap()[0].txn.is_void, "one undo step puts the voided one back");
+    l.check_consistency().unwrap();
+}
