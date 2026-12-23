@@ -95,3 +95,19 @@ fn a_failed_import_leaves_no_file_behind() {
     assert!(!out.exists());
     import_qif(fixture(), &out, None, today()).unwrap();
 }
+
+fn import_text(qif: &str) -> (tempfile::TempDir, Ledger, ledger_core::import::ImportReport) {
+    let dir = tempfile::tempdir().unwrap();
+    let (l, r) = ledger_core::import::import_bytes(qif.as_bytes(), &dir.path().join("T.ldg"), None, today()).unwrap();
+    (dir, l, r)
+}
+
+/// Deep hunt 6: an account record without its type line was left out of the import.
+#[test]
+fn an_account_without_a_type_line_takes_it_from_its_entries() {
+    let (_d, l, r) = import_text("!Account\nNChecking\n^\n!Type:Bank\nD12/15'26\nT-4.00\nPCoffee\n^\n!Account\nNVisa\n^\n!Type:CCard\nD12/15'26\nT-9.00\nPShop\n^\n");
+    assert!(r.skipped_accounts.is_empty());
+    let kinds: Vec<_> = l.accounts().unwrap().into_iter().map(|a| (a.name, a.kind)).collect();
+    assert_eq!(kinds, [("Checking".to_string(), AccountKind::Checking), ("Visa".to_string(), AccountKind::Credit)]);
+    assert_eq!(l.ending_balance(l.accounts().unwrap()[0].id).unwrap(), -400);
+}

@@ -326,7 +326,12 @@ impl Parser {
                 i
             }
         };
-        self.out.accounts[idx].transactions.push(x);
+        let a = &mut self.out.accounts[idx];
+        if a.kind == AccountKind::Unknown {
+            // An account record without a type line: its entries' own header says what it is.
+            a.kind = AccountKind::from_qif(self.header.trim_start_matches("Type:"));
+        }
+        a.transactions.push(x);
     }
 
     fn amount(&mut self, v: &str, line: usize) -> i64 {
