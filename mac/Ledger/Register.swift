@@ -90,6 +90,7 @@ struct ClrMenu: View {
 struct ReadRow: View {
     let row: RegisterLine
     var showsChk = true
+    var names = AmountNames.bank
     @AppStorage(greenDepositsKey) private var greenDeposits = true
     @AppStorage(calendarButtonsKey) private var calendarButtons = false
     var setCleared: @MainActor @Sendable (Cleared) -> Void = { _ in }
@@ -103,11 +104,11 @@ struct ReadRow: View {
                 if showsChk { Text(t.chkNo).padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
                 Text(t.isVoid ? "VOID  \(t.payee)" : t.payee).lineLimit(1).padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.amountCents < 0 ? Format.money(-t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
-                    .accessibilityLabel("Payment \(Format.money(-t.amountCents))").accessibilityHidden(t.amountCents >= 0)  // VoiceOver says which column (N18)
+                    .accessibilityLabel("\(names.out) \(Format.money(-t.amountCents))").accessibilityHidden(t.amountCents >= 0)  // VoiceOver says which column (N18)
                 // Click opens Uncleared / Cleared / Reconciled, like Quicken's Clr menu (no Reconcile item for one entry).
                 ClrMenu(selection: Binding(get: { t.cleared }, set: setCleared), bordered: false)
                 Text(t.amountCents > 0 ? Format.money(t.amountCents) : "").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
-                    .accessibilityLabel("Deposit \(Format.money(t.amountCents))").accessibilityHidden(t.amountCents <= 0)
+                    .accessibilityLabel("\(names.in) \(Format.money(t.amountCents))").accessibilityHidden(t.amountCents <= 0)
                     // Deposits in green, as in Quicken, dimmed like the rest of a reconciled row; or the row's own color (Chris 2026-12-04).
                     .foregroundStyle(greenDeposits ? AnyShapeStyle(reconciled ? AnyShapeStyle(.green.secondary) : AnyShapeStyle(.green))
                                                    : AnyShapeStyle(reconciled ? .secondary : .primary))
@@ -141,15 +142,16 @@ extension View {
 /// Column labels over the register, on ReadRow's widths and padding (approved by Chris 2026-12-04).
 struct RegisterHeader: View {
     var showsChk = true
+    var names = AmountNames.bank
     @AppStorage(calendarButtonsKey) private var calendarButtons = false
     var body: some View {
         HStack(spacing: 8) {
             Text("Date").padding(.horizontal, Col.inset).frame(width: Col.registerDate(calendarButtons), alignment: .trailing)
             if showsChk { Text("Chk #").padding(.horizontal, Col.inset).frame(width: Col.chk, alignment: .leading) }
             Text("Payee").padding(.horizontal, Col.inset).frame(maxWidth: .infinity, alignment: .leading)
-            Text("Payment").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
+            Text(names.out).padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
             Text("Clr").frame(width: Col.clr)
-            Text("Deposit").padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
+            Text(names.in).padding(.horizontal, Col.inset).frame(width: Col.amount, alignment: .trailing)
             Text("Balance").frame(width: Col.balance, alignment: .trailing)
         }
         .font(TextSize.secondary())
@@ -182,10 +184,10 @@ struct EditRow: View {
                     TextField(reg.editing == RegisterState.newRow ? (reg.nextCheck ?? "Chk #") : "Chk #", text: $reg.draft.chk).frame(width: Col.chk).focused($focus, equals: .chk)
                 }
                 SuggestField(title: "Payee", text: $reg.draft.payee, names: reg.payeeNames, onPick: { focus = .payment }).focused($focus, equals: .payee)
-                TextField("Payment", text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                TextField(reg.names.out, text: $reg.draft.payment).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .payment).disabled(split).fieldError(reg, .payment)
                 ClrMenu(selection: $reg.draft.cleared, bordered: true)
-                TextField("Deposit", text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
+                TextField(reg.names.in, text: $reg.draft.deposit).frame(width: Col.amount).multilineTextAlignment(.trailing)
                     .focused($focus, equals: .deposit).disabled(split).fieldError(reg, .deposit)
                 Button("Save", action: onSave).frame(width: Col.balance, alignment: .trailing)
             }

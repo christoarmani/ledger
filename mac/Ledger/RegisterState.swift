@@ -40,8 +40,14 @@ final class RegisterState {
 
     /// Chk # shows only for checking and cash (AccountKind.hasChecks).
     let showsChk: Bool
+    /// The amount columns' names.
+    let names: AmountNames
 
-    init(accountId: Int64, showsChk: Bool = true) { self.accountId = accountId; self.showsChk = showsChk }
+    init(accountId: Int64, showsChk: Bool = true, names: AmountNames = .bank) {
+        self.accountId = accountId
+        self.showsChk = showsChk
+        self.names = names
+    }
 
     func load(_ file: LedgerFile) throws {
         self.file = file
@@ -279,6 +285,12 @@ extension SplitInput {
             categoryId = c
         }
     }
+}
+
+/// The register's two amount columns: money out, then money in. A credit card calls them Charge and Payment (Chris, 2026-12-24).
+struct AmountNames {
+    let out: String, `in`: String
+    static let bank = AmountNames(out: "Payment", in: "Deposit"), card = AmountNames(out: "Charge", in: "Payment")
 }
 
 /// The edit row's fields, for focus and for where a mistake is shown.

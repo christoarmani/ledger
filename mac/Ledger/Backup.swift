@@ -207,7 +207,7 @@ struct ImportCheckView: View {
 
     @ViewBuilder private var balancesPage: some View {
         header("Check Your Balances", step: 1)
-        Text("\(report.memorizedPayees) payees · \(report.categories) categories").foregroundStyle(.secondary)
+        Text("\(report.memorizedPayees) \(report.memorizedPayees == 1 ? "payee" : "payees") · \(report.categories) \(report.categories == 1 ? "category" : "categories")").foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.vertical, underHeader)
