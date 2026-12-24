@@ -172,7 +172,7 @@ final class RegisterState {
         guard let pay, let dep else { return .failure(DraftError("Enter the amount as a number, like 12.50.", field: pay == nil ? .payment : .deposit)) }
         // 0.00 is fine when typed. A split entry's amount comes from its lines.
         if draft.keptSplits == nil, draft.payment.isEmpty, draft.deposit.isEmpty {
-            return .failure(DraftError("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", field: .payment))
+            return .failure(DraftError("Enter a \(names.out.lowercased()) or \(names.in.lowercased()) amount. Use 0.00 for an entry with no amount.", field: .payment))
         }
         let amount = dep - pay
         var splits: [SplitInput]
