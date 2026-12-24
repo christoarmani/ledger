@@ -294,8 +294,7 @@ private struct DashboardCard: View {
                 let shown = a.isEmpty ? model.accounts.filter { !$0.closed } : model.accounts.filter { a.contains($0.id) }
                 data = .netWorth(shown.isEmpty ? [] : try file.balanceHistory(dates: chartDays(from, to).map(Format.iso), accounts: shown.map(\.id)))
             case .payees:
-                let total = try file.spendingByCategory(from: f, to: t, accounts: a).reduce(0) { $0 + $1.cents }
-                data = .payees(try file.topPayees(from: f, to: t, accounts: a, limit: 10), total: total)
+                data = .payees(try file.topPayees(from: f, to: t, accounts: a, limit: 10), total: try file.payeesTotal(from: f, to: t, accounts: a))
             case .recent: data = .transactions(try file.dashboardTransactions(from: f, to: t, accounts: a, uncategorizedOnly: false))
             case .uncategorized: data = .transactions(try file.dashboardTransactions(from: f, to: t, accounts: a, uncategorizedOnly: true))
             }

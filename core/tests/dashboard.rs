@@ -72,3 +72,36 @@ fn dashboard_figures() {
     assert_eq!(r.len(), 5);
     assert_eq!((r[0].payee.as_str(), r[1].category.as_str(), r[4].category.as_str()), ("Mystery", "Food:Groceries", "Salary"));
 }
+
+/// A refund bigger than its payee's spending lowered the category total under the payees' own (Chris, 2026-12-24).
+#[test]
+fn the_payees_total_leaves_refunds_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut l = Ledger::create(dir.path().join("T.ldg")).unwrap();
+    let chk = l.create_account("Checking", AccountKind::Checking).unwrap();
+    let food = l.create_category(None, "Food", false, "").unwrap();
+    for (payee, cents) in [("Market", -10_000), ("Market", 1_000), ("Shop", 4_000), ("", -500), ("Bakery", -200)] {
+        l.add_transaction(&txn(chk, d(1, 2), payee, vec![line(Some(food), cents)])).unwrap();
+    }
+    assert_eq!(l.spending_by_category(d(1, 1), d(1, 31), &[]).unwrap()[0].cents, 5_700, "the category is after refunds");
+    let shown: i64 = l.top_payees(d(1, 1), d(1, 31), &[], 10).unwrap().iter().map(|p| p.cents).sum();
+    assert_eq!((shown, l.payees_total(d(1, 1), d(1, 31), &[]).unwrap()), (9_200, 9_700), "9,200 of 9,700: the rest has no payee");
+    assert_eq!(l.payees_total(d(2, 1), d(2, 28), &[]).unwrap(), 0);
+}
+
+/// A card with a balance in your favor is an asset while it lasts (Chris, 2026-12-24).
+#[test]
+fn an_overpaid_card_counts_as_an_asset() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut l = Ledger::create(dir.path().join("T.ldg")).unwrap();
+    let chk = l.create_account("Checking", AccountKind::Checking).unwrap();
+    let visa = l.create_account("Visa", AccountKind::Credit).unwrap();
+    let amex = l.create_account("Amex", AccountKind::Credit).unwrap();
+    for (a, day, cents) in [(chk, 1, 100_000), (visa, 2, -5_000), (amex, 2, -1_000), (visa, 3, 8_000), (visa, 4, -4_000), (chk, 5, -200_000)] {
+        l.add_transaction(&txn(a, d(1, day), "", vec![line(None, cents)])).unwrap();
+    }
+    let b = l.balance_history(&[d(1, 1), d(1, 2), d(1, 3), d(1, 4), d(1, 5)], &[]).unwrap();
+    assert_eq!(b.iter().map(|p| (p.assets_cents, p.liabilities_cents)).collect::<Vec<_>>(),
+               // An overdrawn bank account stays under Assets, as before.
+               [(100_000, 0), (100_000, -6_000), (103_000, -1_000), (100_000, -2_000), (-100_000, -2_000)]);
+}

@@ -140,6 +140,9 @@ impl LedgerFile {
     pub fn top_payees(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>, limit: u32) -> Result<Vec<PayeeSpend>, Error> {
         self.l().top_payees(from, to, &accounts, limit)
     }
+    pub fn payees_total(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<i64, Error> {
+        self.l().payees_total(from, to, &accounts)
+    }
     pub fn dashboard_transactions(&self, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>, uncategorized_only: bool) -> Result<Vec<DashTxn>, Error> {
         self.l().dashboard_transactions(from, to, &accounts, uncategorized_only)
     }

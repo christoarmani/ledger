@@ -31,9 +31,9 @@ pub struct MonthFlow {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BalancePoint {
     pub date: NaiveDate,
-    /// Checking, savings and cash balances added up.
+    /// Checking, savings and cash balances added up, and cards with a balance in your favor (Chris, 2026-12-24).
     pub assets_cents: i64,
-    /// Credit card balances added up (negative when owed).
+    /// The other credit card balances added up (negative: owed).
     pub liabilities_cents: i64,
 }
 
@@ -166,10 +166,20 @@ impl Ledger {
         let mut st = self.conn.prepare(&sql)?;
         // Running (assets, liabilities) at the end of each day that has entries, oldest first.
         let mut days: Vec<(NaiveDate, i64, i64)> = Vec::new();
+        let mut cards: HashMap<i64, i64> = HashMap::new();
         for r in st.query_map([last], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, NaiveDate>(1)?, r.get::<_, i64>(2)?)))? {
             let (a, day, c) = r?;
             let (mut assets, mut liabilities) = days.last().map_or((0, 0), |x| (x.1, x.2));
-            if kinds.get(&a) == Some(&AccountKind::Credit) { liabilities += c } else { assets += c }
+            if kinds.get(&a) == Some(&AccountKind::Credit) {
+                // Each card counts by its own sign that day, so one can move from owed to in your favor and back.
+                let card = cards.entry(a).or_default();
+                let old = *card;
+                *card += c;
+                assets += (*card).max(0) - old.max(0);
+                liabilities += (*card).min(0) - old.min(0);
+            } else {
+                assets += c
+            }
             match days.last_mut() {
                 Some(x) if x.0 == day => *x = (day, assets, liabilities),
                 _ => days.push((day, assets, liabilities)),
@@ -199,6 +209,19 @@ impl Ledger {
         let mut st = self.conn.prepare(&sql)?;
         let rows = st.query_map(params![from, to, limit], |r| Ok(PayeeSpend { payee: r.get(0)?, cents: r.get(1)? }))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Everything spent, added up per payee as `top_payees` does (a payee whose refunds are bigger adds nothing), spending
+    /// with no payee included: the total those payees are part of, never less than they add up to.
+    pub fn payees_total(&self, from: NaiveDate, to: NaiveDate, accounts: &[i64]) -> Result<i64> {
+        let sql = format!(
+            "SELECT ifnull(sum(cents), 0) FROM (SELECT -sum(s.amount_cents) AS cents FROM splits s JOIN transactions t ON t.id = s.transaction_id
+             JOIN categories c ON c.id = s.category_id
+             WHERE c.kind = 'expense' AND t.void = 0 AND t.date BETWEEN ?1 AND ?2 {}
+             GROUP BY t.payee HAVING cents > 0)",
+            in_accounts(accounts)
+        );
+        Ok(self.conn.query_row(&sql, params![from, to], |r| r.get(0))?)
     }
 
     /// Entries in the range, newest first, at most 200. `uncategorized_only`: entries with a line that has neither
