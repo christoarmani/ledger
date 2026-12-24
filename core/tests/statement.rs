@@ -370,6 +370,11 @@ fn a_file_that_is_mostly_refunds_is_pointed_out() {
     // Import anyway: the lines are there, as an Amex file has them (Chris, 2026-12-23).
     let cents: Vec<i64> = f.l.preview_statement_text(f.card, mostly).unwrap().lines.iter().map(|x| x.amount_cents).collect();
     assert_eq!(cents, [400, 3000, -500]);
+    // An app that doesn't ask yet (Windows) still gets a refusal, not amounts that may be backwards.
+    let path = f._d.path().join("mostly.csv");
+    std::fs::write(&path, mostly).unwrap();
+    assert!(matches!(f.l.preview_statement(f.card, &path), Err(Error::Invalid(m)) if m.starts_with("Ledger reads American Express")));
+    assert!(f.l.preview_statement_asking(f.card, &path).unwrap().mostly_refunds);
     // Payments don't count, and neither does a refund or two among charges.
     assert!(!ask("Date,Description,Amount\n12/10/2026,COFFEE,4.00\n12/11/2026,GAS,-30.00\n12/12/2026,MOBILE PAYMENT - THANK YOU,-500.00\n"));
     let capital_one = "Transaction Date,Description,Debit,Credit\n2026-12-10,A,,1.00\n2026-12-11,B,,2.00\n2026-12-12,C,,3.00\n";

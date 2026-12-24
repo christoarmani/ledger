@@ -425,10 +425,13 @@ struct RegisterView: View {
         }
     }
 
-    /// Esc. The keyboard goes back to the entry in the register; from a new one, to the newest.
+    /// Esc. The keyboard goes back to the entry in the register; from a new one, to it if it was saved, else to the newest.
     private func cancel() {
-        let row = reg.editing == RegisterState.newRow ? reg.shown.last?.id : reg.editing
-        close { reg.takeKeyboard(on: row) }
+        let open = reg.editing, before = Set(reg.shown.map(\.id))
+        close {
+            let new = reg.shown.first { !before.contains($0.id) } ?? reg.shown.last
+            reg.takeKeyboard(on: open == RegisterState.newRow ? new?.id : open)
+        }
     }
 
     /// Closes the row being edited, then runs `then`. Asks Save / Don't Save / Cancel first if something was changed.

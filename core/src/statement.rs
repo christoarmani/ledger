@@ -109,6 +109,8 @@ fn records(text: &str) -> std::result::Result<Vec<(usize, Vec<String>)>, usize> 
     Ok(out)
 }
 
+const NOT_A_STATEMENT: &str = "Ledger reads American Express and Capital One statements saved as CSV. This file isn’t one of those.";
+
 /// Reads an American Express (Date, Description, Amount: charge +) or Capital One (Transaction Date, Description,
 /// Debit, Credit) export, recognised by its header line. Other banks' layouts (Transaction Date with Amount, Date
 /// with Debit and Credit) are refused: their signs differ, so every amount would come in backwards.
@@ -120,7 +122,7 @@ pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
 fn read_card_file(text: &str) -> Result<(Vec<CardRow>, bool)> {
     let lines = records(text.trim_start_matches('\u{feff}')).or_else(|n| invalid(format!("Line {n} of the statement couldn’t be read.")))?;
     let mut lines = lines.into_iter();
-    let not_a_statement = "Ledger reads American Express and Capital One statements saved as CSV. This file isn’t one of those.";
+    let not_a_statement = NOT_A_STATEMENT;
     let Some((_, header)) = lines.next() else { return invalid(not_a_statement) };
     let names: Vec<String> = header.iter().map(|h| h.trim().to_lowercase()).collect();
     let col = |n: &str| names.iter().position(|h| h == n);
@@ -329,7 +331,14 @@ fn marks_still_hold(c: &Connection, account_id: i64, lines: &[&ImportLine]) -> R
 
 impl Ledger {
     /// Reads a statement file for `account_id` and works out each line's payee and category.
+    /// A file that is mostly refunds is refused; an app that asks about it calls `preview_statement_asking`.
     pub fn preview_statement(&self, account_id: i64, path: &Path) -> Result<StatementPreview> {
+        let p = self.preview_statement_asking(account_id, path)?;
+        if p.mostly_refunds { invalid(NOT_A_STATEMENT) } else { Ok(p) }
+    }
+
+    /// `preview_statement` for an app that asks before showing the lines of a file with `mostly_refunds`.
+    pub fn preview_statement_asking(&self, account_id: i64, path: &Path) -> Result<StatementPreview> {
         let bytes = std::fs::read(path)?;
         self.preview_statement_text(account_id, &String::from_utf8_lossy(&bytes))
     }

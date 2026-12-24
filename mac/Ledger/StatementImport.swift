@@ -206,7 +206,7 @@ struct StatementImportWindow: View {
         guard let file = model.file, !loaded else { return }
         do {
             try readNames(file)
-            let p = try file.previewStatement(accountId: request.accountId, path: request.path)
+            let p = try file.previewStatementAsking(accountId: request.accountId, path: request.path)
             skipped = (p.paymentsSkipped, p.duplicatesSkipped)
             let all = p.lines.enumerated().map { i, l in
                 Row(id: i, line: l, payee: l.payee, category: l.categoryId.flatMap { categoryNames[$0] } ?? "", auto: true, included: !l.inRegister)

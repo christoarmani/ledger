@@ -291,6 +291,10 @@ impl LedgerFile {
     pub fn preview_statement(&self, account_id: i64, path: String) -> Result<StatementPreview, Error> {
         self.l().preview_statement(account_id, Path::new(&path))
     }
+    /// Also reads a file with `mostly_refunds`: only for an app that asks about it first.
+    pub fn preview_statement_asking(&self, account_id: i64, path: String) -> Result<StatementPreview, Error> {
+        self.l().preview_statement_asking(account_id, Path::new(&path))
+    }
     pub fn payee_category(&self, payee: String) -> Result<Option<i64>, Error> {
         self.l().payee_category(&payee)
     }
