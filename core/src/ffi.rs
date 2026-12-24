@@ -24,7 +24,7 @@ pub fn core_version() -> String {
 
 use crate::categories::{CategoryFilter, CategoryRow};
 use crate::dashboard::{BalancePoint, CategorySpend, DashTxn, MonthFlow, PayeeSpend};
-use crate::reports::CategoryReport;
+use crate::reports::{CategoryReport, ReportColumn, ReportCompare, ReportInterval, ReportTable, SummaryBy, TransactionsBy, TransactionsReport};
 use crate::import::ImportReport;
 use crate::payees::Payee;
 use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
@@ -119,6 +119,21 @@ impl LedgerFile {
     // reports (see reports.rs); an empty `accounts` means every account
     pub fn category_report(&self, category_id: i64, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<CategoryReport, Error> {
         self.l().category_report(category_id, from, to, &accounts)
+    }
+    pub fn all_dates(&self, today: NaiveDate) -> Result<ReportColumn, Error> {
+        self.l().all_dates(today)
+    }
+    pub fn transactions_report(&self, by: TransactionsBy, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<TransactionsReport, Error> {
+        self.l().transactions_report(by, from, to, &accounts)
+    }
+    pub fn summary_report(&self, by: SummaryBy, interval: ReportInterval, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<ReportTable, Error> {
+        self.l().summary_report(by, interval, from, to, &accounts)
+    }
+    pub fn comparison_report(&self, by: SummaryBy, compare: ReportCompare, today: NaiveDate, accounts: Vec<i64>) -> Result<ReportTable, Error> {
+        self.l().comparison_report(by, compare, today, &accounts)
+    }
+    pub fn net_worth_report(&self, interval: ReportInterval, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<ReportTable, Error> {
+        self.l().net_worth_report(interval, from, to, &accounts)
     }
     pub fn net_worth(&self) -> Result<i64, Error> {
         self.l().net_worth()
