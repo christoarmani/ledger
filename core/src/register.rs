@@ -220,6 +220,11 @@ fn split_source_of(c: &Connection, t: &Txn) -> Result<Option<Txn>> {
     Ok((p.splits.len() > 1).then_some(p))
 }
 
+/// One side of a split transfer isn't changed on its own: that would change the whole entry in the other account.
+fn refuse_split_side<T>(src: &Txn) -> Result<T> {
+    invalid(format!("This is part of a split transfer. Edit it from the split in the other account (entry dated {}).", src.date))
+}
+
 /// Every transaction in T's transfer group (T included).
 fn group(c: &Connection, t: &Txn) -> Result<Vec<Txn>> {
     let root = match split_source_of(c, t)? {
@@ -463,15 +468,24 @@ impl Ledger {
         self.mutate("Edit Entry", |t| edit_in(t, id, input, allow_reconciled))
     }
 
-    /// Deletes the transaction and its whole transfer group.
+    /// Deletes the transaction and its whole transfer group. Refused from one side of a split transfer (Chris, 2026-12-24).
     pub fn delete_transaction(&mut self, id: i64, allow_reconciled: bool) -> Result<()> {
-        self.mutate("Delete Entry", |t| delete_in(t, id, allow_reconciled))
+        self.mutate("Delete Entry", |t| {
+            if let Some(src) = split_source_of(t.conn(), &load_txn(t.conn(), id)?)? {
+                return refuse_split_side(&src);
+            }
+            delete_in(t, id, allow_reconciled)
+        })
     }
 
-    /// Void keeps the entry at 0.00; un-void restores the amounts. Acts on the whole transfer group.
+    /// Void keeps the entry at 0.00; un-void restores the amounts. Acts on the whole transfer group. Void is refused from
+    /// one side of a split transfer, as Delete is.
     pub fn set_void(&mut self, id: i64, void: bool, allow_reconciled: bool) -> Result<()> {
         self.mutate(if void { "Void Entry" } else { "Unvoid Entry" }, |t| {
             let txn = load_txn(t.conn(), id)?;
+            if let (true, Some(src)) = (void, split_source_of(t.conn(), &txn)?) {
+                return refuse_split_side(&src);
+            }
             let g = group(t.conn(), &txn)?;
             guard(&g, allow_reconciled)?;
             for x in &g {
@@ -711,7 +725,7 @@ pub(crate) fn edit_in(t: &mut Tx, id: i64, input: &TxnInput, allow_reconciled: b
     if let Some(src) = split_source_of(t.conn(), &old)? {
         let s = &input.splits[..];
         if s.len() != 1 || s[0].transfer_account_id != Some(src.account_id) || input.account_id != old.account_id {
-            return invalid(format!("This is part of a split transfer. Edit it from the split in the other account (entry dated {}).", src.date));
+            return refuse_split_side(&src);
         }
         let mine = old.splits[0].id;
         let src_split = old.splits[0].mirror_split_id.expect("mirror");

@@ -335,7 +335,7 @@ fn a_transfer_becomes_a_split_and_back() {
 }
 
 #[test]
-fn voiding_a_split_transfer_from_either_side() {
+fn deleting_and_voiding_a_split_transfer_only_from_the_split() {
     let mut t = setup();
     let mut input = simple(t.chk, d(3, 1), "Bank", 0);
     input.splits = vec![
@@ -344,16 +344,34 @@ fn voiding_a_split_transfer_from_either_side() {
         SplitInput { amount_cents: -5_000, ..Default::default() },
     ];
     let id = t.l.add_transaction(&input).unwrap();
-    for side in [id, mirror_txn(&t.l, id, 0).id] {
-        t.l.set_void(side, true, false).unwrap();
+    let side = mirror_txn(&t.l, id, 0).id;
+    // From one side it would change the whole entry in the other account (Chris, 2026-12-24). A reconciled one says so
+    // too, before any question about Reconciled.
+    for cleared in [Cleared::None, Cleared::Reconciled] {
+        t.l.set_cleared(side, cleared).unwrap();
+        for r in [t.l.set_void(side, true, false), t.l.delete_transaction(side, false), t.l.delete_transaction(side, true)] {
+            assert_eq!(r.unwrap_err().to_string(), "This is part of a split transfer. Edit it from the split in the other account (entry dated 2026-03-01).");
+        }
+        assert_eq!([t.chk, t.sav, t.sav2].map(|a| t.l.ending_balance(a).unwrap()), [-30_000, 10_000, 15_000]);
+    }
+    t.l.set_cleared(side, Cleared::None).unwrap();
+    // From the split itself both work, on every side. Unvoid works from either.
+    for unvoid in [id, side] {
+        t.l.set_void(id, true, false).unwrap();
         for a in [t.chk, t.sav, t.sav2] {
             assert_eq!(t.l.ending_balance(a).unwrap(), 0);
             assert!(t.l.register(a).unwrap().iter().all(|r| r.txn.is_void));
         }
         t.l.check_consistency().unwrap();
-        t.l.set_void(side, false, false).unwrap();
+        t.l.set_void(unvoid, false, false).unwrap();
         assert_eq!([t.chk, t.sav, t.sav2].map(|a| t.l.ending_balance(a).unwrap()), [-30_000, 10_000, 15_000]);
     }
+    t.l.delete_transaction(id, false).unwrap();
+    assert!([t.chk, t.sav, t.sav2].iter().all(|a| t.l.register(*a).unwrap().is_empty()));
+    // A plain transfer still goes from either side.
+    let plain = t.l.add_transaction(&xfer(t.chk, t.sav, d(3, 2), -500)).unwrap();
+    t.l.delete_transaction(mirror_txn(&t.l, plain, 0).id, false).unwrap();
+    assert!(t.l.register(t.chk).unwrap().is_empty());
 }
 
 #[test]
