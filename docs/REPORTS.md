@@ -130,9 +130,8 @@ that keeps the table on one page.
 - Mac: `printTransactions` and `printTable` in `mac/Ledger/ReportTables.swift`, over `runPrint` in `Reports.swift`, which all
   reports share. Debug: `-debugPrintPDF` works on every report, `-debugPrintLandscape NO` gives portrait, `-debugCsv <path>`
   exports with no panel, and a menu is set by its key, e.g. `-reports.page summary -reports.summary.interval "By Year"`.
-- Known, not changed (Categories and Balances were to stay as they are): in the print panel, Itemized Categories and Account
-  Balances have no Orientation choice, and the panel's small preview shows their header and footer upside down. The printed
-  page and the PDF are right. `newPanel: true` in `printRows`' call to `runPrint` fixes both.
+- The print panel offers Paper Size and Orientation on every report, Itemized Categories and Account Balances included
+  (Chris, 2026-12-24).
 
 ## Open questions for dad
 

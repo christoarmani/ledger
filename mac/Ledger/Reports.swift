@@ -438,9 +438,8 @@ func printHeader(_ title: String, _ subtitle: String, _ columns: NSAttributedStr
 }
 
 /// The print job of every report. `layout` makes the sheets for a printable width; `landscape` is what the panel starts on.
-/// `newPanel` puts Paper Size and Orientation in the panel and turns the header and footer the right way up in its preview.
-/// Itemized Categories and Account Balances go without until Chris says so; with it for all, the parameter can go.
-@MainActor func runPrint(report: String, title: String, fileName: String, landscape: Bool = false, newPanel: Bool = false, layout: @escaping (CGFloat) -> [PrintSheet]) {
+/// The panel offers Paper Size and Orientation.
+@MainActor func runPrint(report: String, title: String, fileName: String, landscape: Bool = false, layout: @escaping (CGFloat) -> [PrintSheet]) {
     let info = NSPrintInfo.shared.copy() as! NSPrintInfo
     info.leftMargin = 36; info.rightMargin = 36
     info.isVerticallyCentered = false
@@ -457,7 +456,6 @@ func printHeader(_ title: String, _ subtitle: String, _ columns: NSAttributedStr
     view.textContainer?.lineFragmentPadding = 0  // else the right tab at `width` falls outside the line and amounts clip
     view.textContainer?.widthTracksTextView = false  // the frame becomes the paper's size while the page border draws
     view.layout = layout
-    view.uprightPreview = newPanel
     view.footer = "\(report) printed from \(fileName) on \(Format.today())"
     #if DEBUG
     // `-debugPrintPDF <path>`: the same print job, saved straight to that file with no panel, for checking the layout.
@@ -475,7 +473,7 @@ func printHeader(_ title: String, _ subtitle: String, _ columns: NSAttributedStr
     #if DEBUG
     if debugPath != nil { op.showsPrintPanel = false; op.showsProgressPanel = false }
     #endif
-    if newPanel { op.printPanel.options.formUnion([.showsPaperSize, .showsOrientation]) }
+    op.printPanel.options.formUnion([.showsPaperSize, .showsOrientation])
     op.jobTitle = title
     op.run()
 }
@@ -485,7 +483,6 @@ func printHeader(_ title: String, _ subtitle: String, _ columns: NSAttributedStr
 private final class ReportPrintView: NSTextView {
     var layout: (CGFloat) -> [PrintSheet] = { _ in [] }
     var footer = ""
-    var uprightPreview = false
     private var sheets: [PrintSheet] = []
     private var laidOutWidth: CGFloat = 0
     /// Each page's rows, and which sheet they are from.
@@ -541,7 +538,7 @@ private final class ReportPrintView: NSTextView {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         // The panel's preview runs inside its own flipped list and says "flipped" of an upright page; the transform tells the truth.
-        if uprightPreview, let cg = NSGraphicsContext.current?.cgContext {
+        if let cg = NSGraphicsContext.current?.cgContext {
             NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: cg.ctm.d < 0)
         }
         let info = op.printInfo

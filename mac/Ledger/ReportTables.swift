@@ -492,7 +492,7 @@ private func printLine(_ text: String, _ font: NSFont, indent: CGFloat = 0, left
 @MainActor private func printTransactions(_ report: TransactionsReport, title: String, dates: String, subtitle: String, columns: [String], fileName: String,
                                           texts: @escaping (TransactionLine) -> [String]) {
     let amount = textWidth(Format.money(-(report.groups.flatMap { $0.lines.map { abs($0.amountCents) } + [abs($0.totalCents)] } + [abs(report.totalCents)]).max()!), printBold)
-    runPrint(report: title, title: title + dates, fileName: fileName, newPanel: true) { width in
+    runPrint(report: title, title: title + dates, fileName: fileName) { width in
         let indent: CGFloat = 14, gap: CGFloat = 8, first: CGFloat = indent + 62
         let room = (width - first - amount - gap) / CGFloat(columns.count)
         let tabs = columns.indices.map { first + CGFloat($0) * room }
@@ -522,7 +522,7 @@ private func printLine(_ text: String, _ font: NSFont, indent: CGFloat = 0, left
     let wanted = min(max(widest, textWidth(columns[0], printBold)), 200)
     let count = columns.count - 1
     let widths = (0..<count).map { i in gap + max(textWidth(columns[i + 1], printBold), rows.map { $0.cells.isEmpty ? 0 : textWidth($0.cells[i], printBold) }.max() ?? 0) }
-    runPrint(report: report, title: title, fileName: fileName, landscape: landscape, newPanel: true) { width in
+    runPrint(report: report, title: title, fileName: fileName, landscape: landscape) { width in
         // One page, if the names can make room: the columns end at the right edge. Else equal columns fill each page, and
         // the last page's keep the same places.
         let room = width - widths.reduce(0, +), onePage = room >= min(wanted, 120)
