@@ -375,6 +375,17 @@ fn deleting_and_voiding_a_split_transfer_only_from_the_split() {
 }
 
 #[test]
+fn a_deleted_entry_is_said_to_be_deleted() {
+    let mut t = setup();
+    let id = t.l.add_transaction(&simple(t.chk, d(1, 1), "Shop", -100)).unwrap();
+    t.l.delete_transaction(id, false).unwrap();
+    for r in [t.l.set_void(id, true, false), t.l.delete_transaction(id, false), t.l.toggle_cleared(id).map(|_| ()), t.l.transaction(id).map(|_| ())] {
+        assert_eq!(r.unwrap_err().to_string(), "This entry was deleted.");
+    }
+    assert_eq!(t.l.account(99).unwrap_err().to_string(), "not found", "only entries say that");
+}
+
+#[test]
 fn undo_goes_back_50_steps_and_no_further() {
     let mut t = setup();
     for i in 0..60 {

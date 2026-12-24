@@ -101,7 +101,7 @@ fn line_of(c: &rusqlite::Connection, txn: Option<i64>) -> Result<Option<Statemen
             date: x.date,
             category_id: if x.splits.len() == 1 { x.splits[0].category_id } else { None },
         })),
-        Err(Error::NotFound) => Ok(None),
+        Err(Error::EntryDeleted) => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -323,7 +323,7 @@ impl Ledger {
             let (_, sc, int, ticks) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;
             for id in [sc, int].into_iter().flatten() {
                 match delete_in(t, id, true) {
-                    Ok(()) | Err(Error::NotFound) => {}
+                    Ok(()) | Err(Error::EntryDeleted) => {}
                     Err(e) => return Err(e),
                 }
             }

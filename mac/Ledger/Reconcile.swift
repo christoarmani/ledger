@@ -297,10 +297,13 @@ struct ReconcileWindow: View {
             .onKeyPress(.space) {
                 guard !selection.wrappedValue.isEmpty else { return .ignored }
                 let ids = selection.wrappedValue
-                // One refresh for them all. An entry that can't be ticked (deleted in another window) doesn't stop the others.
+                // One refresh for them all. An entry deleted in the register is skipped without a word (Chris, 2026-12-24);
+                // one that can't be ticked for another reason is said after the rest.
                 model.run { file in
                     var failed: Error?
-                    for id in ids { do { try file.toggleCleared(txnId: id) } catch { failed = failed ?? error } }
+                    for id in ids {
+                        do { try file.toggleCleared(txnId: id) } catch LedgerError.EntryDeleted {} catch { failed = failed ?? error }
+                    }
                     if let failed { throw failed }
                 }
                 return .handled

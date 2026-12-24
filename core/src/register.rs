@@ -173,7 +173,7 @@ pub(crate) fn load_txn(c: &Connection, id: i64) -> Result<Txn> {
         .optional()?
         .map(|(t, c)| c.map(|c| (t, c)))
         .transpose()?
-        .ok_or(Error::NotFound)
+        .ok_or(Error::EntryDeleted)
         .and_then(|(mut t, c)| {
             t.cleared = Cleared::parse(&c)?;
             Ok(t)

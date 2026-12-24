@@ -357,7 +357,7 @@ final class AppModel {
     static func message(_ error: Error) -> String {
         guard let e = error as? LedgerError else { return error.localizedDescription }
         switch e {
-        case .AlreadyOpen(let m), .TooNew(let m), .Reconciled(let m), .NotFound(let m), .Invalid(let m),
+        case .AlreadyOpen(let m), .TooNew(let m), .Reconciled(let m), .NotFound(let m), .EntryDeleted(let m), .Invalid(let m),
              .NothingToUndo(let m), .Db(let m), .Io(let m):
             return m
         }

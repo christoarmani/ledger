@@ -22,6 +22,8 @@ pub enum LedgerError {
     Reconciled,
     #[error("not found")]
     NotFound,
+    #[error("This entry was deleted.")]
+    EntryDeleted,
     #[error("{0}")]
     Invalid(String),
     #[error("nothing to undo")]
