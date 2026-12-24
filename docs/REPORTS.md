@@ -66,6 +66,74 @@ test copy of a file (not dad's real one):
 
 SPEC.md lists a third report: itemized payees, checking only, Chk # = TXFR. Dad's screenshots didn't cover it.
 
+## 4. Transactions, Summary, Comparison, Net Worth (Mac 2026-12-24; Windows: plans/pc-handoff-round-7.md)
+
+Quicken for Mac's named reports are these four with different menu settings (plans/reports-more.md). Grouping, totals,
+columns, differences and percents come from `core/src/reports.rs`, tested in `core/tests/reports.rs`; the apps draw rows.
+
+For all four:
+
+- Transfers and void entries are left out. A split counts line by line. A line without a category is "Uncategorized", an
+  entry without a payee is under "No Payee". No accounts picked means every account, closed ones included.
+- Amounts keep their sign: spending is below 0. Money in is green (View > Show Deposits in Green), a balance below 0 is red.
+- Each report remembers its own menus; the two Custom dates are shared by all reports, and picked the wrong way around they
+  are swapped. The Accounts choice starts at All Accounts each time, as on Itemized Categories.
+- Dates menu (Itemized Categories has it too): the Dashboard's periods, then All Dates (the first entry to today, or to the
+  last entry when that is later) and Custom.
+- Export as CSV: the table on screen, with subcategories by their full names ("Auto:Fuel") and the percent as a plain number.
+  Transactions exports one row per line with every column, and no totals.
+
+### Transactions
+
+Group by Account, Category, Payee or Month; starts on Year to Date by account. The column it is grouped by is left out. Groups
+by name (months in date order), entries oldest first, then "Total <group>"; "Total" at the end. By Category, every
+subcategory is a group of its own under its full name.
+
+### Summary
+
+Rows by category or payee; columns Total Only (the start value), Month, Quarter or Year, with a Total column. The first and
+last period can be short. Income, Expenses, then Total.
+
+- A category's row is the sum of itself and its subcategories, which are indented below it. The whole tree counts as its top
+  level does (income or expense), so a row always equals Itemized Categories' total for the same dates and accounts.
+- Uncategorized is one row, under Income or Expenses by the sign of its total over all the dates.
+- By payee, each line stays in the block its category is in, so the two blocks have the same totals either way and a payee
+  can be in both.
+- With period columns, a bar chart of the Expenses total per period is above the table (on screen only).
+- More than 240 columns are not drawn: "Too Many Columns".
+
+### Comparison
+
+Its Compare menu sets both periods, so there is no Dates menu: This Month vs. Last Month (all of last month, this month up to
+today), Year to Date vs. Last Year (the same days last year), Last Year vs. Year Before. Same rows as Summary.
+
+- Difference is the second period minus the first: above 0 is good for the wallet (green), below 0 is not (red).
+- % is how much bigger or smaller the income or the spending got: spending 100 then 150 is a Difference of -50.00 and 50.0%,
+  both red. "–" when the first period is 0.
+
+### Net Worth
+
+Columns by Month (the start value), Quarter or Year: the balance at the end of each, the last one on the range's last day.
+Assets (Bank, Cash) and Liabilities (Credit Card) with their totals, then Net Worth, with a line chart above.
+
+- A card with a balance in your favor counts under Assets on that date, as on the Dashboard; one that was both is in both, with
+  0.00 where it doesn't count.
+- A closed account is listed while any column has a balance. The last column is Account Balances' overall total for that
+  date as long as closed accounts are empty (Account Balances never lists them).
+
+### Printing them
+
+As above, with these differences. Summary with period columns and Net Worth start in Landscape; the print panel has Paper Size
+and Orientation. Columns that don't fit continue on the next pages with the names repeated. The names get shorter first when
+that keeps the table on one page.
+
+- Mac: `printTransactions` and `printTable` in `mac/Ledger/ReportTables.swift`, over `runPrint` in `Reports.swift`, which all
+  reports share. Debug: `-debugPrintPDF` works on every report, `-debugPrintLandscape NO` gives portrait, `-debugCsv <path>`
+  exports with no panel, and a menu is set by its key, e.g. `-reports.page summary -reports.summary.interval "By Year"`.
+- Known, not changed (Categories and Balances were to stay as they are): in the print panel, Itemized Categories and Account
+  Balances have no Orientation choice, and the panel's small preview shows their header and footer upside down. The printed
+  page and the PDF are right. `newPanel: true` in `printRows`' call to `runPrint` fixes both.
+
 ## Open questions for dad
 
 - The TXFR report: does he still use it, and how does he set it up (screenshots of its Customize tabs, like the others)?
