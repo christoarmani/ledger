@@ -20,7 +20,7 @@ W6-14 to W6-16. Windows gets these without code changes. Check them only:
 | W6-1 | **An empty file, or another app's database, is refused** ("not a Ledger file"). Before, a 0-byte `.ldg` opened as a new, empty ledger. | Make an empty `Test.ldg` in Explorer, File > Open: a message, and the file stays 0 bytes. |
 | W6-2 | **Amounts over 10 trillion dollars are refused**, typed or saved. Before, one such typo made every balance fail. | Type 99,999,999,999,999 as a payment and save: refused. The balances still show. |
 | W6-3 | **Import Statement opens much faster on a big file** (500 lines on 60,000 entries: 1.4 s before, 0.06 s now, on the Mac). | Import a long statement: the same payees and categories are filled in as before. |
-| W6-4 | **Un-Mark All is faster** (10,000 ticks: 0.65 s before, 0.08 s now, on the Mac). | Reconcile, Mark All, Un-Mark All, Cancel: every entry is as it was. |
+| W6-4 | **Unmark All is faster** (10,000 ticks: 0.65 s before, 0.08 s now, on the Mac). | Reconcile, Mark All, Unmark All, Cancel: every entry is as it was. |
 | W6-5 | **`ExportCsv` refuses the open file's own path**, as `BackupTo` does. Windows already asks for another name (`MainWindow.xaml.cs`, `Export_Click`); keep that. | Nothing to see. |
 | W6-6 | **`EditPayee` keeps the split mark** when it is given no category or transfer. | Edit a split payee's amount: Payees still says --Split--. |
 | W6-7 | **Saving stops when another program replaced the open file.** Windows should refuse the replacing itself, so this should never show there. | With `Test.ldg` open, try to copy another file over it in Explorer: Windows refuses. |
@@ -70,6 +70,26 @@ The bindings need a rebuild: `StatementPreview` has a new field, `MostlyRefunds`
 | W6-30 | Import Statement (`LedgerKit/Statement.cs`, `Status` and `CanAdd`; `StatementWindow.cs:319, 327, 336`) | LX2. A transfer ("[Checking]") or an unknown name typed as the category counts as filled in, and Add then refuses it. A line can't be a transfer (payments are handled at Reconcile). Status and Add should ask what `Add()` asks: is there a category by that name (`Names.Parse`, no `[`)? If not: "Needs category" and Add stays off; the message Add gave is the tooltip. Mac: `category(_:)`. | Type `[Checking]`, then "Nope", then "food": only the last turns Add on. |
 | W6-31 | `MainWindow.xaml.cs:251`, `PickNewFile` | LX1. The suggested name can be a ledger that is there already ("Sam" with Sam.ldg in the folder). Suggest the first free one: "Sam", "Sam 2", "Sam 3". The message for an existing file stays. Mac: `AppModel.freeName`. | With Sam.ldg in the folder, Create New File suggests "Sam 2". |
 
-Not decided yet, so not a step: LE1, deleting one side of a split transfer.
+## 4. Chris's approvals of 2026-12-24
+
+The bindings need a rebuild: there is a new call, `PayeesTotal`, and a new error, `EntryDeleted` ("This entry was deleted.").
+Where the core said "not found" for an entry it now gives that one; accounts, payees and schedules still give `NotFound`.
+
+| # | Where | What | Check |
+|---|---|---|---|
+| W6-32 | `ReconcileView.xaml.cs:126, 163, 225` | AW-L1. The button says "Unmark All" instead of "Un-Mark All" (also the comment). The error title "Couldn't un-mark all" follows: "Couldn't unmark all". | Reconcile, Mark All: the button says Unmark All. |
+| W6-33 | `ReconcileView.xaml.cs:147` | LC-3, with W6-9. Space skips an entry that was deleted meanwhile without a word (`catch (LedgerException.EntryDeleted)` inside the loop) and ticks the rest; another error is shown after the rest. Mac: `Reconcile.swift`. | Select three entries in Reconcile, delete one of them in the register, Space: the other two are ticked, no message. |
+| W6-34 | `MainWindow.xaml.cs:941`, `Undo_Click`, and the Ctrl+Z key | LC-4. Check first what Windows does: with an empty new row open, delete another entry, then press Ctrl+Z without typing. It should bring the entry back. Once something is typed in the row, Ctrl+Z undoes the typing. The new row opens as it does now. Mac: `AppModel.undoesTyping`. | As described, then again with a letter typed first. |
+| W6-35 | `DashboardView.cs:477` | LC-5. Income & Expense with Last 6 or 12 Months: when every bar is 0 and there is no entry before this month (`DashboardTransactions("1900-01-01", last day of last month, accounts, false)` is empty), show this month as the only bar. From the first earlier entry on, the bars end last month as before. Mac: `Period.incomeBars` in `Format.swift`, tested in `Checks/main.swift`. | A new test file with entries in this month only: one bar. Add an entry dated last month: bars up to last month. |
+| W6-36 | `DashboardView.cs:249` | LC-6. "X of Y" on Top Spending Payees: use `File.PayeesTotal(f, t, a)` instead of the sum of `SpendingByCategory`. Refunds are left out of it, so X is never above Y. | A payee with a refund bigger than its spending: X is at most Y. |
+| W6-37 | `AccountView.xaml:76, 78`; `EditRow.xaml:24, 28` | LC-7. In a credit card account the column "Payment" is called "Charge" and "Deposit" is called "Payment": the heads, the edit row's placeholders and `AutomationProperties.Name`, and any other name a screen reader gives the amounts. Bank accounts and Scheduled stay. No amount moves. The Quicken import's "1 category" is right on Windows already (`ImportCheck.cs:73`). Mac: `AmountNames`. | Open a card, then Checking. |
+
+Windows gets these from the shared core. Check them only:
+
+| # | What changed in the core | Check on the PC |
+|---|---|---|
+| W6-38 | LE1. **Delete and Void are refused from one side of a split transfer**: "This is part of a split transfer. Edit it from the split in the other account (entry dated 2026-12-08)." It comes before the question about a reconciled entry. Unvoid still works from either side. | A split entry in Checking with a line to Savings: in Savings, Delete and Void both show the message and change nothing. From Checking both work. |
+| W6-39 | LC-6. **A credit card with a balance in your favor counts under Assets**, not Liabilities, while it lasts. Net Worth is the same. | A card with a payment bigger than its charges: green, Liabilities doesn't show it. |
+| W6-40 | ID-1. **Import Statement also skips "PAYMENT THANK YOU"** without the dash. | A statement with that line: "1 payment skipped". |
 
 Not steps yet: anything in the plan page marked **PC** under "Needs your call".
