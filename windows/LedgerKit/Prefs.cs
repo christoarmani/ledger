@@ -34,6 +34,10 @@ public sealed class Prefs
     /// The last Reconcile window closed, for the next one (Chris, 2026-12-06).
     public WindowPlace? ReconcileWindow { get; set; }
     public WindowPlace? StatementWindow { get; set; }
+    /// The Reports window, and Itemized Categories' dates and last category (0 = none), kept so it reopens on them, as on the Mac.
+    public WindowPlace? ReportsWindow { get; set; }
+    public Period ReportsPeriod { get; set; } = Period.LastYear;
+    public long ReportsCategory { get; set; }
     /// Manage: the Hidden section of Categories and the Paused section of Scheduled are open (Chris, 2026-12-04).
     public bool HiddenCategoriesOpen { get; set; } = true;
     public bool PausedSchedulesOpen { get; set; } = true;

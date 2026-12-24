@@ -24,6 +24,7 @@ pub fn core_version() -> String {
 
 use crate::categories::{CategoryFilter, CategoryRow};
 use crate::dashboard::{BalancePoint, CategorySpend, DashTxn, MonthFlow, PayeeSpend};
+use crate::reports::CategoryReport;
 use crate::import::ImportReport;
 use crate::payees::Payee;
 use crate::reconcile::{ReconcileSession, ReconcileStatus, StatementCategories, StatementLine};
@@ -111,6 +112,13 @@ impl LedgerFile {
     }
     pub fn ending_balance(&self, account_id: i64) -> Result<i64, Error> {
         self.l().ending_balance(account_id)
+    }
+    pub fn balance_as_of(&self, account_id: i64, date: NaiveDate) -> Result<i64, Error> {
+        self.l().balance_as_of(account_id, date)
+    }
+    // reports (see reports.rs); an empty `accounts` means every account
+    pub fn category_report(&self, category_id: i64, from: NaiveDate, to: NaiveDate, accounts: Vec<i64>) -> Result<CategoryReport, Error> {
+        self.l().category_report(category_id, from, to, &accounts)
     }
     pub fn net_worth(&self) -> Result<i64, Error> {
         self.l().net_worth()

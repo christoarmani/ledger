@@ -71,6 +71,9 @@ struct LedgerApp: App {
             .frame(minWidth: 640, minHeight: 420)
             .navigationTitle(model.fileName)
             .opensImportWindow(model: model)
+            #if DEBUG
+            .modifier(DebugOpensReports())
+            #endif
             .onAppear { delegate.model = model }
             .onChange(of: appearance, initial: true) { appearance.apply() }
             .restoreConfirmation(model: model, path: $restoreAsk)
@@ -134,6 +137,7 @@ struct LedgerApp: App {
             }
             CommandMenu("Account") { AccountMenu(typing: model.typing) }
             CommandMenu("Manage") { ManageMenu(model: model) }
+            CommandMenu("Reports") { ReportsMenu(model: model) }
             CommandGroup(replacing: .undoRedo) {
                 // Named after the change in the file, greyed when there is none. While typing it may undo the typing, so it is plain "Undo".
                 Button(model.undoesTyping || model.undoLabel?.isEmpty != false ? "Undo" : "Undo \(model.undoLabel ?? "")") {
@@ -182,6 +186,25 @@ struct LedgerApp: App {
         .defaultSize(width: 1170, height: 600)  // Chris's pick (2026-12-04); also wide enough for Scheduled's columns
         .restorationBehavior(.disabled)  // launch opens only the main window (Chris, 2026-12-04)
         .commandsRemoved()  // opens from the Manage menu, not the Window menu
+
+        // Itemized Categories and Account Balances: one window like Manage, opened from the Reports menu.
+        Window("Reports", id: "reports") {
+            Group {
+                if let file = model.file {
+                    ReportsView(model: model).id(ObjectIdentifier(file))
+                } else {
+                    ContentUnavailableView("No File Open", systemImage: "doc", description: Text("Open a file in the main window."))
+                }
+            }
+            .id(dateStyle)
+            .font(TextSize.body(textSize))
+            .frame(minWidth: 760, minHeight: 420)
+            .modelAlert(model, window: "reports")
+        }
+        .windowToolbarStyle(.unifiedCompact)
+        .defaultSize(width: 1100, height: 700)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
 
         WindowGroup("Reconcile", id: "reconcile", for: Int64.self) { $accountId in
             if let accountId { ReconcileWindow(model: model, accountId: accountId).id(dateStyle).font(TextSize.body(textSize)).modelAlert(model, window: "reconcile") }

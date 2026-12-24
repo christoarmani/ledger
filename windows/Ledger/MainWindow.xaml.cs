@@ -482,6 +482,7 @@ public sealed partial class MainWindow : Window
         UpdateMenus();
         if (_file is null) return;
         if (reloadManage) _manage?.Reload();
+        _reports?.Reload();
         // Reconcile windows read the reconcile again (Undo, an edit in the register), except the one the change came from,
         // which keeps its scroll place and selection.
         foreach (var w in _reconciles.Values.ToList()) if (w != from) w.Reload(_file.Accounts().FirstOrDefault(a => a.Id == w.AccountId)?.Name);
@@ -657,10 +658,30 @@ public sealed partial class MainWindow : Window
         var m = _manage;
         _manage = null;
         m?.Close();
+        var r = _reports;
+        _reports = null;
+        r?.Close();
         foreach (var w in _reconciles.Values.ToList()) w.Close();
         _reconciles.Clear();
         foreach (var w in _statements.Values.ToList()) w.Close();
         _statements.Clear();
+    }
+
+    // ---- Reports window ----
+
+    ReportsWindow? _reports;
+
+    /// From the Reports menu: the one Reports window, at a report. It closes with the file, like Manage.
+    void Reports_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file is not { } file) return;
+        if (_reports is null)
+        {
+            _reports = new ReportsWindow(file, () => Undo_Click(this, new RoutedEventArgs()), Root.RasterizationScale);
+            var opened = _reports;
+            opened.Closed += (_, _) => { if (_reports == opened) _reports = null; };
+        }
+        _reports.Open((string)((FrameworkElement)sender).Tag);
     }
 
     // ---- Import Statement windows ----
@@ -930,6 +951,7 @@ public sealed partial class MainWindow : Window
     void UpdateMenus()
     {
         ManageScheduledItem.IsEnabled = ManagePayeesItem.IsEnabled = ManageCategoriesItem.IsEnabled = _file is not null;
+        ReportCategoriesItem.IsEnabled = ReportBalancesItem.IsEnabled = _file is not null;
         NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
         // Only with a card's register on screen.
@@ -986,7 +1008,7 @@ public sealed partial class MainWindow : Window
     bool QuestionOpen()
     {
         if (!Dialog.IsOpen) return false;
-        IEnumerable<ExtraWindow?> others = [_manage, .. _reconciles.Values, .. _statements.Values];
+        IEnumerable<ExtraWindow?> others = [_manage, _reports, .. _reconciles.Values, .. _statements.Values];
         if (others.FirstOrDefault(w => w?.Content?.XamlRoot is { } r && r == Dialog.OpenIn) is { } owner) owner.BringToFront();
         else BringToFront();
         return true;
@@ -1072,6 +1094,7 @@ public sealed partial class MainWindow : Window
         Cols.Use(size);
         SetMinimumSize();
         _manage?.Rebuild();
+        _reports?.Rebuild();
         foreach (var w in _reconciles.Values) w.Rebuild();
         foreach (var w in _statements.Values) w.Resize();
         if (_shown is not { } tag || Main.Content is SettingsView) return;
