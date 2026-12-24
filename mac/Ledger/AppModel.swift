@@ -369,7 +369,8 @@ final class AppModel {
         switch e {
         case .AlreadyOpen(let m), .TooNew(let m), .Reconciled(let m), .NotFound(let m), .EntryDeleted(let m), .Invalid(let m),
              .NothingToUndo(let m), .Db(let m), .Io(let m):
-            return m
+            // The core doesn't know Settings > Date format: its one message with a date (a split transfer's) gets it here.
+            return m.replacing(/\(entry dated (\d{4}-\d\d-\d\d)\)/) { "(entry dated \(Format.date(String($0.1))))" }
         }
     }
 }

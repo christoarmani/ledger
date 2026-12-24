@@ -63,6 +63,10 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     let card = RegisterState(accountId: savings)
     try card.load(file)
     check(card.names.out == "Charge" && card.names.in == "Payment", "card columns")
+    let blank = RegisterState(accountId: savings)
+    try blank.load(file)
+    blank.beginNew()
+    check(message(blank.input()) == "Enter a charge or payment amount. Use 0.00 for an entry with no amount.", "no amount on a card")
     card.beginNew()
     card.draft.payee = "Half typed"
     try file.undo()
@@ -76,6 +80,21 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
                                                        splits: [SplitInput(categoryId: food, transferAccountId: nil, amountCents: -100, memo: "")]))
     try file.deleteTransaction(id: gone, allowReconciled: false)
     check(try file.undoLabel() == AppModel.deletedEntry, "Undo's name for a deleted entry, which AppModel looks for")
+
+    // The core's message about one side of a split transfer, with its date as chosen in Settings.
+    _ = try file.addTransaction(input: TxnInput(accountId: checking, date: "2026-12-08", chkNo: "", payee: "Bank", memo: "", cleared: .none,
+                                                splits: [SplitInput(categoryId: nil, transferAccountId: savings, amountCents: -100, memo: ""),
+                                                         SplitInput(categoryId: food, transferAccountId: nil, amountCents: -100, memo: "")]))
+    let side = try file.registerLines(accountId: savings)[0].id
+    for (style, shown) in [(DateStyle.short, "12/8/2026"), (.padded, "12/08/2026"), (.yearFirst, "2026/12/08")] {
+        UserDefaults.standard.set(style.rawValue, forKey: DateStyle.key)
+        do { try file.deleteTransaction(id: side, allowReconciled: false); check(false, "one side of a split transfer deleted") } catch {
+            let m = AppModel.message(error)
+            check(m == "This is part of a split transfer. Edit it from the split in the other account (entry dated \(shown)).", "split transfer message: \(m)")
+        }
+    }
+    UserDefaults.standard.removeObject(forKey: DateStyle.key)
+    try file.undo()
 
     // The keyboard goes to the row asked for, else the selected one, else the newest; an open row gets it itself.
     let two = try [("2026-01-01", "Older"), ("2026-01-02", "Newer")].map { d, p in
@@ -100,7 +119,7 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     // What can't be saved says why.
     reg.beginNew()
     reg.draft.payee = "Corner Market"
-    check(message(reg.input())?.hasPrefix("Enter a payment") == true, "no amount")
+    check(message(reg.input()) == "Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", "no amount")
     reg.draft.payment = "12.5x"
     check(message(reg.input())?.hasPrefix("Enter the amount as a number") == true, "bad amount")
     reg.draft.payment = "12.50"; reg.draft.category = "nope"
