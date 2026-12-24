@@ -54,6 +54,20 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     reg.draft.date = "1/2/2026"
     check(!reg.isUntouchedNew && reg.isBlankNew, "a typed date")
     reg.draft = reg.original
+    check(!reg.isUntouchedNew, "typed and cleared: ⌘Z stays with the typing")
+    try reg.load(file)
+    check(reg.isUntouchedNew, "a change to the file starts afresh")
+    // The amount columns follow the account's type, under an open row too.
+    check(reg.names.out == "Payment" && reg.names.in == "Deposit", "bank columns")
+    try file.setAccountKind(ids: [savings], kind: .credit)
+    let card = RegisterState(accountId: savings)
+    try card.load(file)
+    check(card.names.out == "Charge" && card.names.in == "Payment", "card columns")
+    card.beginNew()
+    card.draft.payee = "Half typed"
+    try file.undo()
+    try card.load(file)
+    check(card.names.in == "Deposit" && card.draft.payee == "Half typed", "a bank account again, the open row kept")
     var closed = false
     reg.close(ask: { check(false, "asked about a blank row"); return .cancel }, save: { _ in }, then: { closed = true })
     check(closed && reg.editing == nil, "blank row closes")

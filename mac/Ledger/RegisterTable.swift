@@ -16,14 +16,15 @@ final class RegisterNSTable: NSTableView {
 /// The table's own header, showing RegisterHeader's labels, so it sits in the scroll view like a stock table header.
 final class RegisterHeaderView: NSTableHeaderView {
     private let host: NSHostingView<RegisterHeader>
-    init(showsChk: Bool, names: AmountNames) {
-        host = NSHostingView(rootView: RegisterHeader(showsChk: showsChk, names: names))
+    init(showsChk: Bool) {
+        host = NSHostingView(rootView: RegisterHeader(showsChk: showsChk))
         super.init(frame: .zero)
         host.autoresizingMask = [.width, .height]
         addSubview(host)
         self.frame.size.height = host.fittingSize.height
     }
     required init?(coder: NSCoder) { fatalError() }
+    func show(_ names: AmountNames) { host.rootView.names = names }
     override func layout() { super.layout(); host.frame = bounds }
     override func draw(_ dirtyRect: NSRect) {}
 }
@@ -45,7 +46,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = RegisterNSTable()
-        table.headerView = RegisterHeaderView(showsChk: reg.showsChk, names: reg.names)
+        table.headerView = RegisterHeaderView(showsChk: reg.showsChk)
         table.cornerView = nil  // the stock header tile over the scroll bar, which our see-through header showed as a box
         table.usesAutomaticRowHeights = false
         table.rowHeight = Self.rowHeight
@@ -84,6 +85,7 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
         c.parent = self
         guard let table = c.table, c.shownVersion != version else { return }
         c.shownVersion = version
+        (table.headerView as? RegisterHeaderView)?.show(reg.names)
         let before = (index: c.editingIndex, opened: c.shownOpened, rows: table.numberOfRows)
         c.editingIndex = c.findEditingIndex()
         c.shownOpened = reg.opened

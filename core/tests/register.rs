@@ -133,10 +133,9 @@ fn split_with_two_transfer_lines() {
     t.l.edit_transaction(id, &input, false).unwrap();
     assert!(t.l.register(t.sav).unwrap().is_empty());
     assert_eq!(t.l.ending_balance(t.sav2).unwrap(), 15_000);
-    // Deleting the mirror side deletes the whole group.
-    let m = mirror_txn(&t.l, id, 0);
-    t.l.delete_transaction(m.id, false).unwrap();
-    assert!(t.l.register(t.chk).unwrap().is_empty());
+    // Deleting the split deletes the whole group (from the mirror side it is refused, below).
+    t.l.delete_transaction(id, false).unwrap();
+    assert!(t.l.register(t.sav2).unwrap().is_empty());
 }
 
 #[test]

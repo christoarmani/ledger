@@ -130,9 +130,8 @@ struct MainView: View {
                 if selection == dashboardTag, model.file != nil {
                     DashboardView(model: model).navigationTitle("Dashboard")
                 } else if let a = model.accounts.first(where: { $0.id == selection }) {
-                    RegisterView(model: model, reg: RegisterState(accountId: a.id, showsChk: a.kind.hasChecks, names: a.kind == .credit ? .card : .bank),
-                                 canTransfer: canTransfer) { transfer = true }
-                        .id("\(a.id) \(a.kind.hasChecks) \(a.kind == .credit)")  // a new type in Edit Account can change the columns
+                    RegisterView(model: model, reg: RegisterState(accountId: a.id, showsChk: a.kind.hasChecks), canTransfer: canTransfer) { transfer = true }
+                        .id("\(a.id) \(a.kind.hasChecks)")  // a new type in Edit Account can add or take away Chk #
                         .navigationTitle(a.name)
                 } else {
                     ContentUnavailableView("No Account Selected", systemImage: "building.columns",

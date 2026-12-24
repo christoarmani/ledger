@@ -26,7 +26,9 @@ final class RegisterState {
     /// The entry selected in the table, which the Account menu acts on (N18).
     var selected: Int64?
     var editing: Int64?
-    var draft = Draft()
+    var draft = Draft() { didSet { if draft != original { typedIn = true } } }
+    /// Something was typed in the open row, even if it was undone or cleared since.
+    @ObservationIgnored private var typedIn = false
     /// The draft as the row was opened.
     private(set) var original = Draft()
     /// The filter text the register on screen was filtered by.
@@ -40,14 +42,10 @@ final class RegisterState {
 
     /// Chk # shows only for checking and cash (AccountKind.hasChecks).
     let showsChk: Bool
-    /// The amount columns' names.
-    let names: AmountNames
+    /// The amount columns' names, read with the rows: a new type in Edit Account can change them under an open row.
+    private(set) var names = AmountNames.bank
 
-    init(accountId: Int64, showsChk: Bool = true, names: AmountNames = .bank) {
-        self.accountId = accountId
-        self.showsChk = showsChk
-        self.names = names
-    }
+    init(accountId: Int64, showsChk: Bool = true) { self.accountId = accountId; self.showsChk = showsChk }
 
     func load(_ file: LedgerFile) throws {
         self.file = file
@@ -56,6 +54,8 @@ final class RegisterState {
         payeeNames = try file.payees(search: "").map(\.name)
         boxNames = try BoxNames(file, account: accountId)
         nextCheck = try file.nextCheckNumber(accountId: accountId)
+        names = try file.accounts().isCard(accountId) ? .card : .bank
+        if draft == original { typedIn = false }  // a change to the file starts ⌘Z afresh
         if let id = editing, id != Self.newRow {
             if let line = rows.first(where: { $0.id == id }) {
                 // Untouched, it follows a change made elsewhere (a tick, a payee merge), so Enter can't save the old state over it.
@@ -123,6 +123,7 @@ final class RegisterState {
         draft = Draft()
         draft.date = Self.lastNewDate.map(Format.date) ?? Format.today()
         original = draft
+        typedIn = false
         editing = Self.newRow
         opened += 1
         version += 1
@@ -157,8 +158,8 @@ final class RegisterState {
             && draft.category.isEmpty && draft.memo.isEmpty && draft.chk.isEmpty
     }
 
-    /// True for a new row still as it opened.
-    var isUntouchedNew: Bool { editing == Self.newRow && draft == original }
+    /// True for a new row nobody has typed in, not even a date.
+    var isUntouchedNew: Bool { editing == Self.newRow && !typedIn }
 
     /// True when closing the row would lose something.
     var isChanged: Bool { editing != nil && !isBlankNew && (editing == Self.newRow || draft != original) }

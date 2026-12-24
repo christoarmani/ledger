@@ -95,8 +95,8 @@ fn reads_both_layouts() {
     let p = read_card_csv("Date,Description,Amount\n10/01/2026,AUTOPAY PAYMENT - THANK YOU,-9.00\n10/01/2026,ONLINE PAYMENT - THANK YOU,-9.00\n").unwrap();
     assert!(p.iter().all(|r| r.is_payment), "Amex's other payment wordings");
     // Without the dash too (Chris, 2026-12-24), at the end of the name only.
-    let p = read_card_csv("Date,Description,Amount\n10/01/2026,Payment Thank You,-9.00\n10/01/2026,PAYMENT  THANK YOU,-9.00\n10/02/2026,PAYMENT THANK YOU CARDS,9.00\n").unwrap();
-    assert_eq!(p.iter().map(|r| r.is_payment).collect::<Vec<_>>(), [true, true, false]);
+    let p = read_card_csv("Date,Description,Amount\n10/01/2026,Payment Thank You,-9.00\n10/01/2026,PAYMENT  THANK YOU,-9.00\n10/02/2026,PAYMENT THANK YOU CARDS,9.00\n10/02/2026,CITY WATER PAYMENT THANK YOU,45.00\n").unwrap();
+    assert_eq!(p.iter().map(|r| r.is_payment).collect::<Vec<_>>(), [true, true, false, false], "a charge with that name is kept");
     let c1 = read_card_csv("Transaction Date,Posted Date,Card No.,Description,Category,Debit,Credit\n2026-09-01,,0,CAPITAL ONE MOBILE PYMT,Payment/Credit,,9.00\n").unwrap();
     assert!(c1[0].is_payment);
     assert!(matches!(read_card_csv("Name,Total\nx,1"), Err(Error::Invalid(_))));
