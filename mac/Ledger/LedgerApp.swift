@@ -187,7 +187,7 @@ struct LedgerApp: App {
         .restorationBehavior(.disabled)  // launch opens only the main window (Chris, 2026-12-04)
         .commandsRemoved()  // opens from the Manage menu, not the Window menu
 
-        // Itemized Categories and Account Balances: one window like Manage, opened from the Reports menu.
+        // Every report: one window like Manage, opened from the Reports menu.
         Window("Reports", id: "reports") {
             Group {
                 if let file = model.file {

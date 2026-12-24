@@ -591,7 +591,7 @@ private struct HoverAmounts: View {
 }
 
 /// "$6K", "−$2K" on a chart's money axis.
-private func axisMoney(_ d: Double) -> String {
+func axisMoney(_ d: Double) -> String {
     let a = abs(d), sign = d < 0 ? "−" : ""
     return a >= 1000 ? "\(sign)$\(String(format: a.truncatingRemainder(dividingBy: 1000) == 0 ? "%.0f" : "%.1f", a / 1000))K" : "\(sign)$\(Int(a))"
 }
