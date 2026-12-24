@@ -362,11 +362,17 @@ fn add_checks_the_register_again() {
 
 /// Deep hunt 3: another bank's file with Amex's three column names has charges as minus. Every amount came in backwards.
 #[test]
-fn a_file_that_is_mostly_refunds_is_not_an_amex_statement() {
-    let e = read_card_csv("Date,Description,Amount\n12/10/2026,COFFEE,-4.00\n12/11/2026,GAS,-30.00\n12/12/2026,REFUND,5.00\n").unwrap_err();
-    assert!(e.to_string().starts_with("Ledger reads American Express and Capital One statements"), "{e}");
+fn a_file_that_is_mostly_refunds_is_pointed_out() {
+    let f = setup();
+    let ask = |text: &str| f.l.preview_statement_text(f.card, text).unwrap().mostly_refunds;
+    let mostly = "Date,Description,Amount\n12/10/2026,COFFEE,-4.00\n12/11/2026,GAS,-30.00\n12/12/2026,REFUND,5.00\n";
+    assert!(ask(mostly));
+    // Import anyway: the lines are there, as an Amex file has them (Chris, 2026-12-23).
+    let cents: Vec<i64> = f.l.preview_statement_text(f.card, mostly).unwrap().lines.iter().map(|x| x.amount_cents).collect();
+    assert_eq!(cents, [400, 3000, -500]);
     // Payments don't count, and neither does a refund or two among charges.
-    assert_eq!(read_card_csv("Date,Description,Amount\n12/10/2026,COFFEE,4.00\n12/11/2026,GAS,-30.00\n12/12/2026,MOBILE PAYMENT - THANK YOU,-500.00\n").unwrap().len(), 3);
-    assert_eq!(read_card_csv(CAPONE).unwrap().len(), 5, "Capital One says which is which in its own columns");
-    assert_eq!(read_card_csv("Date,Description,Amount\n12/10/2026,SHOP,-12.50\n").unwrap()[0].amount_cents, 1250, "a month with only a refund");
+    assert!(!ask("Date,Description,Amount\n12/10/2026,COFFEE,4.00\n12/11/2026,GAS,-30.00\n12/12/2026,MOBILE PAYMENT - THANK YOU,-500.00\n"));
+    let capital_one = "Transaction Date,Description,Debit,Credit\n2026-12-10,A,,1.00\n2026-12-11,B,,2.00\n2026-12-12,C,,3.00\n";
+    assert!(!ask(capital_one), "Capital One says which is which in its own columns");
+    assert!(!ask("Date,Description,Amount\n12/10/2026,SHOP,-12.50\n"), "a month with only a refund");
 }

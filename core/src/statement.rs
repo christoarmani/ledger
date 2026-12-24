@@ -60,6 +60,9 @@ pub struct StatementPreview {
     pub lines: Vec<ImportLine>,
     pub payments_skipped: u32,
     pub duplicates_skipped: u32,
+    /// Another bank's file with Amex's column names writes charges as minus, so every amount would come in backwards.
+    /// The app asks "Most lines here are refunds. Import anyway?" before showing the lines (Chris, 2026-12-23).
+    pub mostly_refunds: bool,
 }
 
 /// Splits CSV text into records of fields, honouring "quoted, fields", "" inside quotes and line breaks inside quotes
@@ -110,6 +113,11 @@ fn records(text: &str) -> std::result::Result<Vec<(usize, Vec<String>)>, usize> 
 /// Debit, Credit) export, recognised by its header line. Other banks' layouts (Transaction Date with Amount, Date
 /// with Debit and Credit) are refused: their signs differ, so every amount would come in backwards.
 pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
+    Ok(read_card_file(text)?.0)
+}
+
+/// The rows, and whether most of them are refunds in a file with Amex's columns (see `mostly_refunds`).
+fn read_card_file(text: &str) -> Result<(Vec<CardRow>, bool)> {
     let lines = records(text.trim_start_matches('\u{feff}')).or_else(|n| invalid(format!("Line {n} of the statement couldn’t be read.")))?;
     let mut lines = lines.into_iter();
     let not_a_statement = "Ledger reads American Express and Capital One statements saved as CSV. This file isn’t one of those.";
@@ -150,14 +158,9 @@ pub fn read_card_csv(text: &str) -> Result<Vec<CardRow>> {
         let is_payment = up.ends_with("PAYMENT - THANK YOU") || (up.starts_with("CAPITAL ONE") && up.ends_with("PYMT"));
         out.push(CardRow { date: d, bank_name, link_name: tidy_bank_name(get(desc).to_string()), amount_cents: cents, is_payment });
     }
-    // Other banks use the same three column names with charges as minus (Amex: plus). A statement that is mostly
-    // refunds is taken for one of those: every amount would come in backwards. One or two lines are too few to
-    // tell by: a month with nothing but a refund is a real statement.
+    // One or two lines are too few to tell by: a month with nothing but a refund is a real statement.
     let (credits, all) = out.iter().filter(|r| !r.is_payment).fold((0, 0), |(c, n), r| (c + usize::from(r.amount_cents > 0), n + 1));
-    if amount.is_some() && all >= 3 && credits * 2 > all {
-        return invalid(not_a_statement);
-    }
-    Ok(out)
+    Ok((out, amount.is_some() && all >= 3 && credits * 2 > all))
 }
 
 /// The name a bank name's link is saved under: capitals, padding squeezed, the network prefix (AplPay, TST*, DD *,
@@ -333,10 +336,10 @@ impl Ledger {
 
     pub fn preview_statement_text(&self, account_id: i64, text: &str) -> Result<StatementPreview> {
         self.account(account_id)?;
-        let rows = read_card_csv(text)?;
+        let (rows, mostly_refunds) = read_card_file(text)?;
         let payees: Vec<String> = self.payees("")?.into_iter().map(|p| p.name).collect();
         let mut seen: HashMap<(NaiveDate, String, i64), i64> = HashMap::new();
-        let mut out = StatementPreview { lines: vec![], payments_skipped: 0, duplicates_skipped: 0 };
+        let mut out = StatementPreview { lines: vec![], payments_skipped: 0, duplicates_skipped: 0, mostly_refunds };
         for r in rows {
             if r.is_payment {
                 out.payments_skipped += 1;

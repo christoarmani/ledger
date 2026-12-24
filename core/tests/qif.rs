@@ -63,7 +63,7 @@ fn categories_memorized_unknowns() {
     let ign: Vec<_> = f.ignored_fields.iter().map(|(k, v)| (k.as_str(), *v)).collect();
     assert_eq!(ign, [("Account:L", 1), ("Type:Bank:A", 2), ("Type:Cat:T", 1)]);
     assert_eq!(f.warnings.len(), 1, "{:?}", f.warnings);
-    assert!(f.warnings[0].contains("differ"));
+    assert!(f.warnings[0].contains(": The two amounts differ ("), "{:?}", f.warnings);
 }
 
 #[test]
@@ -136,4 +136,25 @@ fn garbage_is_not_fatal() {
     assert_eq!(f.unknown_sections["Type:Weird"], 1);
     assert_eq!(f.ignored_fields["Type:Bank:Z"], 1);
     assert_eq!(f.warnings.len(), 4);
+}
+
+/// The lines a person reads after an import, in the words Chris approved (2026-12-23).
+#[test]
+fn warnings_are_plain_english() {
+    let f = qif::parse(
+        b"!Type:Bank\nD13/45/20\nT1\n^\nD1/1'26\nT12x.50\n^\nD1/2'26\nT1,012.50\nU12.00\n!Account\nTBank\n^\n!Type:Memorized\nPShop\n^\n",
+    );
+    assert_eq!(
+        f.warnings,
+        [
+            "Line 2: The date \u{201c}13/45/20\u{201d} can\u{2019}t be read.",
+            "Line 2: This entry has no valid date, so it was left out.",
+            "Line 6: The amount \u{201c}12x.50\u{201d} can\u{2019}t be read, so it was entered as 0.",
+            "Line 5: This entry comes before any account, so it went into \u{201c}Unnamed Account\u{201d}.",
+            "Line 11: This entry isn\u{2019}t closed properly in the file.",
+            "Line 8: The two amounts differ (1,012.50 and 12.00). Ledger used 1,012.50.",
+            "Line 12: This account has no name.",
+            "Line 15: This memorized payee has no type.",
+        ]
+    );
 }

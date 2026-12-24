@@ -127,7 +127,7 @@ impl Parser {
             match code {
                 '!' => {
                     if !rec.is_empty() {
-                        self.warn(lineno, "record not terminated by ^ before header");
+                        self.warn(lineno, "This entry isn’t closed properly in the file.");
                         self.record(std::mem::take(&mut rec));
                     }
                     self.set_header(line[1..].trim());
@@ -142,8 +142,9 @@ impl Parser {
         self.out
     }
 
+    /// Shown to the user after the import, in Chris's words (2026-12-23).
     fn warn(&mut self, line: usize, msg: &str) {
-        self.out.warnings.push(format!("line {line}: {msg}"));
+        self.out.warnings.push(format!("Line {line}: {msg}"));
     }
 
     fn ignore(&mut self, code: char) {
@@ -185,7 +186,7 @@ impl Parser {
         }
         let Some(name) = name else {
             // Its entries aren't the account before it's: they get an account without a name.
-            self.warn(first, "account without a name");
+            self.warn(first, "This account has no name.");
             self.current = None;
             return;
         };
@@ -240,7 +241,7 @@ impl Parser {
             }
         }
         if m.kind.is_empty() {
-            self.warn(first, "memorized record without K code");
+            self.warn(first, "This memorized payee has no type.");
         }
         self.out.memorized.push(m);
     }
@@ -263,7 +264,7 @@ impl Parser {
             match c {
                 'D' => match parse_date(v) {
                     Some(d) => date = Some(d),
-                    None => self.warn(line, &format!("bad date {v:?}")),
+                    None => self.warn(line, &format!("The date “{}” can’t be read.", v.trim())),
                 },
                 'T' => t = Some(self.amount(v, line)),
                 'U' => u = Some(self.amount(v, line)),
@@ -291,13 +292,13 @@ impl Parser {
             }
         }
         let Some(date) = date else {
-            self.warn(first, "transaction without a valid date skipped");
+            self.warn(first, "This entry has no valid date, so it was left out.");
             return;
         };
         x.date = date;
         x.amount_cents = match (t, u) {
             (Some(t), Some(u)) if t != u => {
-                self.warn(first, &format!("T {t} and U {u} differ; using T"));
+                self.warn(first, &format!("The two amounts differ ({} and {}). Ledger used {}.", crate::Money(t), crate::Money(u), crate::Money(t)));
                 t
             }
             (Some(t), _) => t,
@@ -313,13 +314,13 @@ impl Parser {
         let idx = match self.current {
             Some(i) => i,
             None => {
-                self.warn(first, "transaction before any !Account; using an unnamed account");
                 let kind = AccountKind::from_qif(self.header.trim_start_matches("Type:"));
                 // Its own name: the import tells accounts apart by it.
                 let name = (1..)
                     .map(|n| if n == 1 { "Unnamed Account".to_string() } else { format!("Unnamed Account {n}") })
                     .find(|n| self.out.accounts.iter().all(|a| a.name != *n))
                     .expect("endless");
+                self.warn(first, &format!("This entry comes before any account, so it went into “{name}”."));
                 self.out.accounts.push(QifAccount { name, kind, transactions: vec![] });
                 let i = self.out.accounts.len() - 1;
                 self.current = Some(i);
@@ -336,7 +337,7 @@ impl Parser {
 
     fn amount(&mut self, v: &str, line: usize) -> i64 {
         crate::Money::parse(v).map(|m| m.0).unwrap_or_else(|| {
-            self.warn(line, &format!("bad amount {v:?}, using 0"));
+            self.warn(line, &format!("The amount “{}” can’t be read, so it was entered as 0.", v.trim()));
             0
         })
     }
@@ -457,6 +458,6 @@ mod tests {
     fn an_account_without_a_name_keeps_its_entries_out_of_the_one_before() {
         let f = parse(b"!Account\nNA\nTBank\n^\n!Type:Bank\nD1/5'26\nT1.00\n^\n!Account\nTBank\n^\n!Type:Bank\nD1/6'26\nT2.00\n^\n!Account\nTOth L\n^\n!Type:Oth L\nD1/6'26\nT2.00\n^\n");
         assert_eq!(f.accounts.iter().map(|a| (a.name.as_str(), a.transactions.len())).collect::<Vec<_>>(), [("A", 1), ("Unnamed Account", 1), ("Unnamed Account 2", 1)]);
-        assert!(f.warnings.iter().any(|w| w.contains("account without a name")), "{:?}", f.warnings);
+        assert!(f.warnings.iter().any(|w| w.contains("This account has no name")), "{:?}", f.warnings);
     }
 }
