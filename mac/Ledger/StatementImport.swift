@@ -67,7 +67,9 @@ struct StatementImportWindow: View {
     private var included: [Row] { rows.filter(\.included) }
     /// Why Add is dimmed when nothing was left to tick (Chris, 2026-12-23).
     private var allInRegister: Bool { !rows.isEmpty && rows.allSatisfy { $0.line.inRegister && !$0.included } }
-    private var ready: Bool { !included.isEmpty && included.allSatisfy { !$0.payee.trimmed.isEmpty && !$0.category.trimmed.isEmpty } }
+    private var ready: Bool { !included.isEmpty && included.allSatisfy { !$0.payee.trimmed.isEmpty && category($0) != nil } }
+    /// The line's category; nil when there is none by that name. A line can't be a transfer.
+    private func category(_ r: Row) -> Int64? { categoryIds[r.category.trimmed.lowercased()] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -153,8 +155,9 @@ struct StatementImportWindow: View {
             if r.line.inRegister { Text("Already in register").foregroundStyle(.secondary) }
         } else if r.payee.trimmed.isEmpty {
             Text("Needs payee").foregroundStyle(.orange)
-        } else if r.category.trimmed.isEmpty {
+        } else if category(r) == nil {
             Text("Needs category").foregroundStyle(.orange)
+                .help(r.category.trimmed.isEmpty ? "" : "There’s no category named \(r.category.trimmed).")
         } else if !payeeNames.contains(where: { $0.caseInsensitiveCompare(r.payee.trimmed) == .orderedSame }) {
             Text("New payee").foregroundStyle(.secondary)
         } else if r.line.matched == .suggested && r.payee == r.line.payee {
@@ -231,7 +234,7 @@ struct StatementImportWindow: View {
     private func add() {
         var lines: [ImportLine] = []
         for r in included {
-            guard let cat = categoryIds[r.category.trimmed.lowercased()] else { error = "There’s no category named \(r.category.trimmed)."; return }
+            guard let cat = category(r) else { error = "There’s no category named \(r.category.trimmed)."; return }
             var l = r.line
             l.payee = r.payee.trimmed
             l.categoryId = cat
