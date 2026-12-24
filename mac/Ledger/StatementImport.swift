@@ -60,9 +60,13 @@ struct StatementImportWindow: View {
     /// A payee or category was changed, so Cancel asks before throwing that away (C3, Chris 2026-12-08).
     @State private var changed = false
     @State private var confirmCancel = false
+    /// Most lines are refunds, so it may be another bank's file with every amount backwards (Chris, 2026-12-23).
+    @State private var asksRefunds = false
 
     private var accountName: String { model.accounts.first { $0.id == request.accountId }?.name ?? "" }
     private var included: [Row] { rows.filter(\.included) }
+    /// Why Add is dimmed when nothing was left to tick (Chris, 2026-12-23).
+    private var allInRegister: Bool { !rows.isEmpty && rows.allSatisfy { $0.line.inRegister && !$0.included } }
     private var ready: Bool { !included.isEmpty && included.allSatisfy { !$0.payee.trimmed.isEmpty && !$0.category.trimmed.isEmpty } }
 
     var body: some View {
@@ -87,7 +91,11 @@ struct StatementImportWindow: View {
             Divider().padding(.top, 12)
             SheetFooter(main: included.isEmpty ? "Add" : "Add \(included.count) \(included.count == 1 ? "Entry" : "Entries")", disabled: !ready,
                         cancel: { if changed { confirmCancel = true } else { dismiss() } }, escCancels: false, action: add) {
-                Text(skippedText).foregroundStyle(.secondary)
+                HStack {
+                    if allInRegister { Text("Every line is already in your register, so there’s nothing to add.") }
+                    Text(skippedText)
+                }
+                .foregroundStyle(.secondary)
             }
         }
         .textControlSize()
@@ -101,6 +109,10 @@ struct StatementImportWindow: View {
             do { try readNames(file) } catch { self.error = AppModel.message(error) }
         }
         .alert(error ?? "", isPresented: Binding(isSet: $error)) {}
+        .alert("Most lines here are refunds. Import anyway?", isPresented: $asksRefunds) {
+            Button("Import") {}
+            Button("Cancel", role: .cancel) { dismiss() }
+        }
         // Once something was changed, the close button is off: Cancel asks first, as in the Quicken import window.
         .windowDismissBehavior(changed ? .disabled : .automatic)
         .confirmationDialog("Discard this import?", isPresented: $confirmCancel) {
@@ -202,6 +214,7 @@ struct StatementImportWindow: View {
             // Lines needing an answer on top, in the statement's order; Known lines with a category and lines left out below (plan, Flow).
             let answered = { (r: Row) in !r.included || r.line.matched == .known && !r.category.isEmpty }
             rows = all.filter { !answered($0) } + all.filter(answered)
+            asksRefunds = p.mostlyRefunds && !rows.isEmpty
         } catch {
             problem = AppModel.message(error)
         }
