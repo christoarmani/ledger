@@ -57,6 +57,9 @@ struct PayeesView: View {
             }
         }
         .task(id: model.revision) { await reload() }
+        .focusedSceneValue(\.manageActions, payees.first { $0.id == selection }.map { p in
+            ManageActions(mergePayee: { merging = Merging(payee: p, into: nil) })
+        })
         .task(id: "\(model.revision) \(search)") {
             // Waits for a pause in typing; the next key cancels this one.
             if !search.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
@@ -314,6 +317,9 @@ struct CategoriesView: View {
             }
         }
         .task(id: "\(model.revision) \(search) \(String(describing: filter))") { reload() }
+        .focusedSceneValue(\.manageActions, rows.first { $0.id == selection }.map { c in
+            ManageActions(categoryHidden: c.hidden, toggleHidden: { toggleHidden(c) })
+        })
         .sheet(isPresented: $creating) { CategorySheet(model: model, category: nil, parents: all.filter { $0.depth < 3 }, parentId: selection) }
         .sheet(item: $editing) { CategorySheet(model: model, category: $0, parents: [], parentId: nil) }
         // The same question as every delete; one in use then asks for its replacement in the sheet.
@@ -350,6 +356,10 @@ struct CategoriesView: View {
         }
     }
 
+    private func toggleHidden(_ c: CategoryRow) {
+        model.run { try $0.editCategory(id: c.id, name: c.name, income: c.kind == "income", description: c.description, hidden: !c.hidden) }
+    }
+
     /// The zero states' button: the same as the toolbar's +.
     private var newButton: some View {
         Button("New Category…") { creating = true }.controlSize(.large)
@@ -372,9 +382,7 @@ struct CategoriesView: View {
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let c = rows.first(where: { ids.contains($0.id) }) {
                 Button("Edit…") { editing = c }
-                Button(c.hidden ? "Unhide" : "Hide") {
-                    model.run { try $0.editCategory(id: c.id, name: c.name, income: c.kind == "income", description: c.description, hidden: !c.hidden) }
-                }
+                Button(c.hidden ? "Unhide" : "Hide") { toggleHidden(c) }
                 Divider()
                 Button("Delete", role: .destructive) { deleting = c }
             }

@@ -188,7 +188,7 @@ struct FilterButton: View {
 }
 
 /// A fixed-width filter field for the Manage window's toolbar (Chris, 2026-12-04: the system search field was too wide
-/// and always sat last). ⌘F puts the cursor in it.
+/// and always sat last). ⌘F puts the cursor in it, by way of the window: SwiftUI's focus doesn't move into a toolbar.
 struct FilterField: View {
     @Binding var text: String
     let prompt: String
@@ -196,7 +196,14 @@ struct FilterField: View {
 
     var body: some View {
         FilterTextField(text: $text, prompt: prompt, isFocused: $isFocused)
-            .background { Button("Filter") { isFocused = true }.keyboardShortcut("f").hidden() }
+            .background { Button("Filter", action: focus).keyboardShortcut("f").hidden() }
+    }
+
+    private func focus() {
+        func field(_ v: NSView) -> NSTextField? { (v as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? v.subviews.lazy.compactMap(field).first }
+        guard let window = NSApp.keyWindow,
+              let box = window.toolbar?.items.lazy.compactMap({ $0.view.flatMap(field) }).first, box.window === window else { return }
+        window.makeFirstResponder(box)
     }
 }
 

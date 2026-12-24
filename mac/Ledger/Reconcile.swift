@@ -212,7 +212,7 @@ struct ReconcileWindow: View {
                     if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
                     Button("Statement Details…") { details = session }.disabled(session == nil)
                     // Turns into Un-Mark All once every entry is ticked, to start over, as on Windows (Dad, 2026-12-15).
-                    Button(allTicked ? "Un-Mark All" : "Mark All") { if allTicked { unmarkAll() } else { markAll() } }
+                    Button(allTicked ? "Un-Mark All" : "Mark All", action: toggleAll)
                 }
                 .fixedSize()
             }
@@ -226,10 +226,7 @@ struct ReconcileWindow: View {
             .padding(.horizontal, 20)
             Divider().padding(.top, 12)
             // 24 between the totals and the buttons, as between the totals, so 1,000,000.00 fits at the minimum width.
-            SheetFooter(main: "Done", cancel: {
-                error = model.tried { try $0.cancelReconcile(accountId: accountId) }
-                if error == nil { dismiss() }
-            }, escCancels: false, other: ("Finish Later", { dismiss() }), gap: 24, action: {
+            SheetFooter(main: "Done", cancel: cancelReconcile, escCancels: false, other: ("Finish Later", { dismiss() }), gap: 24, action: {
                 if status?.differenceCents == 0 { finish(adjust: false) } else { offerAdjustment = true }
             }) {
                 HStack(spacing: 24) {
@@ -249,6 +246,8 @@ struct ReconcileWindow: View {
         .frame(minWidth: 920, minHeight: 480)
         .navigationTitle("Reconcile: \(accountName)")
         .task(id: model.revision) { reload() }
+        .focusedSceneValue(\.reconcileActions, ReconcileActions(
+            allTicked: allTicked, toggleAll: toggleAll, details: session.map { s in { details = s } }, finishLater: dismiss, cancel: cancelReconcile))
         // Closed or another file opened: this window's account and ticks belong to the old file.
         .onChange(of: model.file.map(ObjectIdentifier.init)) { dismiss() }
         .sheet(item: $details) { s in
@@ -347,9 +346,15 @@ struct ReconcileWindow: View {
     }
 
     private func toggle(_ id: Int64) { model.run { try $0.toggleCleared(txnId: id) } }
+    private func toggleAll() { if allTicked { unmarkAll() } else { markAll() } }
     private func markAll() { model.run { try $0.markAll(accountId: accountId) } }
     private func unmarkAll() { model.run { try $0.unmarkAll(accountId: accountId) } }
     private var allTicked: Bool { !items.isEmpty && items.allSatisfy { $0.cleared != .none } }
+
+    private func cancelReconcile() {
+        error = model.tried { try $0.cancelReconcile(accountId: accountId) }
+        if error == nil { dismiss() }
+    }
 
     private func finish(adjust: Bool) {
         let owed = isCredit ? -(session?.endingBalanceCents ?? 0) : 0

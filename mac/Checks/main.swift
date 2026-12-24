@@ -53,6 +53,26 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     reg.close(ask: { check(false, "asked about a blank row"); return .cancel }, save: { _ in }, then: { closed = true })
     check(closed && reg.editing == nil, "blank row closes")
 
+    // The keyboard goes to the row asked for, else the selected one, else the newest; an open row gets it itself.
+    let two = try [("2026-01-01", "Older"), ("2026-01-02", "Newer")].map { d, p in
+        try file.addTransaction(input: TxnInput(accountId: checking, date: d, chkNo: "", payee: p, memo: "", cleared: .none,
+                                                splits: [SplitInput(categoryId: food, transferAccountId: nil, amountCents: -100, memo: "")]))
+    }
+    try reg.load(file)
+    reg.takeKeyboard()
+    check(reg.wantsKeyboard && reg.selected == two[1], "keyboard on the newest")
+    reg.takeKeyboard(on: two[0])
+    reg.takeKeyboard(on: 999_999)
+    check(reg.selected == two[0], "keyboard stays on the selected row when the one asked for is gone")
+    reg.wantsKeyboard = false
+    reg.beginNew()
+    reg.takeKeyboard()
+    check(!reg.wantsKeyboard && reg.focusEdit == 1, "keyboard in the open row")
+    reg.endEdit()
+    for id in two { try file.deleteTransaction(id: id, allowReconciled: false) }
+    reg.selected = nil
+    try reg.load(file)
+
     // What can't be saved says why.
     reg.beginNew()
     reg.draft.payee = "Corner Market"

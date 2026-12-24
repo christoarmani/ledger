@@ -270,6 +270,7 @@ struct RegisterView: View {
             .onChange(of: reg.allAccounts) { filterChanged() }
             .onAppear {
                 model.closeEntry = { close(then: $0) }
+                model.focusRegister = { reg.takeKeyboard() }
                 // Undo could change the saved entry under the open row. A new row isn't touched by it, so it stays open.
                 model.beforeUndo = { if reg.editing == RegisterState.newRow { $0() } else { close(then: $0) } }
             }
@@ -424,8 +425,11 @@ struct RegisterView: View {
         }
     }
 
-    /// Esc.
-    private func cancel() { close {} }
+    /// Esc. The keyboard goes back to the entry in the register; from a new one, to the newest.
+    private func cancel() {
+        let row = reg.editing == RegisterState.newRow ? reg.shown.last?.id : reg.editing
+        close { reg.takeKeyboard(on: row) }
+    }
 
     /// Closes the row being edited, then runs `then`. Asks Save / Don't Save / Cancel first if something was changed.
     private func close(cancelled: () -> Void = {}, then: @escaping () -> Void) {
@@ -498,8 +502,40 @@ struct AccountActions {
     var card: Int64?
 }
 
+/// The account on screen, for the Account menu: what the sidebar's right-click menu does with it.
+struct ShownAccount {
+    let closed: Bool
+    let edit: () -> Void
+    let toggleClosed: () -> Void
+}
+
+/// The buttons of the Reconcile window in front, for the Account menu.
+struct ReconcileActions {
+    let allTicked: Bool
+    let toggleAll: () -> Void
+    /// Nil until the session is loaded.
+    let details: (() -> Void)?
+    let finishLater: () -> Void
+    let cancel: () -> Void
+}
+
+/// The selected payee's or category's right-click actions, for the Manage menu.
+struct ManageActions {
+    var mergePayee: (() -> Void)?
+    var categoryHidden = false
+    var toggleHidden: (() -> Void)?
+}
+
 extension FocusedValues {
     @Entry var accountActions: AccountActions?
+    @Entry var shownAccount: ShownAccount?
+    @Entry var reconcileActions: ReconcileActions?
+    @Entry var manageActions: ManageActions?
+}
+
+/// Not while a sheet or question is open on a window: it comes first.
+@MainActor func unlessAsking(_ action: () -> Void) {
+    if NSApp.windows.contains(where: { $0.attachedSheet != nil }) { NSSound.beep() } else { action() }
 }
 
 /// The Account menu (N18): the register's toolbar actions and its right-click menu, with keys.
@@ -507,12 +543,17 @@ struct AccountMenu: View {
     /// A field of the open row has the cursor.
     let typing: Bool
     @FocusedValue(\.accountActions) private var a
+    @FocusedValue(\.shownAccount) private var shown
+    @FocusedValue(\.reconcileActions) private var r
 
     var body: some View {
         let t = a?.entry
         Button("New Entry") { run { a?.newEntry() } }.keyboardShortcut("n").disabled(a == nil)
         Button("Transfer Money…") { run { a?.transfer?() } }.keyboardShortcut("t").disabled(a?.transfer == nil)
         Button("Reconcile…") { run { a?.reconcile() } }.keyboardShortcut("r").disabled(a == nil)
+        Divider()
+        Button("Edit Account…") { run { shown?.edit() } }.disabled(shown == nil)
+        Button(shown?.closed == true ? "Reopen Account" : "Close Account") { run { shown?.toggleClosed() } }.disabled(shown == nil)
         Divider()
         // Reconciled entries are changed in Reconcile, or from the Clr menu, which asks first.
         Button(t?.cleared == .cleared ? "Mark Uncleared" : "Mark Cleared") {
@@ -524,12 +565,15 @@ struct AccountMenu: View {
         // Not while typing, where ⌘⌫ deletes to the start of the line.
         Button("Delete Entry") { run { if let t { a?.delete(t) } } }
             .keyboardShortcut(.delete).disabled(t == nil || typing)
+        Divider()
+        // The Reconcile window's buttons, which Tab doesn't reach there.
+        Button(r?.allTicked == true ? "Un-Mark All" : "Mark All") { run { r?.toggleAll() } }.disabled(r == nil)
+        Button("Statement Details…") { run { r?.details?() } }.disabled(r?.details == nil)
+        Button("Finish Reconcile Later") { run { r?.finishLater() } }.disabled(r == nil)
+        Button("Cancel Reconcile") { run { r?.cancel() } }.disabled(r == nil)
     }
 
-    /// Not while a sheet or question is open on a window: it comes first.
-    private func run(_ action: () -> Void) {
-        if NSApp.windows.contains(where: { $0.attachedSheet != nil }) { NSSound.beep() } else { action() }
-    }
+    private func run(_ action: () -> Void) { unlessAsking(action) }
 }
 
 /// The edit row in its own hosting view, with its own focus scope.
@@ -545,5 +589,6 @@ struct EditHost: View {
         EditRow(reg: reg, focus: $focus, onSave: onSave, onCancel: onCancel, onPayeeDone: onPayeeDone, onSplit: onSplit)
             .padding(.horizontal, 8)
             .onAppear { DispatchQueue.main.async { focus = .date } }
+            .onChange(of: reg.focusEdit) { focus = .date }
     }
 }

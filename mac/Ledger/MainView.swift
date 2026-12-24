@@ -58,6 +58,9 @@ struct MainView: View {
         }
     }
 
+    private func edit(_ a: Account) { model.leaving { renaming = a } }
+    private func toggleClosed(_ a: Account) { model.run { try $0.setAccountClosed(id: a.id, closed: !a.closed) } }
+
     private func step(_ by: Int) {
         let order = rowOrder
         guard let i = order.firstIndex(where: { $0 == highlighted }), order.indices.contains(i + by) else { return }
@@ -86,6 +89,12 @@ struct MainView: View {
                     step(press.key == backTab || press.modifiers.contains(.shift) ? -1 : 1)
                     return .handled
                 }
+                // Return, or the keypad's Enter, goes to the account's register (Chris, 2026-12-23).
+                .onKeyPress(keys: [.return, KeyEquivalent("\u{3}")]) { _ in
+                    guard selection != dashboardTag, let focus = model.focusRegister else { return .ignored }
+                    focus()
+                    return .handled
+                }
                 .task(id: model.revision) {
                     guard let file = model.file, case let today = Format.todayIso() else { backupProblem = nil; return }
                     do { backupProblem = try file.backupStatus(today: today).problem } catch { backupProblem = AppModel.message(error) }
@@ -95,12 +104,10 @@ struct MainView: View {
                 .contextMenu(forSelectionType: Int64.self) { ids in
                     if let id = ids.first, let a = model.accounts.first(where: { $0.id == id }) {
                         // A new type can rebuild the register, so a half-typed entry is asked about first.
-                        Button("Edit Account…") { model.leaving { renaming = a } }
+                        Button("Edit Account…") { edit(a) }
                         if a.kind == .credit && !a.closed { Button("Import Statement…") { chooseStatement(id, openWindow) } }
                         Button("Move Accounts…") { model.leaving { model.movingAccounts = true } }
-                        Button(a.closed ? "Reopen Account" : "Close Account") {
-                            model.run { try $0.setAccountClosed(id: id, closed: !a.closed) }
-                        }
+                        Button(a.closed ? "Reopen Account" : "Close Account") { toggleClosed(a) }
                     }
                 }
                 // Under the accounts, above the backup warning, as on Windows.
@@ -133,6 +140,9 @@ struct MainView: View {
             }
             .id(dateStyle)  // rebuilt so every date follows Settings > Date format
         }
+        .focusedSceneValue(\.shownAccount, model.accounts.first { $0.id == selection }.map { a in
+            ShownAccount(closed: a.closed, edit: { edit(a) }, toggleClosed: { toggleClosed(a) })
+        })
         .onChange(of: selection) { highlighted = selection }
         .onChange(of: model.jump, initial: true) { _, j in if let j { selection = j.accountId } }  // initial: a jump from Manage can reopen this window
         .sheet(isPresented: $model.exporting) { ExportSheet(model: model).textControlSize() }
@@ -171,11 +181,16 @@ struct ManageMenu: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
     @AppStorage(ManagePage.key) private var page = ManagePage.scheduled
+    @FocusedValue(\.manageActions) private var m
 
     var body: some View {
         ForEach(ManagePage.allCases) { p in
             Button(p.title) { page = p; openWindow(id: "manage") }.disabled(model.file == nil)
         }
+        Divider()
+        // The row selected in the Manage window, as its right-click menu.
+        Button("Merge/Rename Payee…") { unlessAsking { m?.mergePayee?() } }.disabled(m?.mergePayee == nil)
+        Button(m?.categoryHidden == true ? "Unhide Category" : "Hide Category") { unlessAsking { m?.toggleHidden?() } }.disabled(m?.toggleHidden == nil)
     }
 }
 

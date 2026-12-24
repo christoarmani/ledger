@@ -38,6 +38,8 @@ final class AppModel {
 
     /// Set by the register on screen: closes the row being edited (asking first if it was changed), then runs the rest.
     var closeEntry: ((@escaping () -> Void) -> Void)?
+    /// Set with closeEntry: puts the keyboard in the register (Return in the sidebar).
+    var focusRegister: (() -> Void)?
     /// Set with closeEntry: closes an open saved entry before Undo changes the file.
     var beforeUndo: ((@escaping () -> Void) -> Void)?
     /// Runs `then` once nothing half-typed would be lost by leaving the page.
@@ -99,6 +101,7 @@ final class AppModel {
     private func use(_ new: LedgerFile, _ path: String) {
         closeEntry = nil  // these hold the last register, and it holds the old file
         beforeUndo = nil
+        focusRegister = nil
         forgetRemembered()
         file = new
         UserDefaults.standard.set(path, forKey: Self.lastFileKey)

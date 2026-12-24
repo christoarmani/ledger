@@ -127,6 +127,21 @@ final class RegisterState {
 
     func endEdit() { editing = nil; fieldError = nil; version += 1 }
 
+    /// The table takes the keyboard at its next update; `focusEdit` counts the times the open row should instead.
+    @ObservationIgnored var wantsKeyboard = false
+    private(set) var focusEdit = 0
+
+    /// Puts the keyboard in the register (Return in the sidebar, Esc from an open row): on `row`, else the selected entry,
+    /// else the newest. An open row gets it instead, at its date.
+    func takeKeyboard(on row: Int64? = nil) {
+        guard !allAccounts else { return }
+        guard editing == nil else { focusEdit += 1; return }
+        let ids = shown.map(\.id)
+        selected = [row, selected].compactMap { $0 }.first(where: ids.contains) ?? ids.last
+        wantsKeyboard = true
+        version += 1
+    }
+
     /// A mistake found on Save, shown next to its field until the draft changes.
     var fieldError: DraftError?
 

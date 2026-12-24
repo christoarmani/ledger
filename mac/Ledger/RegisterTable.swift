@@ -114,6 +114,15 @@ struct RegisterTable<Edit: View>: NSViewRepresentable {
             table.scrollRowToVisible(table.numberOfRows - 1)
             c.scrolledToBottom = true
         }
+        if reg.wantsKeyboard {
+            reg.wantsKeyboard = false
+            // After the update: the closed row's field gives up the keyboard first.
+            DispatchQueue.main.async { [weak table] in
+                guard let table else { return }
+                table.window?.makeFirstResponder(table)
+                if table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
+            }
+        }
     }
 
     @MainActor
