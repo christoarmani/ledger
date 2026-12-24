@@ -157,7 +157,7 @@ fn read_card_file(text: &str) -> Result<(Vec<CardRow>, bool)> {
             return bad();
         }
         let up = bank_name.to_uppercase();
-        let is_payment = up.ends_with("PAYMENT - THANK YOU") || (up.starts_with("CAPITAL ONE") && up.ends_with("PYMT"));
+        let is_payment = up.ends_with("PAYMENT - THANK YOU") || up.ends_with("PAYMENT THANK YOU") || (up.starts_with("CAPITAL ONE") && up.ends_with("PYMT"));
         out.push(CardRow { date: d, bank_name, link_name: tidy_bank_name(get(desc).to_string()), amount_cents: cents, is_payment });
     }
     // One or two lines are too few to tell by: a month with nothing but a refund is a real statement.
