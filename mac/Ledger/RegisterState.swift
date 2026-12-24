@@ -157,6 +157,9 @@ final class RegisterState {
             && draft.category.isEmpty && draft.memo.isEmpty && draft.chk.isEmpty
     }
 
+    /// True for a new row still as it opened.
+    var isUntouchedNew: Bool { editing == Self.newRow && draft == original }
+
     /// True when closing the row would lose something.
     var isChanged: Bool { editing != nil && !isBlankNew && (editing == Self.newRow || draft != original) }
 

@@ -27,6 +27,10 @@ final class AppModel {
     private(set) var undoLabel: String?
     /// A text box in the key window has the cursor, so Edit > Undo means its typing and ⌘⌫ deletes text, not an entry.
     private(set) var typing = false
+    /// As `typing`, for Edit > Undo alone: false too in the new row under a delete while nothing is typed in it, so ⌘Z
+    /// brings the entry back (Chris, 2026-12-24).
+    private(set) var undoesTyping = false
+    static let deletedEntry = "Delete Entry"
     /// Bumped after every change so open views reload from the core.
     private(set) var revision = 0
     /// Transfer Money's last From and To, so a batch of them needs no picking (Chris, 2026-12-05). In memory only, and
@@ -42,6 +46,8 @@ final class AppModel {
     var focusRegister: (() -> Void)?
     /// Set with closeEntry: closes an open saved entry before Undo changes the file.
     var beforeUndo: ((@escaping () -> Void) -> Void)?
+    /// Set with closeEntry: whether the cursor is in the open new row with nothing typed in it.
+    var inUntouchedNewRow: (() -> Bool)?
     /// Runs `then` once nothing half-typed would be lost by leaving the page.
     func leaving(_ then: @escaping () -> Void) {
         if let closeEntry { closeEntry(then) } else { then() }
@@ -73,6 +79,8 @@ final class AppModel {
                 guard let self else { return }
                 let now = NSApp.keyWindow?.firstResponder is NSTextView
                 if self.typing != now { self.typing = now }
+                let text = now && !(self.undoLabel == Self.deletedEntry && self.inUntouchedNewRow?() == true)
+                if self.undoesTyping != text { self.undoesTyping = text }
             }
         }
     }
@@ -101,6 +109,7 @@ final class AppModel {
     private func use(_ new: LedgerFile, _ path: String) {
         closeEntry = nil  // these hold the last register, and it holds the old file
         beforeUndo = nil
+        inUntouchedNewRow = nil
         focusRegister = nil
         forgetRemembered()
         file = new
@@ -244,6 +253,7 @@ final class AppModel {
     func close() {
         closeEntry = nil  // these hold the last register, and it holds the file
         beforeUndo = nil
+        inUntouchedNewRow = nil
         forgetRemembered()
         file = nil  // dropping the last reference closes the SQLite file
         UserDefaults.standard.removeObject(forKey: Self.lastFileKey)

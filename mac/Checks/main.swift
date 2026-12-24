@@ -49,9 +49,19 @@ check(Format.iso(Format.today()) == Format.todayIso() && Format.day("3/7/2026") 
     // A blank new row saves nothing and closes without asking.
     reg.beginNew()
     check(try reg.saving() == nil && !reg.isChanged, "blank row")
+    // ⌘Z in a new row under a delete brings the entry back until something is typed; a date alone is typing (LC-4).
+    check(reg.isUntouchedNew, "new row untouched")
+    reg.draft.date = "1/2/2026"
+    check(!reg.isUntouchedNew && reg.isBlankNew, "a typed date")
+    reg.draft = reg.original
     var closed = false
     reg.close(ask: { check(false, "asked about a blank row"); return .cancel }, save: { _ in }, then: { closed = true })
     check(closed && reg.editing == nil, "blank row closes")
+
+    let gone = try file.addTransaction(input: TxnInput(accountId: checking, date: "2026-01-01", chkNo: "", payee: "Gone", memo: "", cleared: .none,
+                                                       splits: [SplitInput(categoryId: food, transferAccountId: nil, amountCents: -100, memo: "")]))
+    try file.deleteTransaction(id: gone, allowReconciled: false)
+    check(try file.undoLabel() == AppModel.deletedEntry, "Undo's name for a deleted entry, which AppModel looks for")
 
     // The keyboard goes to the row asked for, else the selected one, else the newest; an open row gets it itself.
     let two = try [("2026-01-01", "Older"), ("2026-01-02", "Newer")].map { d, p in

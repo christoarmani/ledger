@@ -275,6 +275,11 @@ struct RegisterView: View {
                 model.focusRegister = { reg.takeKeyboard() }
                 // Undo could change the saved entry under the open row. A new row isn't touched by it, so it stays open.
                 model.beforeUndo = { if reg.editing == RegisterState.newRow { $0() } else { close(then: $0) } }
+                model.inUntouchedNewRow = {
+                    // The cursor's box, by the table it is in: the Filter box has its own typing to undo.
+                    let box = (NSApp.keyWindow?.firstResponder as? NSTextView)?.delegate as? NSView
+                    return reg.isUntouchedNew && box?.enclosingScrollView?.documentView is RegisterNSTable
+                }
             }
             // Closing the window. Save is offered only when it would work, because the window closes either way.
             .dismissalConfirmationDialog(reg.editing == RegisterState.newRow ? "Save this new entry?" : "Save changes to this entry?",
