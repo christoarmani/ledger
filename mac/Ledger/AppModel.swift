@@ -306,6 +306,13 @@ final class AppModel {
         return url
     }
 
+    /// `name`, or "Sam 2", "Sam 3" when a ledger there has it already: the panel would ask to replace it, and the core never does.
+    static func freeName(_ name: String, in folder: URL) -> String {
+        var free = name, n = 1
+        while FileManager.default.fileExists(atPath: folder.appending(path: "\(free).ldg").path) { n += 1; free = "\(name) \(n)" }
+        return free
+    }
+
     /// Non-nil when the path is inside a folder that a sync service manages.
     static func syncService(for path: String) -> String? {
         // Documents and Desktop can be in iCloud too, without it showing in the path. A new file isn't there yet, so ask about its folder.
@@ -323,7 +330,7 @@ final class AppModel {
         let panel = NSSavePanel()
         panel.title = "Create New File"
         panel.directoryURL = Self.defaultFolder
-        panel.nameFieldStringValue = NSFullUserName().split(separator: " ").first.map(String.init) ?? "Ledger"
+        panel.nameFieldStringValue = Self.freeName(NSFullUserName().split(separator: " ").first.map(String.init) ?? "Ledger", in: Self.defaultFolder)
         panel.allowedContentTypes = [Self.ldgType]
         return panel.runModal() == .OK ? panel.url?.path : nil
     }

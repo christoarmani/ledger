@@ -211,6 +211,23 @@ for (path, service) in [("/Users/sam/Library/Mobile Documents/com~apple~CloudDoc
 }
 check(AppModel.syncService(for: FileManager.default.temporaryDirectory.appending(path: "Sam.ldg").path) == nil, "plain folder")
 
+// Create New File never suggests a ledger that is there already, and creating over one is refused with the file untouched.
+@MainActor func newFileChecks() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "ledger-new-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    check(AppModel.freeName("Sam", in: dir) == "Sam", "a free name is kept")
+    let sam = dir.appending(path: "Sam.ldg")
+    try Data("not empty".utf8).write(to: sam)
+    check(AppModel.freeName("Sam", in: dir) == "Sam 2", "a taken name gets a number")
+    try Data().write(to: dir.appending(path: "Sam 2.ldg"))
+    check(AppModel.freeName("Sam", in: dir) == "Sam 3", "the next free number")
+    let model = AppModel()
+    model.create(path: sam.path)
+    check(model.file == nil && model.alert != nil, "creating over a file is refused")
+    check(try Data(contentsOf: sam) == Data("not empty".utf8), "and leaves it alone")
+}
+
 // Reordering one sidebar group keeps the other groups' accounts in their places.
 @MainActor func reorderChecks() throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "ledger-order-\(UUID().uuidString)")
@@ -240,6 +257,7 @@ check(AppModel.syncService(for: FileManager.default.temporaryDirectory.appending
     model.runDueSchedules(confirmed: n)
     check(model.longCatchUp == nil && made() == n, "enters them once confirmed")
 }
+MainActor.assumeIsolated { do { try newFileChecks() } catch { check(false, "new file: \(error)") } }
 MainActor.assumeIsolated { do { try reorderChecks() } catch { check(false, "order: \(error)") } }
 
 // The Dashboard's periods, from a given day (first and last day, inclusive).
