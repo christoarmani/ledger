@@ -390,7 +390,7 @@ fn unmark_all_starts_over_and_cancel_still_restores() {
     let charge = l.reconcile_session(a).unwrap().unwrap().service_charge_txn_id.unwrap();
     assert_eq!(l.transaction(charge).unwrap().cleared, Cleared::Cleared, "the statement's own line stays");
     let label = |l: &Ledger| l.undo_label().unwrap();
-    l.undo().unwrap(); // the Un-Mark All above
+    l.undo().unwrap(); // the Unmark All above
     assert_eq!(label(&l).as_deref(), Some("Mark All Cleared"));
     l.unmark_all(a).unwrap();
     l.create_account("Marker", AccountKind::Cash).unwrap();
@@ -401,7 +401,7 @@ fn unmark_all_starts_over_and_cancel_still_restores() {
     assert_eq!(l.transaction(fresh).unwrap().cleared, Cleared::None);
 }
 
-/// Every mix of single ticks, Mark All and Un-Mark All must leave Cancel able to put each entry back.
+/// Every mix of single ticks, Mark All and Unmark All must leave Cancel able to put each entry back.
 #[test]
 fn cancel_restores_after_any_mix_of_ticks() {
     let (_d, mut l, a) = setup();
@@ -411,7 +411,7 @@ fn cancel_restores_after_any_mix_of_ticks() {
     }
     let state = |l: &Ledger| ids.iter().map(|i| l.transaction(*i).unwrap().cleared).collect::<Vec<_>>();
     let before = state(&l);
-    // Base 3, four digits: tick entry n, Mark All or Un-Mark All, in every order.
+    // Base 3, four digits: tick entry n, Mark All or Unmark All, in every order.
     for mix in 0..81usize {
         l.start_reconcile(a, d(20), None, 0, None, None).unwrap();
         for step in 0..4u32 {

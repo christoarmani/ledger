@@ -301,7 +301,7 @@ impl Ledger {
         })
     }
 
-    /// Un-Mark All: unticks every cleared entry, to start the reconcile over. The statement's service charge and interest stay.
+    /// Unmark All: unticks every cleared entry, to start the reconcile over. The statement's service charge and interest stay.
     pub fn unmark_all(&mut self, account: i64) -> Result<()> {
         self.mutate("Unmark All", |t| {
             let (_, sc, int, _) = session_in(t.conn(), account)?.ok_or(Error::NotFound)?;

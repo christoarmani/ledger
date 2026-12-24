@@ -570,7 +570,7 @@ struct AccountMenu: View {
             .keyboardShortcut(.delete).disabled(t == nil || typing)
         Divider()
         // The Reconcile window's buttons, which Tab doesn't reach there.
-        Button(r?.allTicked == true ? "Un-Mark All" : "Mark All") { run { r?.toggleAll() } }.disabled(r == nil)
+        Button(r?.allTicked == true ? "Unmark All" : "Mark All") { run { r?.toggleAll() } }.disabled(r == nil)
         Button("Statement Details…") { run { r?.details?() } }.disabled(r?.details == nil)
         Button("Finish Reconcile Later") { run { r?.finishLater() } }.disabled(r == nil)
         Button("Cancel Reconcile") { run { r?.cancel() } }.disabled(r == nil)

@@ -211,8 +211,8 @@ struct ReconcileWindow: View {
                 HStack {
                     if let s = session { Text("Statement ending \(Format.date(s.statementDate))").foregroundStyle(.secondary) }
                     Button("Statement Details…") { details = session }.disabled(session == nil)
-                    // Turns into Un-Mark All once every entry is ticked, to start over, as on Windows (Dad, 2026-12-15).
-                    Button(allTicked ? "Un-Mark All" : "Mark All", action: toggleAll)
+                    // Turns into Unmark All once every entry is ticked, to start over, as on Windows (Dad, 2026-12-15).
+                    Button(allTicked ? "Unmark All" : "Mark All", action: toggleAll)
                 }
                 .fixedSize()
             }
