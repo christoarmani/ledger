@@ -286,9 +286,8 @@ private struct DashboardCard: View {
             switch card {
             case .category: data = .category(try file.spendingByCategory(from: f, to: t, accounts: a))
             case .income:
-                let (bf, bt, weekly) = period.barRange()
-                data = .income(weekly ? try file.incomeExpenseByWeek(from: Format.iso(bf), to: Format.iso(bt), accounts: a)
-                                      : try file.incomeExpenseByMonth(from: Format.iso(bf), to: Format.iso(bt), accounts: a), weekly: weekly)
+                let (bars, weekly) = try period.incomeBars(file, accounts: a)
+                data = .income(bars, weekly: weekly)
             case .netWorth:
                 // All Accounts adds up the open accounts, as the sidebar's Net Worth row does: closed ones never count (N6).
                 let shown = a.isEmpty ? model.accounts.filter { !$0.closed } : model.accounts.filter { a.contains($0.id) }

@@ -281,6 +281,30 @@ for (period, today, from, to) in [
     check(isoDay(f) == from && isoDay(t) == to, "\(period.rawValue) on \(today): \(isoDay(f))…\(isoDay(t))")
 }
 
+// Income & Expense in a new file's first month: this month alone; from the first earlier entry on, the bars end last month.
+@MainActor func firstMonthChecks() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "ledger-checks-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = try LedgerFile.create(path: dir.appending(path: "checks.ldg").path)
+    let checking = try file.createAccount(name: "Checking", kind: .checking), cash = try file.createAccount(name: "Cash", kind: .cash)
+    let food = try file.createCategory(parentId: nil, name: "Food", income: false, description: "")
+    func add(_ account: Int64, _ date: String, _ category: Int64?) throws {
+        _ = try file.addTransaction(input: TxnInput(accountId: account, date: date, chkNo: "", payee: "P", memo: "", cleared: .none,
+                                                    splits: [SplitInput(categoryId: category, transferAccountId: nil, amountCents: -700, memo: "")]))
+    }
+    func bars(_ p: Period, _ accounts: [Int64] = []) throws -> [String] { try p.incomeBars(file, accounts: accounts, today: day("2026-12-24")).bars.map(\.month) }
+    try add(checking, "2026-12-03", food)
+    for p in [Period.last6Months, .last12Months] { check(try bars(p) == ["2026-12-01"], "first month, \(p.rawValue): \(try bars(p))") }
+    check(try Period.last12Months.incomeBars(file, accounts: [], today: day("2026-12-24")).bars.first?.expenseCents == 700, "this month's spending")
+    check(try bars(.lastMonth) == Period.lastMonth.incomeBars(file, accounts: [], today: day("2026-12-24")).bars.map(\.month) && !bars(.lastMonth).contains { $0 >= "2026-12-01" }, "Last Month stays last month")
+    // An earlier entry in one account: the cards that follow it end last month, even with nothing to show.
+    try add(cash, "2026-11-30", nil)
+    check(try bars(.last6Months).count == 6 && bars(.last6Months).last == "2026-11-01", "an earlier month has an entry")
+    check(try bars(.last6Months, [checking]) == ["2026-12-01"], "a card that follows only the new account")
+}
+try firstMonthChecks()
+
 // The bar chart's money axis: steps of 1, 2 or 5 × 10ⁿ from $0; a small negative bar gets only the room it needs.
 for (values, domain, ticks) in [
     ([], 0.0...50, [0.0, 50]), ([5300, 1200], 0...6000, [0, 2000, 4000, 6000]),

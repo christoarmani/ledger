@@ -179,6 +179,22 @@ enum Period: String, CaseIterable, Identifiable {
     }
 }
 
+extension Period {
+    /// Income & Expense's bars for `accounts` (empty: every account). While none of them has an entry before this month,
+    /// Last 6 and 12 Months show this month alone, so the first month isn't empty (Chris, 2026-12-24).
+    func incomeBars(_ file: LedgerFile, accounts: [Int64], today: Date = Date()) throws -> (bars: [MonthFlow], weekly: Bool) {
+        let (from, to, weekly) = barRange(today: today)
+        let bars = weekly ? try file.incomeExpenseByWeek(from: Format.iso(from), to: Format.iso(to), accounts: accounts)
+                          : try file.incomeExpenseByMonth(from: Format.iso(from), to: Format.iso(to), accounts: accounts)
+        let c = Format.calendar, month = c.dateInterval(of: .month, for: today)!.start
+        guard self == .last6Months || self == .last12Months, bars.allSatisfy({ $0.incomeCents == 0 && $0.expenseCents == 0 }),
+              try file.dashboardTransactions(from: "1900-01-01", to: Format.iso(c.date(byAdding: .day, value: -1, to: month)!),
+                                             accounts: accounts, uncategorizedOnly: false).isEmpty
+        else { return (bars, weekly) }
+        return (try file.incomeExpenseByMonth(from: Format.iso(month), to: Format.iso(today), accounts: accounts), false)
+    }
+}
+
 /// The bar chart's money axis: steps of 1, 2 or 5 × 10ⁿ from $0. A small negative bar gets just the room it needs below $0,
 /// not a whole step with a "−$5K" label (Chris, 2026-12-06).
 func moneyScale(_ values: [Double]) -> (domain: ClosedRange<Double>, ticks: [Double]) {
