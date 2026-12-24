@@ -219,9 +219,9 @@ struct ReconcileWindow: View {
             .padding(.bottom, underHeader)
             // More room between the lists, with a line down the middle, as on Windows (Dad, 2026-12-15).
             HStack(alignment: .top, spacing: 24) {
-                column("Payments and Checks", payments, $selectedPayments, .payments)
+                column(isCredit ? "Charges" : "Payments and Checks", payments, $selectedPayments, .payments)
                 Divider()
-                column("Deposits", deposits, $selectedDeposits, .deposits)
+                column(isCredit ? "Payments" : "Deposits", deposits, $selectedDeposits, .deposits)
             }
             .padding(.horizontal, 20)
             Divider().padding(.top, 12)
