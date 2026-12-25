@@ -368,10 +368,11 @@ private struct ReportSheetView: View {
     private struct Row: Identifiable { let id: Int; let row: ReportTableRow }
 
     var body: some View {
-        if let sheet, sheet.isEmpty {
-            ContentUnavailableView("No Entries", systemImage: page.symbol, description: Text(nothing))
-        } else if let sheet, sheet.isTooWide {
+        // Too wide first: the core sends such a table without rows.
+        if let sheet, sheet.isTooWide {
             ContentUnavailableView("Too Many Columns", systemImage: page.symbol, description: Text("Choose fewer dates, or quarters or years as the columns."))
+        } else if let sheet, sheet.isEmpty {
+            ContentUnavailableView("No Entries", systemImage: page.symbol, description: Text(nothing))
         } else if let sheet {
             VStack(spacing: 0) {
                 if let chart = sheet.chart {

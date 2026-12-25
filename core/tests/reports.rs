@@ -223,6 +223,14 @@ fn columns_follow_the_calendar() {
     let r = b.l.summary_report(SummaryBy::Category, ReportInterval::Month, ymd("2024-12-01"), ymd("2025-01-31"), &[]).unwrap();
     assert_eq!(show(r.rows.last().unwrap()), "T0 Total [1000, 120000, 121000]");
 
+    // A mistyped year: thousands of months come back as columns only, with nothing worked out.
+    for r in [
+        b.l.summary_report(SummaryBy::Category, ReportInterval::Month, ymd("0202-01-01"), ymd("2025-01-31"), &[]).unwrap(),
+        b.l.net_worth_report(ReportInterval::Month, ymd("0202-01-01"), ymd("2025-01-31"), &[]).unwrap(),
+    ] {
+        assert!(r.columns.len() > 241 && r.rows.is_empty());
+    }
+
     let all = b.l.all_dates(ymd("2025-12-24")).unwrap();
     assert_eq!((all.from, all.to), (ymd("2024-11-15"), ymd("2025-12-24")));
     assert_eq!(b.l.all_dates(ymd("2025-01-31")).unwrap().to, ymd("2025-05-05"));

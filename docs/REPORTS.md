@@ -100,7 +100,8 @@ last period can be short. Income, Expenses, then Total.
 - By payee, each line stays in the block its category is in, so the two blocks have the same totals either way and a payee
   can be in both.
 - With period columns, a bar chart of the Expenses total per period is above the table (on screen only).
-- More than 241 columns (Total included) are not drawn: "Too Many Columns".
+- More than 241 columns (Total included) are not drawn: "Too Many Columns". The core sends a table past 241 period
+  columns without rows, so the apps check the column count before "No Entries".
 
 ### Comparison
 

@@ -174,6 +174,10 @@ struct Line {
     category_id: Option<i64>,
 }
 
+/// The apps draw no more columns than this ("Too Many Columns"), so a table past it comes back without rows: a mistyped
+/// year (0202) is thousands of months, and working them out froze the window.
+const MAX_COLUMNS: usize = 241;
+
 /// The range cut at each month, quarter or year; the first and last can be shorter.
 fn columns(from: NaiveDate, to: NaiveDate, interval: ReportInterval) -> Vec<ReportColumn> {
     let mut out = vec![];
@@ -365,6 +369,9 @@ impl Ledger {
     /// Income and Expenses by category or payee, a column per interval and, with more than the whole range, a Total column.
     pub fn summary_report(&self, by: SummaryBy, interval: ReportInterval, from: NaiveDate, to: NaiveDate, accounts: &[i64]) -> Result<ReportTable> {
         let mut columns = columns(from, to, interval);
+        if columns.len() > MAX_COLUMNS {
+            return Ok(ReportTable { columns, rows: vec![], chart_cents: vec![] });
+        }
         let mut rows: Vec<ReportTableRow> = self.summary_rows(by, &columns, accounts)?.into_iter().map(|r| r.1).collect();
         let chart_cents = rows.iter().rev().find(|r| r.kind == ReportTableRowKind::Subtotal).map(|r| r.cents.iter().map(|c| -c).collect()).unwrap_or_default();
         if interval != ReportInterval::Total {
@@ -397,7 +404,7 @@ impl Ledger {
     /// that was both is in both. A closed account is listed while any column has a balance.
     pub fn net_worth_report(&self, interval: ReportInterval, from: NaiveDate, to: NaiveDate, accounts: &[i64]) -> Result<ReportTable> {
         let columns = columns(from, to, interval);
-        if columns.is_empty() {
+        if columns.is_empty() || columns.len() > MAX_COLUMNS {
             return Ok(ReportTable { columns, rows: vec![], chart_cents: vec![] });
         }
         let sql = format!(
