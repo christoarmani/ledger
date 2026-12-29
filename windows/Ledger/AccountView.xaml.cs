@@ -529,7 +529,7 @@ public sealed partial class AccountView : UserControl
     {
         var typed = new Entries.Typed(row.DateBox.Text, row.ChkBox.Text, row.PayeeBox.Text, row.PaymentBox.Text, row.DepositBox.Text,
             row.CategoryBox.Text, row.MemoBox.Text, row.Cleared, row.LineMemoToSave);
-        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Format.Today, out var problem) is { } input) return input;
+        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Amounts, Format.Today, out var problem) is { } input) return input;
         var (text, where) = problem!.Value;
         show(text, where switch
         {

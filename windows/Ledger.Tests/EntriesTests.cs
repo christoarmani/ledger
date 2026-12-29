@@ -18,9 +18,9 @@ public class EntriesTests
     static Entries.Typed Row(string date = "12/1/2026", string payment = "", string deposit = "", string category = "") =>
         new(date, " 101 ", " Grocer ", payment, deposit, category, "memo", Cleared.None);
 
-    static (TxnInput? Input, (string Text, Entries.Field Where)? Problem) Input(Entries.Typed t, SplitInput[]? kept = null)
+    static (TxnInput? Input, (string Text, Entries.Field Where)? Problem) Input(Entries.Typed t, SplitInput[]? kept = null, AccountKind kind = AccountKind.Checking)
     {
-        var input = Entries.Input(5, t, kept, Names, Today, out var problem);
+        var input = Entries.Input(5, t, kept, Names, AmountNames.Of(kind), Today, out var problem);
         return (input, problem);
     }
 
@@ -52,6 +52,7 @@ public class EntriesTests
         Assert.Equal(Entries.Field.Payment, Input(Row(payment: "abc")).Problem!.Value.Where);
         Assert.Equal(Entries.Field.Deposit, Input(Row(deposit: "abc")).Problem!.Value.Where);
         Assert.Equal(("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", Entries.Field.Payment), Input(Row()).Problem);
+        Assert.Equal(("Enter a charge or payment amount. Use 0.00 for an entry with no amount.", Entries.Field.Payment), Input(Row(), kind: AccountKind.Credit).Problem);
         Assert.Equal(("There's no category named Fuel.", Entries.Field.Category), Input(Row(payment: "1", category: " Fuel ")).Problem);
         Assert.Equal(("There's no account named [Visa].", Entries.Field.Category), Input(Row(payment: "1", category: "[Visa]")).Problem);
     }
