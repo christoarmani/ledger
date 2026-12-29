@@ -37,6 +37,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         _file = file;
         _changed = changed;
         Rows.Headings(Header);
+        Keys.Add(this, VirtualKey.F, () => SearchBox.Focus(FocusState.Keyboard));
         Loaded += (_, _) => Reload();
     }
 

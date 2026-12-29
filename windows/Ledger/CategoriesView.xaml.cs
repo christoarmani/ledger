@@ -40,6 +40,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         _file = file;
         _changed = changed;
         Rows.Headings(Header);
+        Keys.Add(this, VirtualKey.F, () => SearchBox.Focus(FocusState.Keyboard));
         Loaded += (_, _) => Reload();
     }
 
