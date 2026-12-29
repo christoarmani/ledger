@@ -329,6 +329,24 @@ public class CoreTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// W6-13, W6-26: what the check window lists: an amount that can't be read, and dates read as long ago (W6-23).
+    [Fact]
+    public void ImportWarnings()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            var qif = Path.Combine(dir, "Warnings.qif");
+            File.WriteAllText(qif, "!Account\nNChecking\nTBank\n^\n!Type:Bank\nD12/1'26\nT-5.00\nPCorner Market\n^\nD12/2'26\nT12x.50\nPPizza Place\n^\nD12/15/26\nT-1.00\nPNew Shop\n^\n");
+            var r = LedgerCoreMethods.ImportQif(qif, Path.Combine(dir, "New.ldg"), null, "2026-12-02");
+            using var f = r.File;
+            Assert.Equal(["Line 11: The amount “12x.50” can’t be read, so it was entered as 0.",
+                "1 entry is dated before 1946. A date like 12/15/26 is read as 1926, as Quicken writes it."], r.Report.Warnings);
+            Assert.Equal(-600L, r.Report.Accounts.Single().EndingBalanceCents);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     /// What the Settings page does: set a folder, back up, see a problem, restore.
     [Fact]
     public void BackupAndRestore()
