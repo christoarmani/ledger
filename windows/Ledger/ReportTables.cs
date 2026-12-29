@@ -86,7 +86,8 @@ sealed partial class TransactionsReportPage : ReportPage
                 : Rows.Spoken(r.Name, r.Cents is { } c ? Format.Money(c) : ""));
         }
         var (title, subtitle) = (Reports.Title(by), Reports.Subtitle(range, PickedNames(accounts)));
-        Present(Headings(columns), _list, new ReportSheet(title + ends, paper => ReportLayout.Pages(paper, title + ends, subtitle, columns, rows, Footer(title))));
+        Present(Headings(columns), _list, new ReportSheet(title + ends, paper => ReportLayout.Pages(paper, title + ends, subtitle, columns, rows, Footer(title)),
+            () => Reports.TransactionsCsv(report), $"{title} {Dates.Label}"));
     }
 
     static Grid Columns(int texts, double indent)
@@ -146,7 +147,7 @@ abstract partial class TableReportPage : ReportPage
         if (t.Table.Rows.Length == 0) { ShowEmpty("No entries", nothing); return; }
         // The same report stays on screen, at its place.
         if (_table is null || _shown?.Same(t) != true || _green != Prefs.GreenDeposits) (_shown, _green, _table) = (t, Prefs.GreenDeposits, new ReportTableView(t, chart).Root);
-        Present(null, _table, new ReportSheet(t.Title, paper => ReportLayout.Pages(paper, t, Footer(t.Report)), Landscape: t.Landscape));
+        Present(null, _table, new ReportSheet(t.Title, paper => ReportLayout.Pages(paper, t, Footer(t.Report)), t.Csv, t.CsvName, t.Landscape));
     }
 
     void ShowEmpty(string title, string message)

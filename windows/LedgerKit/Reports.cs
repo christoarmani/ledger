@@ -42,6 +42,17 @@ internal sealed record TableReport(ReportTable Table, string[] Headers, string N
     public string[] Texts(ReportTableRow r) =>
         [.. r.Cents.Select(Format.Money), .. r.Change is { } c ? [Format.Money(c.Cents), c.Percent] : Array.Empty<string>()];
 
+    /// Subcategories by their full names ("Auto:Fuel"), headings with empty cells, and the percent as a plain number: with
+    /// its sign, or as "–", Excel would take it for text.
+    public List<string[]> Csv() =>
+        [[NameHeader, .. AllHeaders], .. Table.Rows.Select(r => (string[])[r.FullName, .. r.Kind == ReportTableRowKind.Heading ? AllHeaders.Select(_ => "") : Plain(r)])];
+
+    IEnumerable<string> Plain(ReportTableRow r) =>
+        [.. r.Cents.Select(Format.Money), .. r.Change is { } c ? [Format.Money(c.Cents), c.Percent == "–" ? "" : c.Percent.Replace("%", "")] : Array.Empty<string>()];
+
+    /// "Payee Comparison Last Year vs. Year Before".
+    public string CsvName => Title.Replace(" ·", "");
+
     /// The same report with the same figures: a change to the file didn't alter it.
     public bool Same(TableReport o) =>
         (NameHeader, Title, Subtitle, Changes, Balances) == (o.NameHeader, o.Title, o.Subtitle, o.Changes, o.Balances)
@@ -158,6 +169,11 @@ internal static class Reports
              .. g.Lines.Select(l => new TransactionRow(ReportRowKind.Entry, l.Payee, l.AmountCents, l)),
              new(ReportRowKind.Subheading, $"Total {g.Name}", g.TotalCents)]),
          new(ReportRowKind.Heading, "Total", r.TotalCents)];
+
+    /// One row per entry with every column, and no totals.
+    public static List<string[]> TransactionsCsv(TransactionsReport r) =>
+        [["Date", "Account", "Payee", "Category", "Memo", "Amount"],
+         .. r.Groups.SelectMany(g => g.Lines.Select(l => new[] { l.Date, l.Account, l.Payee, l.Category, l.Memo, Format.Money(l.AmountCents) }))];
 
     /// The columns between Date and Amount, without the one the report is grouped by.
     public static (string Name, Func<TransactionLine, string> Text)[] TransactionColumns(TransactionsBy by)

@@ -164,6 +164,10 @@ public class ReportsTests : IDisposable
         Assert.Equal(["Account", "Payee", "Memo"], Reports.TransactionColumns(TransactionsBy.Category).Select(c => c.Name));
         Assert.Equal(["Account", "Payee", "Category", "Memo"], Reports.TransactionColumns(TransactionsBy.Month).Select(c => c.Name));
         Assert.Equal(["Checking", "Utilities:Electric", "January"], Reports.TransactionColumns(TransactionsBy.Payee).Select(c => c.Text(rows[4].Line!)));
+        var csv = Reports.TransactionsCsv(_f.TransactionsReport(TransactionsBy.Payee, "2026-01-01", "2026-12-31", []));
+        Assert.Equal(["Date", "Account", "Payee", "Category", "Memo", "Amount"], csv[0]);
+        Assert.Equal(["2026-02-01", "Checking", "Power Co", "Utilities:Electric", "January", "-40.00"], csv[2]);
+        Assert.Equal(4, csv.Count); // no totals
         // The same report again compares equal, so the page leaves the list on screen alone.
         Assert.Equal(rows, Reports.TransactionRows(_f.TransactionsReport(TransactionsBy.Payee, "2026-01-01", "2026-12-31", [])));
     }
@@ -183,6 +187,12 @@ public class ReportsTests : IDisposable
         Assert.Equal(["-40.00", "0.00", "-40.00"], t.Texts(electric));
         Assert.Empty(t.Texts(table.Rows.First(r => r.Kind == ReportTableRowKind.Heading)));
         Assert.Equal([4000L, 2000L], table.ChartCents); // the bars: spending, one per month and none for Total (W7-8)
+
+        var csv = t.Csv();
+        Assert.Equal(["Category", "Jan 2026", "Feb 2026", "Total"], csv[0]);
+        Assert.Contains(csv, r => r.SequenceEqual(["Utilities:Electric", "-40.00", "0.00", "-40.00"]));
+        Assert.All(csv, r => Assert.Equal(4, r.Length)); // headings have empty cells
+        Assert.Equal("Category Summary by Month Custom", t.CsvName);
 
         // By category, by payee, in Transactions and in Itemized Categories: one figure.
         var payees = _f.SummaryReport(SummaryBy.Payee, ReportInterval.Total, "2026-01-01", "2026-02-28", []);
@@ -222,6 +232,12 @@ public class ReportsTests : IDisposable
         Assert.Equal(["-40.00", "-30.00"], texts[..2].Order(StringComparer.Ordinal).Reverse()); // whichever period comes first
         Assert.Equal((1000L, "10.00"), (row.Change!.Cents, texts[2])); // less spending is above 0
         Assert.Equal(row.Change.Percent, texts[3]);
+        Assert.Equal(["Power Co", .. texts[..3], row.Change.Percent.TrimEnd('%')], t.Csv().Single(r => r[0] == "Power Co")); // a plain number (W7-14)
+        Assert.Equal("Payee Comparison This Month vs. Last Month", t.CsvName);
+        Add(_chk, "2026-12-03", "New Shop", _water, -500); // nothing to compare with: no percent
+        var again = TableReport.Comparison(_f.ComparisonReport(SummaryBy.Payee, ReportCompare.MonthToLastMonth, "2026-12-05", []), SummaryBy.Payee, ReportCompare.MonthToLastMonth, "");
+        Assert.Equal("–", again.Table.Rows.Single(r => r.Name == "New Shop").Change!.Percent);
+        Assert.Equal("", again.Csv().Single(r => r[0] == "New Shop")[4]);
         Assert.Empty(table.ChartCents); Assert.False(t.Landscape);
     }
 
