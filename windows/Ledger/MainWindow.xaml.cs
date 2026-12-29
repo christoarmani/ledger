@@ -438,12 +438,8 @@ public sealed partial class MainWindow : Window
     async Task RunDailyTasks()
     {
         if (_file is null) return;
-        var today = Format.Iso(_today);
-        try
-        {
-            _file.RunDueSchedules(today);
-        }
-        catch (LedgerException e) { await Dialogs.Error(Root, "Couldn't enter the due schedules", e); }
+        // Before the question the sidebar and Dashboard are this file's, not the last one's.
+        await Dialogs.EnterDueSchedules(Root, _file, _today, asking: () => Refresh(reloadView: false));
         BackUpIfDue();
     }
 

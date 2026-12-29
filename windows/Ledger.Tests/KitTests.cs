@@ -536,6 +536,33 @@ public class CoreTests
         Assert.Equal(2u, Entries.MissedEntries(one with { NextDue = "2026-11-04" }, "2026-12-04"));
     }
 
+    /// W6-16: more than a year to catch up is asked about first, with the count; up to a year, or a paused schedule, isn't.
+    [Fact]
+    public void LongCatchUpAsks()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var chk = f.CreateAccount("Checking", AccountKind.Checking);
+            var rent = new ScheduleInput("Rent", "bill", Frequency.Monthly, 4, "2026-12-04", true, [new ScheduleLine(chk, "Rent", "", "", [new SplitInput(null, null, -1000, "")])]);
+            var id = f.CreateSchedule(rent);
+
+            Assert.Equal(0ul, f.LongCatchUp("2026-12-29")); // four weeks late, one entry
+            Assert.Equal(0ul, f.LongCatchUp("2027-12-04"));
+            var n = f.LongCatchUp("2028-12-04");
+            Assert.Equal(25ul, n);
+            Assert.Equal(n, Entries.MissedEntries(rent, "2028-12-04")); // what Save asks about, so it isn't asked again
+            Assert.Equal(("Enter 25 scheduled entries?", "Your computer’s date is December 4, 2028. If that’s wrong, correct it first and open Ledger again."),
+                Entries.LongCatchUpQuestion(n, new DateOnly(2028, 12, 4)));
+            Assert.Empty(f.RegisterLines(chk)); // asking enters nothing
+
+            f.EditSchedule(id, rent with { Active = false });
+            Assert.Equal(0ul, f.LongCatchUp("2028-12-04"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     /// Step 5: a monthly group of 13 transfers, entered and caught up, in This Month and in both registers.
     [Fact]
     public void ScheduledGroup()

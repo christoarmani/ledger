@@ -185,6 +185,25 @@ static class Dialogs
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 
+    /// Enters every schedule due up to `today`. Going back more than a year it asks first, unless that many were already
+    /// `confirmed` (W6-16; the Mac's `runDueSchedules`). `asking` runs before the question. Not Now, or a dialog already
+    /// open, enters nothing; the next launch or day asks again.
+    public static async Task EnterDueSchedules(XamlRoot root, LedgerFile file, DateOnly today, ulong confirmed = 0, Action? asking = null)
+    {
+        try
+        {
+            if (file.LongCatchUp(Format.Iso(today)) is var n && n > confirmed)
+            {
+                asking?.Invoke();
+                var (title, text) = Entries.LongCatchUpQuestion(n, today);
+                var d = new Dialog(root, title, "Enter Them") { Content = Text(text), CloseButtonText = "Not Now", DefaultButton = ContentDialogButton.Close };
+                if (await d.ShowAsync() != ContentDialogResult.Primary) return;
+            }
+            file.RunDueSchedules(Format.Iso(today));
+        }
+        catch (LedgerException e) { await Error(root, "Couldn't enter the due schedules", e); }
+    }
+
     /// `failed` says what didn't work ("Couldn't restore"); the text is the core's own message.
     public static Task Error(XamlRoot root, string failed, Exception e) => Message(root, failed,
         e is LedgerException.TooNew ? "This file was made by a newer version of Ledger. Update Ledger, then open it again." : e.Message);

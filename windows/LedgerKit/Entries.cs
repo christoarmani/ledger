@@ -20,6 +20,12 @@ internal static class Entries
     internal static ulong? MissedEntries(ScheduleInput s, string today) =>
         LedgerCoreMethods.ScheduleCatchUpCount(s, today) is var n && n > (ulong)s.Lines.Length ? n : null;
 
+    /// The question before catching up schedules that go back more than a year (W6-16, Chris 2026-12-22): the PC's date may be
+    /// wrong. `n` is the core's LongCatchUp.
+    internal static (string Title, string Text) LongCatchUpQuestion(ulong n, DateOnly today) => (
+        $"Enter {Format.Count((long)n, "scheduled entry", "scheduled entries")}?",
+        $"Your computer’s date is {Format.Month(today, "MMMM d, yyyy")}. If that’s wrong, correct it first and open Ledger again.");
+
     // ---- The edit row ----
 
     /// The field a problem with a register entry is in.
