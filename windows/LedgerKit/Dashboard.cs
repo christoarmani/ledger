@@ -1,4 +1,5 @@
 using System.Globalization;
+using uniffi.ledger_core;
 
 namespace LedgerKit;
 
@@ -131,6 +132,17 @@ public static class Dash
                 var (from, to) = Range(p, today);
                 return (from, to, to.DayNumber - from.DayNumber < 92);
         }
+    }
+
+    /// Income & Expense's bars for `accounts` (none: every account). While none of them has an entry before this month, Last 6
+    /// and 12 Months show this month alone, so the first month isn't empty (W6-35, Chris 2026-12-24; the Mac's `incomeBars`).
+    internal static (MonthFlow[] Bars, bool Weekly) IncomeBars(LedgerFile file, Period p, DateOnly today, long[] accounts)
+    {
+        var (from, to, weekly) = BarRange(p, today);
+        var bars = weekly ? file.IncomeExpenseByWeek(Format.Iso(from), Format.Iso(to), accounts) : file.IncomeExpenseByMonth(Format.Iso(from), Format.Iso(to), accounts);
+        if (p is not (Period.Last6Months or Period.Last12Months) || bars.Any(b => b.IncomeCents != 0 || b.ExpenseCents != 0)
+            || file.DashboardTransactions("1900-01-01", Format.Iso(to), accounts, false).Length > 0) return (bars, weekly);
+        return (file.IncomeExpenseByMonth(Format.Iso(to.AddDays(1)), Format.Iso(today), accounts), false);
     }
 
     /// The net worth chart's points: each day for a month or less, else the end of each month, and the last day.

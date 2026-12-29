@@ -30,6 +30,29 @@ public class ReportsTests : IDisposable
     void Add(long account, string date, string payee, long category, long cents, string memo = "") =>
         _f.AddTransaction(new TxnInput(account, date, "", payee, memo, Cleared.None, [new SplitInput(category, null, cents, "")]));
 
+    /// The Dashboard's Income & Expense on a new file: this month alone until an account it shows has an earlier entry (W6-35).
+    [Fact]
+    public void ANewFilesBarsAreThisMonth()
+    {
+        var today = new DateOnly(2026, 12, 5);
+        long[] all = [];
+        Add(_chk, "2026-12-02", "Power Co", _electric, -4000);
+        foreach (var p in new[] { Period.Last6Months, Period.Last12Months })
+        {
+            var (bars, weekly) = Dash.IncomeBars(_f, p, today, all);
+            Assert.False(weekly);
+            Assert.Equal(("2026-12-01", 4000L), (Assert.Single(bars).Month, bars[0].ExpenseCents));
+        }
+        Assert.Equal(12, Dash.IncomeBars(_f, Period.YearToDate, today, all).Bars.Length);
+
+        Add(_visa, "2026-11-20", "Shop", _utilities, -100);
+        var six = Dash.IncomeBars(_f, Period.Last6Months, today, all).Bars;
+        Assert.Equal(("2026-06-01", "2026-11-01", 6), (six[0].Month, six[^1].Month, six.Length));
+        Assert.Single(Dash.IncomeBars(_f, Period.Last6Months, today, [_chk]).Bars); // Checking still has none
+        Add(_chk, "2020-01-01", "Shop", _utilities, 0); // long ago, and for nothing: an entry all the same
+        Assert.Equal(6, Dash.IncomeBars(_f, Period.Last6Months, today, [_chk]).Bars.Length);
+    }
+
     /// The category's total, then each subcategory's total with its entries; a closed account still counts (All Accounts).
     [Fact]
     public void CategoryRowsAndCsv()

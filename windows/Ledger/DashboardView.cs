@@ -474,8 +474,7 @@ sealed class DashboardCard
 
     UIElement? Income(DateOnly today)
     {
-        var (bf, bt, weekly) = Dash.BarRange(Period, today);
-        var months = weekly ? File.IncomeExpenseByWeek(Format.Iso(bf), Format.Iso(bt), Accounts()) : File.IncomeExpenseByMonth(Format.Iso(bf), Format.Iso(bt), Accounts());
+        var (months, weekly) = Dash.IncomeBars(File, Period, today, Accounts());
         if (months.All(m => m.IncomeCents == 0 && m.ExpenseCents == 0)) return null;
         var (income, expense) = (months.Sum(m => m.IncomeCents), months.Sum(m => m.ExpenseCents));
         _summary.Text = $"Net: {Dash.Dollars(income - expense, sign: true)}";
