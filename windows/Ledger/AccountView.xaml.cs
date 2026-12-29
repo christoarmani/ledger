@@ -226,6 +226,9 @@ public sealed partial class AccountView : UserControl
         var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r, f));
         _items = new ObservableCollection<object>(shown.Select(Read));
         List.ItemsSource = _items;
+        // A search that matches nothing says so, as the Manage pages do (and the Mac).
+        if (f.Length > 0 && _items.Count == 0) NoMatch.NoResults(f);
+        else NoMatch.Hide();
         _edit?.Drop();
         _edit = null;
         AddNewRow(focus: showId is null && focusNewRow && keep is null);
