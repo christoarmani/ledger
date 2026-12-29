@@ -51,7 +51,7 @@ sealed partial class SplitEditor : Dialog
         if (row.KeptSplits is { } kept)
             foreach (var s in kept) AddLine(_names.Of(s.CategoryId, s.TransferAccountId), s.Memo, Format.Money(s.AmountCents * _sign));
         else if (row.CategoryBox.Text.Trim().Length > 0 || _total is not null)
-            AddLine(row.CategoryBox.Text.Trim(), "", _total is { } t ? Format.Money(t) : "");
+            AddLine(row.CategoryBox.Text.Trim(), row.LineMemo, _total is { } t ? Format.Money(t) : "");
         AddBlankLineIfNeeded();
         Update();
         Opened += (_, _) => _lines[0].Category.Focus(FocusState.Keyboard);

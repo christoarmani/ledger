@@ -39,6 +39,11 @@ public sealed partial class EditRow : UserControl
         }
     }
 
+    /// The memo of an unsplit entry's one line. Shown in the split editor alone; kept as it was.
+    internal string LineMemo = "";
+    /// The same as it is to be saved.
+    internal string LineMemoToSave => Entries.LineMemo(MemoBox.Text, LineMemo, _saved?.Texts[6] ?? "", _saved?.LineMemo ?? "");
+
     void SplitButton_Click(object sender, RoutedEventArgs e) => Split?.Invoke();
 
     public EditRow()
@@ -126,12 +131,12 @@ public sealed partial class EditRow : UserControl
 
     string[] Texts => [DateBox.Text, ChkBox.Text, PayeeBox.Text, PaymentBox.Text, DepositBox.Text, CategoryBox.Text, MemoBox.Text];
     /// The saved entry as it was filled in; null on the new row.
-    (string[] Texts, Cleared Cleared, SplitInput[]? Splits)? _saved;
+    (string[] Texts, Cleared Cleared, SplitInput[]? Splits, string LineMemo)? _saved;
 
     /// Call after filling the row from a saved entry.
     internal void Filled()
     {
-        _saved = (Texts, Cleared, KeptSplits);
+        _saved = (Texts, Cleared, KeptSplits, LineMemo);
         Opened();
     }
 
@@ -151,14 +156,14 @@ public sealed partial class EditRow : UserControl
     internal void FollowClr(Cleared now)
     {
         if (_saved is not { } s || s.Cleared != Cleared) return;
-        _saved = (s.Texts, now, s.Splits);
+        _saved = s with { Cleared = now };
         Cleared = now;
     }
 
     /// Closing the row would lose something: a saved entry that differs, or a new row with anything typed.
     internal bool Changed => _saved is not { } s
         ? !IsBlank
-        : !s.Texts.SequenceEqual(Texts) || s.Cleared != Cleared || !(s.Splits ?? []).SequenceEqual(KeptSplits ?? []);
+        : !s.Texts.SequenceEqual(Texts) || s.Cleared != Cleared || s.LineMemo != LineMemo || !(s.Splits ?? []).SequenceEqual(KeptSplits ?? []);
 
     /// The payee of a saved entry, not retyped.
     internal bool PayeeUntouched => _saved is { } s && s.Texts[2] == PayeeBox.Text;

@@ -34,8 +34,13 @@ internal static class Entries
     /// The field a problem with a register entry is in.
     internal enum Field { Date, Payment, Deposit, Category }
 
-    /// The edit row's fields as typed.
-    internal sealed record Typed(string Date, string Chk, string Payee, string Payment, string Deposit, string Category, string Memo, Cleared Cleared);
+    /// The edit row's fields as typed. `LineMemo` is the memo of an unsplit entry's one line, which the row doesn't show.
+    internal sealed record Typed(string Date, string Chk, string Payee, string Payment, string Deposit, string Category, string Memo, Cleared Cleared, string LineMemo = "");
+
+    /// The one line's memo to save. Only the split editor shows it, and exports and search prefer it: a new Memo on the row
+    /// replaces it, unless it was changed as well (the Mac's `RegisterState.input`).
+    internal static string LineMemo(string memo, string line, string savedMemo, string savedLine) =>
+        memo != savedMemo && line == savedLine ? "" : line;
 
     internal const string AmountHint = "Enter the amount as a number, like 12.50.";
 
@@ -61,7 +66,7 @@ internal static class Entries
             return new TxnInput(accountId, Format.Iso(date), t.Chk.Trim(), t.Payee.Trim(), t.Memo, t.Cleared, kept);
         else if (names.Parse(t.Category, out var wrong) is not { } ids) problem = (wrong!, Field.Category);
         else
-            return new TxnInput(accountId, Format.Iso(date), t.Chk.Trim(), t.Payee.Trim(), t.Memo, t.Cleared, [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")]);
+            return new TxnInput(accountId, Format.Iso(date), t.Chk.Trim(), t.Payee.Trim(), t.Memo, t.Cleared, [new SplitInput(ids.Category, ids.Transfer, dep - pay, t.LineMemo)]);
         return null;
     }
 

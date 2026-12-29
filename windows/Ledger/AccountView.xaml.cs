@@ -383,6 +383,7 @@ public sealed partial class AccountView : UserControl
         row.CategoryBox.Text = line.Category;
         row.MemoBox.Text = t.Memo;
         if (t.Splits.Length > 1) row.KeptSplits = t.Splits.Select(s => new SplitInput(s.CategoryId, s.TransferAccountId, s.AmountCents, s.Memo)).ToArray();
+        else row.LineMemo = t.Splits.FirstOrDefault()?.Memo ?? "";
         row.Filled();
         _edit = new EditItem(row, id);
         _items[index] = _edit;
@@ -524,7 +525,7 @@ public sealed partial class AccountView : UserControl
     TxnInput? Input(EditRow row, Action<string, Control?> show)
     {
         var typed = new Entries.Typed(row.DateBox.Text, row.ChkBox.Text, row.PayeeBox.Text, row.PaymentBox.Text, row.DepositBox.Text,
-            row.CategoryBox.Text, row.MemoBox.Text, row.Cleared);
+            row.CategoryBox.Text, row.MemoBox.Text, row.Cleared, row.LineMemoToSave);
         if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Format.Today, out var problem) is { } input) return input;
         var (text, where) = problem!.Value;
         show(text, where switch
@@ -569,6 +570,7 @@ public sealed partial class AccountView : UserControl
         if (lines.Length == 1)
         {
             row.KeptSplits = null;
+            row.LineMemo = lines[0].Memo;
             row.CategoryBox.Text = _names.Of(lines[0].CategoryId, lines[0].TransferAccountId);
         }
         else row.KeptSplits = lines;
