@@ -137,6 +137,18 @@ public class CoreCallTests : IDisposable
         Assert.Equal(_f.IncomeExpenseByMonth("2026-11-01", "2026-11-30", []).Single().IncomeCents, weeks.Sum(w => w.IncomeCents));
     }
 
+    /// W6-36: Top spending payees' "X of Y". A payee with more refunded than spent is in neither, so X is never above Y.
+    [Fact]
+    public void PayeesTotalLeavesRefundsOut()
+    {
+        Add(_chk, "2026-11-02", "Store A", _food, -10000);
+        Add(_chk, "2026-11-04", "Store B", _food, 5000);
+
+        Assert.Equal([("Store A", 10000L)], _f.TopPayees("2026-11-01", "2026-11-30", [], 10).Select(p => (p.Payee, p.Cents)));
+        Assert.Equal(10000L, _f.PayeesTotal("2026-11-01", "2026-11-30", []));
+        Assert.Equal(5000L, _f.SpendingByCategory("2026-11-01", "2026-11-30", []).Sum(c => c.Cents));
+    }
+
     /// Balance history: assets and liabilities at each date, as the registers show them.
     [Fact]
     public void BalanceHistory()

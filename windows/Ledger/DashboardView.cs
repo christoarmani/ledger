@@ -246,7 +246,7 @@ sealed class DashboardCard
                 DashCard.Category => Category(File.SpendingByCategory(f, t, a)),
                 DashCard.Income => Income(Format.Today),
                 DashCard.NetWorth => NetWorth(from, to, a),
-                DashCard.Payees => Payees(File.TopPayees(f, t, a, 10), File.SpendingByCategory(f, t, a).Sum(r => r.Cents)),
+                DashCard.Payees => Payees(File.TopPayees(f, t, a, 10), File.PayeesTotal(f, t, a)),
                 DashCard.Recent => Transactions(File.DashboardTransactions(f, t, a, false)),
                 _ => Transactions(File.DashboardTransactions(f, t, a, true)),
             };
