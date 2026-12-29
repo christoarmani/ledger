@@ -13,6 +13,39 @@ public sealed record ReportRow(ReportRowKind Kind, string Name, long? Cents, str
 /// and at the end the Heading "Total".
 internal sealed record TransactionRow(ReportRowKind Kind, string Name, long? Cents, TransactionLine? Line = null);
 
+/// Summary, Comparison or Net Worth: the core's table with the words around it (the Mac's `ReportSheet`). `Headers` has one
+/// text per column of the table; `Report` is the title without its dates, for the footer; `Changes` adds Difference and %.
+internal sealed record TableReport(ReportTable Table, string[] Headers, string NameHeader, string Report, string TitleEnd, string Subtitle, bool Changes = false, bool Balances = false)
+{
+    public string Title => Report + TitleEnd;
+    public string[] AllHeaders => Changes ? [.. Headers, "Difference", "%"] : Headers;
+
+    /// 20 years of months at most: a mistyped year would ask for thousands of columns. The core sends such a table without
+    /// rows, so ask this first.
+    public bool IsTooWide => Headers.Length > 241;
+
+    public static TableReport Summary(ReportTable t, SummaryBy by, ReportInterval interval, string titleEnd, string subtitle) =>
+        new(t, [.. t.Columns.Select(c => c.Label)], Reports.Name(by), $"{Reports.Name(by)} Summary{Reports.TitleEnd(interval)}", titleEnd, subtitle);
+
+    /// Compare sets both periods, so the line under the title has the accounts only.
+    public static TableReport Comparison(ReportTable t, SummaryBy by, ReportCompare compare, string subtitle) =>
+        new(t, [.. t.Columns.Select(c => $"{Format.Date(c.From)} – {Format.Date(c.To)}")], Reports.Name(by), $"{Reports.Name(by)} Comparison", $" · {Reports.Label(compare)}", subtitle, Changes: true);
+
+    public static TableReport NetWorth(ReportTable t, ReportInterval interval, string titleEnd, string subtitle) =>
+        new(t, [.. t.Columns.Select(c => Format.Date(c.To))], "Account", $"Net Worth{Reports.TitleEnd(interval)}", titleEnd, subtitle, Balances: true);
+
+    /// Every column's text but the name's; none on a heading.
+    public string[] Texts(ReportTableRow r) =>
+        [.. r.Cents.Select(Format.Money), .. r.Change is { } c ? [Format.Money(c.Cents), c.Percent] : Array.Empty<string>()];
+
+    /// The same report with the same figures: a change to the file didn't alter it.
+    public bool Same(TableReport o) =>
+        (NameHeader, Title, Subtitle, Changes, Balances) == (o.NameHeader, o.Title, o.Subtitle, o.Changes, o.Balances)
+        && Headers.SequenceEqual(o.Headers) && Table.ChartCents.SequenceEqual(o.Table.ChartCents) && Table.Rows.Length == o.Table.Rows.Length
+        && Table.Rows.Zip(o.Table.Rows).All(p => (p.First.Kind, p.First.Name, p.First.FullName, p.First.Depth, p.First.Change) == (p.Second.Kind, p.Second.Name, p.Second.FullName, p.Second.Depth, p.Second.Change)
+            && p.First.Cents.SequenceEqual(p.Second.Cents));
+}
+
 /// One Account Balances group: "Bank Accounts" and its open accounts with their balances.
 public sealed record BalanceGroup(string Title, List<(string Name, long Cents)> Rows)
 {
@@ -58,6 +91,23 @@ internal sealed record ReportDates(string Key, string Label, Period? Period)
 internal static class Reports
 {
     public const string Categories = "Itemized Categories", Balances = "Account Balances";
+
+    // The menus' choices.
+    public static string Label(TransactionsBy by) => by switch { TransactionsBy.Account => "By Account", TransactionsBy.Category => "By Category", TransactionsBy.Payee => "By Payee", _ => "By Month" };
+    public static string Label(SummaryBy by) => $"By {Name(by)}";
+    public static string Label(ReportInterval i) => i switch { ReportInterval.Total => "Total Only", ReportInterval.Month => "By Month", ReportInterval.Quarter => "By Quarter", _ => "By Year" };
+    public static string Label(ReportCompare c) => c switch
+    {
+        ReportCompare.MonthToLastMonth => "This Month vs. Last Month",
+        ReportCompare.YearToDateToLastYear => "Year to Date vs. Last Year",
+        _ => "Last Year vs. Year Before",
+    };
+
+    public static string Name(SummaryBy by) => by == SummaryBy.Category ? "Category" : "Payee";
+    /// "Category Summary by Month".
+    public static string TitleEnd(ReportInterval i) => i == ReportInterval.Total ? "" : $" {Label(i).Replace("By", "by")}";
+    /// "Transactions by Payee".
+    public static string Title(TransactionsBy by) => $"Transactions {Label(by).Replace("By", "by")}";
 
     /// The category with its grand total, then each subcategory with its total and its entries.
     public static List<ReportRow> CategoryRows(CategoryReport r)

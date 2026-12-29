@@ -166,6 +166,41 @@ public class ReportsTests : IDisposable
         Assert.Equal(rows, Reports.TransactionRows(_f.TransactionsReport(TransactionsBy.Payee, "2026-01-01", "2026-12-31", [])));
     }
 
+    /// Summary: a column per month and Total, headed by the core's labels, titled as on the Mac (W7-7).
+    [Fact]
+    public void SummaryTable()
+    {
+        Add(_chk, "2026-01-05", "Power Co", _electric, -4000);
+        Add(_chk, "2026-02-05", "City Water", _water, -2000);
+        var table = _f.SummaryReport(SummaryBy.Category, ReportInterval.Month, "2026-01-01", "2026-02-28", []);
+        var t = TableReport.Summary(table, SummaryBy.Category, ReportInterval.Month, " · Custom", "line");
+        Assert.Equal(["Jan 2026", "Feb 2026", "Total"], t.AllHeaders);
+        Assert.Equal(("Category", "Category Summary by Month", "Category Summary by Month · Custom", false), (t.NameHeader, t.Report, t.Title, t.IsTooWide));
+        var electric = table.Rows.Single(r => r.Name == "Electric");
+        Assert.Equal("Utilities:Electric", electric.FullName);
+        Assert.Equal(["-40.00", "0.00", "-40.00"], t.Texts(electric));
+        Assert.Empty(t.Texts(table.Rows.First(r => r.Kind == ReportTableRowKind.Heading)));
+
+        // By category, by payee, in Transactions and in Itemized Categories: one figure.
+        var payees = _f.SummaryReport(SummaryBy.Payee, ReportInterval.Total, "2026-01-01", "2026-02-28", []);
+        Assert.Equal(table.Rows[^1].Cents[^1], payees.Rows[^1].Cents[^1]);
+        Assert.Equal(-6000, payees.Rows[^1].Cents[^1]);
+        Assert.Equal(-6000, _f.TransactionsReport(TransactionsBy.Category, "2026-01-01", "2026-02-28", []).TotalCents);
+        Assert.Equal(-6000, _f.CategoryReport(_utilities, "2026-01-01", "2026-02-28", []).TotalCents);
+
+        // The same again is the same; another entry isn't.
+        TableReport Again() => TableReport.Summary(_f.SummaryReport(SummaryBy.Category, ReportInterval.Month, "2026-01-01", "2026-02-28", []), SummaryBy.Category, ReportInterval.Month, " · Custom", "line");
+        Assert.True(t.Same(Again()));
+        Add(_chk, "2026-02-06", "City Water", _water, -1);
+        Assert.False(t.Same(Again()));
+
+        // Past 20 years of months the core sends the columns and no rows.
+        var wide = _f.SummaryReport(SummaryBy.Category, ReportInterval.Month, "1900-01-01", "2026-12-31", []);
+        Assert.Empty(wide.Rows);
+        Assert.True(TableReport.Summary(wide, SummaryBy.Category, ReportInterval.Month, "", "").IsTooWide);
+        Assert.Equal("Payee Summary", TableReport.Summary(payees, SummaryBy.Payee, ReportInterval.Total, "", "").Title);
+    }
+
     [Fact]
     public void PagesHoldWholeRows()
     {

@@ -22,6 +22,7 @@ sealed partial class ReportsWindow : ExtraWindow
         ("categories", "Categories", "\uE8FD", (f, w) => new CategoryReportPage(f, w)),
         ("balances", "Balances", "\uE825", (f, w) => new BalancesReportPage(f, w)),
         ("transactions", "Transactions", "\uE8A5", (f, w) => new TransactionsReportPage(f, w)),
+        ("summary", "Summary", "\uE9F9", (f, w) => new SummaryReportPage(f, w)),
     ];
 
     readonly LedgerFile _file;
@@ -253,18 +254,18 @@ abstract partial class ReportPage : UserControl, IFilePage
 
     /// A menu of the report's own, such as Group by. It is kept in Prefs as `key` and starts on the first choice. Returns
     /// what gives its choice now.
-    protected Func<T> AddChoice<T>(string name, string key, params (T Value, string Label)[] choices) where T : struct, Enum
+    protected Func<T> AddChoice<T>(string name, string key, Func<T, string> label, params T[] choices) where T : struct, Enum
     {
-        var box = new ComboBox { ItemsSource = choices.Select(c => c.Label).ToList() };
-        box.SelectedIndex = Math.Max(0, Array.FindIndex(choices, c => c.Value.ToString() == Prefs.ReportMenus.GetValueOrDefault(key)));
+        var box = new ComboBox { ItemsSource = choices.Select(label).ToList() };
+        box.SelectedIndex = Math.Max(0, Array.FindIndex(choices, c => c.ToString() == Prefs.ReportMenus.GetValueOrDefault(key)));
         box.SelectionChanged += (_, _) =>
         {
-            Prefs.ReportMenus[key] = choices[box.SelectedIndex].Value.ToString();
+            Prefs.ReportMenus[key] = choices[box.SelectedIndex].ToString();
             Prefs.Save();
             Reload();
         };
         AddFilter(box, name);
-        return () => choices[Math.Max(0, box.SelectedIndex)].Value;
+        return () => choices[Math.Max(0, box.SelectedIndex)];
     }
 
     // ---- Dates ----

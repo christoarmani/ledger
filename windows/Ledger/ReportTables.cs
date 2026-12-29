@@ -3,6 +3,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Markup;
 using uniffi.ledger_core;
 
@@ -31,6 +32,7 @@ static class ReportList
             if (e.ItemContainer.ContentTemplateRoot is not ContentControl host) return;
             e.Handled = true;
             if (e.InRecycleQueue || e.Item is not T item) { host.Content = null; return; }
+            e.ItemContainer.FontSize = Cols.FontSize; // a ListViewItem sets its own
             host.Content = make(item);
             AutomationProperties.SetName(e.ItemContainer, spoken(item));
         };
@@ -55,7 +57,7 @@ sealed partial class TransactionsReportPage : ReportPage
     {
         AddDates("transactions", Period.YearToDate);
         AddAccounts();
-        _by = AddChoice("Group by", "transactions.by", (TransactionsBy.Account, "By Account"), (TransactionsBy.Category, "By Category"), (TransactionsBy.Payee, "By Payee"), (TransactionsBy.Month, "By Month"));
+        _by = AddChoice("Group by", "transactions.by", Reports.Label, TransactionsBy.Account, TransactionsBy.Category, TransactionsBy.Payee, TransactionsBy.Month);
         Reload();
     }
 
@@ -114,5 +116,149 @@ sealed partial class TransactionsReportPage : ReportPage
         else Grid.SetColumnSpan(ReportLayout.Cell(g, r.Name, 0, null, null, bold: true), last);
         if (r.Cents is { } c) ReportLayout.Cell(g, Format.Money(c), last, null, null, bold: r.Line is null, right: true).Style = ReportList.AmountStyle(c);
         return g;
+    }
+}
+
+/// A report whose figures are a ReportTable, with one column per period: Summary, Comparison and Net Worth.
+abstract partial class TableReportPage : ReportPage
+{
+    readonly string _glyph;
+    TableReport? _shown;
+    bool _green;
+    UIElement? _table;
+
+    protected TableReportPage(LedgerFile file, Window window, string name, string glyph) : base(file, window, name) => _glyph = glyph;
+
+    /// `nothing` is said when the report has no rows.
+    protected void Show(TableReport t, string nothing)
+    {
+        // Too wide first: the core sends such a table without rows.
+        if (t.IsTooWide) { ShowEmpty("Too many columns", "Choose fewer dates, or quarters or years as the columns."); return; }
+        if (t.Table.Rows.Length == 0) { ShowEmpty("No entries", nothing); return; }
+        // The same report stays on screen, at its place.
+        if (_table is null || _shown?.Same(t) != true || _green != Prefs.GreenDeposits) (_shown, _green, _table) = (t, Prefs.GreenDeposits, new ReportTableView(t).Root);
+        Present(null, _table, new ReportSheet(t.Title, null));
+    }
+
+    void ShowEmpty(string title, string message)
+    {
+        _table = null;
+        Present(null, Empty(_glyph, title, message), null);
+    }
+}
+
+/// The table: a name and a column per period, as many as there are. A wide one scrolls sideways and the names stay.
+sealed class ReportTableView
+{
+    internal Grid Root { get; }
+    readonly TableReport _report;
+    readonly double[] _widths;
+    /// What the names and the columns need; a wider window's room goes to the names.
+    readonly double _least;
+    double _width;
+    readonly ListView _list;
+    readonly Grid _heading;
+
+    internal ReportTableView(TableReport report)
+    {
+        _report = report;
+        // A comparison's columns are headed by two dates.
+        _widths = [.. report.Headers.Select(_ => (report.Changes ? 176 : 104) * Cols.Scale), .. report.Changes ? [112 * Cols.Scale, 84 * Cols.Scale] : Array.Empty<double>()];
+        _width = _least = 2 * 16 + 220 * Cols.Scale + _widths.Sum();
+
+        _heading = Line(new TextBlock { Text = report.NameHeader, FontWeight = FontWeights.SemiBold }, report.AllHeaders, (_, _) => null, bold: true);
+        _heading.HorizontalAlignment = HorizontalAlignment.Left;
+        var ruled = new Grid { Style = TextStyles.Get("ListHeading"), Padding = new Thickness(0), Children = { _heading } };
+
+        _list = ReportList.Make(report.Table.Rows, Row, r => Rows.Spoken([r.FullName, .. report.Texts(r).Select((t, i) => $"{report.AllHeaders[i]} {t}")]));
+        ScrollViewer.SetHorizontalScrollMode(_list, ScrollMode.Auto);
+        ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Auto);
+        _list.SizeChanged += (_, e) => Fit(e.NewSize.Width);
+        _list.Loaded += (_, _) => Pin(_heading, heading: true);
+
+        Root = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        Root.Children.Add(ruled);
+        Grid.SetRow(_list, 1);
+        Root.Children.Add(_list);
+    }
+
+    /// Every row is as wide as the window, or as the columns need.
+    void Fit(double room)
+    {
+        _width = Math.Max(room, _least);
+        _heading.Width = _width;
+        if (_list.ItemsPanelRoot is not { } panel) return;
+        foreach (var item in panel.Children.OfType<ListViewItem>()) if (item.ContentTemplateRoot is ContentControl { Content: Grid row }) row.Width = _width;
+    }
+
+    Grid Row(ReportTableRow r)
+    {
+        var bold = r.Kind != ReportTableRowKind.Entry;
+        var name = new TextBlock { Text = r.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(r.Depth * 16 * Cols.Scale, 0, 0, 0) };
+        ToolTipService.SetToolTip(name, r.FullName);
+        // Difference and %: green is good for the wallet, more income or less spending. By the cents: the percent's sign says something else.
+        Style? Look(int i, string text) => i < r.Cents.Length ? ReportList.AmountStyle(r.Cents[i], _report.Balances)
+            : r.Change is { } c ? c.Cents > 0 ? TextStyles.Deposit : c.Cents < 0 ? TextStyles.Negative : null : null;
+        var row = Line(name, _report.Texts(r), Look, bold);
+        row.Loaded += (_, _) => Pin(row, heading: false);
+        return row;
+    }
+
+    /// A name and its right-aligned columns.
+    Grid Line(TextBlock name, string[] texts, Func<int, string, Style?> look, bool bold)
+    {
+        var cells = new Grid();
+        foreach (var w in _widths) cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+        for (var i = 0; i < texts.Length; i++) ReportLayout.Cell(cells, texts[i], i, null, null, bold, right: true).Style = look(i, texts[i]);
+        var line = new Grid { Width = _width, Padding = new Thickness(16, 4, 16, 4), ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+        Grid.SetColumn(cells, 1);
+        line.Children.Add(name);
+        line.Children.Add(cells);
+        return line;
+    }
+
+    /// Scrolled sideways, the names keep their place and the columns go under them: the names move back by what was
+    /// scrolled, and the columns are cut off there. The heading isn't in the list, so its columns are moved along.
+    void Pin(Grid line, bool heading)
+    {
+        if (AccountView.Scroller(_list) is not { } scroller) return;
+        var scroll = ElementCompositionPreview.GetScrollViewerManipulationPropertySet(scroller);
+        var compositor = scroll.Compositor;
+        Microsoft.UI.Composition.ExpressionAnimation By(string expression)
+        {
+            var a = compositor.CreateExpressionAnimation(expression);
+            a.SetReferenceParameter("scroll", scroll);
+            return a;
+        }
+        var (name, cells) = (line.Children[0], line.Children[1]);
+        var moved = heading ? cells : name;
+        ElementCompositionPreview.SetIsTranslationEnabled(moved, true);
+        ElementCompositionPreview.GetElementVisual(moved).StartAnimation("Translation.X", By(heading ? "scroll.Translation.X" : "-scroll.Translation.X"));
+        var clip = compositor.CreateInsetClip();
+        ElementCompositionPreview.GetElementVisual(cells).Clip = clip;
+        clip.StartAnimation("LeftInset", By("-scroll.Translation.X"));
+    }
+}
+
+/// Summary: income and expenses by category or payee, in one total or a column per month, quarter or year.
+sealed partial class SummaryReportPage : TableReportPage
+{
+    readonly Func<SummaryBy> _by;
+    readonly Func<ReportInterval> _interval;
+
+    internal SummaryReportPage(LedgerFile file, Window window) : base(file, window, "Summary", "\uE9F9")
+    {
+        AddDates("summary", Period.YearToDate);
+        AddAccounts();
+        _by = AddChoice("Rows", "summary.by", Reports.Label, SummaryBy.Category, SummaryBy.Payee);
+        _interval = AddChoice("Columns", "summary.interval", Reports.Label, ReportInterval.Total, ReportInterval.Month, ReportInterval.Quarter, ReportInterval.Year);
+        Reload();
+    }
+
+    protected override void Load(Account[] accounts)
+    {
+        var (by, interval, range) = (_by(), _interval(), Range());
+        var table = File.SummaryReport(by, interval, range.From, range.To, Picked);
+        Show(TableReport.Summary(table, by, interval, Dates.TitleEnd, Reports.Subtitle(range, PickedNames(accounts))), $"Nothing for {Dates.InSentence}.");
     }
 }
