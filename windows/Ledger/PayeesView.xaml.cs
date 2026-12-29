@@ -165,7 +165,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
                 if (names.Parse(category.Text, out var problem) is not { } ids) return problem;
                 to = ids;
             }
-            // The core drops the split mark on any edit, so an unchanged payee is left alone.
+            // Nothing changed, nothing saved: a save would be an Undo step that undoes nothing.
             if (cents != payee.AmountCents || to != (payee.CategoryId, payee.TransferAccountId)) _file.EditPayee(payee.Id, cents, to.Category, to.Transfer);
             foreach (var n in removed) _file.RemoveBankName(n);
             return null;
