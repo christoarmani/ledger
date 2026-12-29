@@ -158,13 +158,16 @@ abstract partial class ReportPage : UserControl, IFilePage
         _filters.Margin = new Thickness(0, under ? 8 : 0, 0, 0);
     }
 
-    /// Shows the rows, or `empty` when there's nothing to list (no category chosen, no entries).
+    /// Shows the rows, or `empty` when there's nothing to list (no category chosen, no entries). It runs after every change to
+    /// the file, and making hundreds of rows is slow, so rows that are the same as on screen stay, at their place in the list.
     protected void Show(List<ReportRow> rows, string title, string subtitle, UIElement? empty = null, List<string[]>? csv = null, string csvName = "")
     {
+        var same = empty is null && _body.Content is ScrollViewer && rows.SequenceEqual(_rows);
         (_rows, _title, _subtitle, _csv, _csvName) = (rows, title, subtitle, csv, csvName);
         _print.IsEnabled = empty is null;
         _export.IsEnabled = empty is null && csv is { Count: > 1 };
         if (empty is not null) { _body.Content = empty; return; }
+        if (same) return;
         var list = new StackPanel();
         foreach (var r in rows)
         {
