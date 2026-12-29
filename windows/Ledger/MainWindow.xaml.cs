@@ -774,10 +774,12 @@ public sealed partial class MainWindow : Window
     }
 
     /// Tab and Shift+Tab move down and up the list of pages as the arrow keys do, opening each (W3-11, Chris 2026-12-05).
-    /// Past the first or last, Tab leaves the list as usual.
+    /// Past the first or last, Tab leaves the list as usual. Enter goes to the account's register (W6-27).
     void Nav_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != Windows.System.VirtualKey.Tab || e.OriginalSource is not NavigationViewItem from) return;
+        if (e.OriginalSource is not NavigationViewItem from) return;
+        if (e.Key == Windows.System.VirtualKey.Enter && from.Tag is long account) { e.Handled = true; GoToRegister(account); return; }
+        if (e.Key != Windows.System.VirtualKey.Tab) return;
         var items = Nav.MenuItems.OfType<NavigationViewItem>().ToList();
         var at = items.IndexOf(from);
         if (at < 0) return;
@@ -794,6 +796,20 @@ public sealed partial class MainWindow : Window
             void Back(object s, RoutedEventArgs a) { page.Loaded -= Back; DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => item.Focus(FocusState.Keyboard)); }
             page.Loaded += Back;
         }
+    }
+
+    /// Enter on an account in the list: its register is opened, if it isn't yet, and gets the keyboard.
+    async void GoToRegister(long accountId)
+    {
+        if (!Equals(accountId, _shown))
+        {
+            if (!await MayLeave()) return;
+            _reselecting = true;
+            Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, accountId));
+            _reselecting = false;
+            ShowPage(accountId);
+        }
+        (Main.Content as AccountView)?.TakeKeyboard();
     }
 
     async void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

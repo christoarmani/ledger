@@ -84,10 +84,13 @@ public sealed partial class AccountView : UserControl
         {
             var id = JumpTo;
             var edit = JumpToEdit;
-            (JumpTo, JumpToEdit) = (null, false);
-            Reload(id);
+            var keyboard = _wantsKeyboard;
+            (JumpTo, JumpToEdit, _wantsKeyboard) = (null, false, false);
+            Reload(id, focus: !keyboard);
             if (id is not null) List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
             if (id is { } open && edit) BeginEdit(open);
+            // Once the rows are made, or there is none to take the keyboard.
+            if (keyboard) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => TakeKeyboard());
         };
     }
 
@@ -303,14 +306,14 @@ public sealed partial class AccountView : UserControl
     }
 
     /// Asks what to do with a changed edit row before it closes. True when it was saved, may be thrown away, or has no
-    /// changes; false to keep editing. A save reloads the register at `showId`.
-    internal async Task<bool> MayClose(long? showId = null)
+    /// changes; false to keep editing. A save reloads the register at `showId`; `focus` false: its new row doesn't take the cursor.
+    internal async Task<bool> MayClose(long? showId = null, bool focus = true)
     {
         if (_edit is not { } edit || !IsChanged) return true;
         var ask = new Dialog(XamlRoot, edit.IsNew ? "Save this new entry?" : "Save changes to this entry?", "Save") { SecondaryButtonText = "Don't Save" };
         return await ask.ShowAsync() switch
         {
-            ContentDialogResult.Primary => await Save(showId),
+            ContentDialogResult.Primary => await Save(showId, focus),
             ContentDialogResult.Secondary => true,
             _ => false,
         };
@@ -330,6 +333,29 @@ public sealed partial class AccountView : UserControl
     }
 
     internal void FocusEdit() => _edit?.Row.FocusRow();
+
+    /// Set when the keyboard is asked for before the page has loaded.
+    bool _wantsKeyboard;
+
+    /// Puts the keyboard in the register (Enter in the accounts list, Esc from an open row): on `entry`, else the selected
+    /// entry, else the newest. An open row gets it instead, at its date (W6-27; the Mac's `RegisterState.takeKeyboard`).
+    internal void TakeKeyboard(long? entry = null)
+    {
+        if (!IsLoaded) { _wantsKeyboard = true; return; }
+        if (Found.Visibility == Visibility.Visible) return;
+        var entries = _items.OfType<ReadItem>();
+        // A blank new row is always there, so it isn't an open one. With no entries it is all there is.
+        if (_edit is { } open && !(open.IsNew && open.Row.IsBlank) || (entries.FirstOrDefault(i => i.Id == entry) ?? List.SelectedItem as ReadItem ?? entries.LastOrDefault()) is not { } target)
+        {
+            FocusEdit();
+            return;
+        }
+        List.SelectedItem = target;
+        List.ScrollIntoView(target);
+        List.UpdateLayout();
+        if (List.ContainerFromItem(target) is ListViewItem row) row.Focus(FocusState.Keyboard);
+        else List.Focus(FocusState.Keyboard);
+    }
 
     /// Opens a saved entry for editing in place. The row being edited closes first; a blank new row is dropped.
     async void BeginEdit(long id)
@@ -364,16 +390,23 @@ public sealed partial class AccountView : UserControl
         FocusWhenLoaded(row);
     }
 
-    /// Esc: an entry goes back to plain text; the new row is emptied. Asks first if that would lose something.
+    /// Esc: an entry goes back to plain text; the new row is emptied. Asks first if that would lose something. The keyboard
+    /// goes to the entry in the register; from a new one, to it if it was saved, else to the newest (W6-27).
     async void CancelEdit()
     {
-        if (_edit is not { } open || !await MayClose() || _edit != open) return; // another row now: it was saved
-        if (_edit.IsNew) { Show(); return; }
-        var index = _items.IndexOf(_edit);
-        _items[index] = Read(_rows.First(r => r.Id == _edit.Id));
-        _edit = null;
-        AddNewRow(focus: false);
-        List.SelectedIndex = index;
+        if (_edit is not { } open) return;
+        long? entry = open.IsNew ? null : open.Id;
+        var before = _rows;
+        if (!await MayClose(entry, focus: false)) return;
+        if (_edit != open) entry ??= _rows.ExceptBy(before.Select(r => r.Id), r => r.Id).FirstOrDefault()?.Id; // another row now: it was saved
+        else if (open.IsNew) Show(focusNewRow: false);
+        else
+        {
+            _items[_items.IndexOf(open)] = Read(_rows.First(r => r.Id == open.Id));
+            _edit = null;
+            AddNewRow(focus: false);
+        }
+        TakeKeyboard(entry);
     }
 
     /// Only when a deleted entry is what Undo would bring back.
@@ -459,7 +492,7 @@ public sealed partial class AccountView : UserControl
     // ---- Saving ----
 
     /// True when the entry was saved. The register is then loaded again, at `showId` or the blank new row.
-    async Task<bool> Save(long? showId = null)
+    async Task<bool> Save(long? showId = null, bool focus = true)
     {
         if (_edit is not { } edit) return false;
         var row = edit.Row;
@@ -483,7 +516,7 @@ public sealed partial class AccountView : UserControl
         // midnight they start on the new day (Chris, 2026-12-04).
         if (edit.IsNew) LastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
         _sidebarChanged();
-        Reload(showId); // and a new blank row, cursor in Date
+        Reload(showId, focus: focus); // and a new blank row, cursor in Date
         return true;
     }
 
@@ -590,6 +623,8 @@ public sealed partial class AccountView : UserControl
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: ReadItem r }) { e.Handled = true; BeginEdit(r.Id); }
+        // The arrow keys can stop on the row being edited, the blank new one too: Enter goes in at its date.
+        else if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: EditItem open }) { e.Handled = true; open.Row.FocusRow(); }
         // On a selected row only: in a field, Delete deletes text (N18).
         else if (e.Key == VirtualKey.Delete && e.OriginalSource is ListViewItem { Content: ReadItem d } && Line(d.Id) is { } line) { e.Handled = true; DeleteEntry(line); }
         // On a selected row the list pages by itself and takes the selection along.
