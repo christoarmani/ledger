@@ -180,6 +180,7 @@ public class ReportsTests : IDisposable
         Assert.Equal("Utilities:Electric", electric.FullName);
         Assert.Equal(["-40.00", "0.00", "-40.00"], t.Texts(electric));
         Assert.Empty(t.Texts(table.Rows.First(r => r.Kind == ReportTableRowKind.Heading)));
+        Assert.Equal([4000L, 2000L], table.ChartCents); // the bars: spending, one per month and none for Total (W7-8)
 
         // By category, by payee, in Transactions and in Itemized Categories: one figure.
         var payees = _f.SummaryReport(SummaryBy.Payee, ReportInterval.Total, "2026-01-01", "2026-02-28", []);

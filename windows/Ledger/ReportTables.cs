@@ -5,6 +5,8 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using uniffi.ledger_core;
 
 namespace Ledger;
@@ -127,16 +129,21 @@ abstract partial class TableReportPage : ReportPage
     bool _green;
     UIElement? _table;
 
-    protected TableReportPage(LedgerFile file, Window window, string name, string glyph) : base(file, window, name) => _glyph = glyph;
+    protected TableReportPage(LedgerFile file, Window window, string name, string glyph) : base(file, window, name)
+    {
+        _glyph = glyph;
+        // The chart takes its colours as plain colours, which don't follow a switch between light and dark (as the Dashboard's).
+        ActualThemeChanged += (_, _) => { _table = null; Reload(); };
+    }
 
-    /// `nothing` is said when the report has no rows.
-    protected void Show(TableReport t, string nothing)
+    /// `nothing` is said when the report has no rows. `chart` is the title of the one above the table, bars or a line.
+    protected void Show(TableReport t, string nothing, (string Title, bool Bars)? chart = null)
     {
         // Too wide first: the core sends such a table without rows.
         if (t.IsTooWide) { ShowEmpty("Too many columns", "Choose fewer dates, or quarters or years as the columns."); return; }
         if (t.Table.Rows.Length == 0) { ShowEmpty("No entries", nothing); return; }
         // The same report stays on screen, at its place.
-        if (_table is null || _shown?.Same(t) != true || _green != Prefs.GreenDeposits) (_shown, _green, _table) = (t, Prefs.GreenDeposits, new ReportTableView(t).Root);
+        if (_table is null || _shown?.Same(t) != true || _green != Prefs.GreenDeposits) (_shown, _green, _table) = (t, Prefs.GreenDeposits, new ReportTableView(t, chart).Root);
         Present(null, _table, new ReportSheet(t.Title, null));
     }
 
@@ -159,7 +166,7 @@ sealed class ReportTableView
     readonly ListView _list;
     readonly Grid _heading;
 
-    internal ReportTableView(TableReport report)
+    internal ReportTableView(TableReport report, (string Title, bool Bars)? chart)
     {
         _report = report;
         // A comparison's columns are headed by two dates.
@@ -176,10 +183,56 @@ sealed class ReportTableView
         _list.SizeChanged += (_, e) => Fit(e.NewSize.Width);
         _list.Loaded += (_, _) => Pin(_heading, heading: true);
 
-        Root = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        Root = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        if (chart is { } c) Root.Children.Add(Chart(c.Title, c.Bars, [.. report.Table.Columns.Select(x => x.Label)], report.Table.ChartCents));
+        Grid.SetRow(ruled, 1);
         Root.Children.Add(ruled);
-        Grid.SetRow(_list, 1);
+        Grid.SetRow(_list, 2);
         Root.Children.Add(_list);
+    }
+
+    /// One bar or point per column, in the Dashboard's colours: spending is orange, net worth the text's colour over a light
+    /// fill. At most 12 labels.
+    static Border Chart(string title, bool bars, string[] labels, long[] cents)
+    {
+        var plot = DashboardCard.Plot(Math.Min(0, cents.Min()) / 100.0, Math.Max(0, cents.Max()) / 100.0, labels[..cents.Length], (canvas, left, _, w, _, y) =>
+        {
+            var slot = w / cents.Length;
+            double X(int i) => left + slot * i + slot / 2;
+            if (bars)
+            {
+                var wide = Math.Clamp(slot * 0.6, 1, 40);
+                for (var i = 0; i < cents.Length; i++)
+                {
+                    if (cents[i] == 0) continue;
+                    var (y0, y1) = (y(Math.Max(cents[i], 0) / 100.0), y(Math.Min(cents[i], 0) / 100.0));
+                    var bar = new Rectangle { Width = wide, Height = Math.Max(1, y1 - y0), Fill = DashboardCard.Fill(DashboardCard.Expense), RadiusX = 2, RadiusY = 2 };
+                    Canvas.SetLeft(bar, X(i) - wide / 2);
+                    Canvas.SetTop(bar, y0);
+                    canvas.Children.Add(bar);
+                }
+                return;
+            }
+            var area = new Polygon { Fill = DashboardCard.Fill(DashboardCard.Text, 0.08) };
+            var line = new Polyline { Stroke = DashboardCard.Fill(DashboardCard.Text), StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };
+            area.Points.Add(new(X(0), y(0)));
+            for (var i = 0; i < cents.Length; i++)
+            {
+                var at = new Windows.Foundation.Point(X(i), y(cents[i] / 100.0));
+                area.Points.Add(at);
+                line.Points.Add(at);
+            }
+            area.Points.Add(new(X(cents.Length - 1), y(0)));
+            canvas.Children.Add(area);
+            canvas.Children.Add(line);
+        }, each: 64, most: 12);
+        // The figures are the table's; a screen reader reads them there.
+        AutomationProperties.SetName(plot, $"{(bars ? "Bar" : "Line")} chart: {title}");
+        var box = new Grid { Height = 200, Padding = new Thickness(16, 12, 16, 8), RowSpacing = 8, RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        box.Children.Add(new TextBlock { Text = title, Style = TextStyles.Get("BodyStrongTextBlockStyle") });
+        Grid.SetRow(plot, 1);
+        box.Children.Add(plot);
+        return new Border { BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = TextStyles.Brush("DividerStrokeColorDefaultBrush"), Child = box };
     }
 
     /// Every row is as wide as the window, or as the columns need.
@@ -259,6 +312,7 @@ sealed partial class SummaryReportPage : TableReportPage
     {
         var (by, interval, range) = (_by(), _interval(), Range());
         var table = File.SummaryReport(by, interval, range.From, range.To, Picked);
-        Show(TableReport.Summary(table, by, interval, Dates.TitleEnd, Reports.Subtitle(range, PickedNames(accounts))), $"Nothing for {Dates.InSentence}.");
+        Show(TableReport.Summary(table, by, interval, Dates.TitleEnd, Reports.Subtitle(range, PickedNames(accounts))), $"Nothing for {Dates.InSentence}.",
+            interval == ReportInterval.Total ? null : ("Expenses", Bars: true));
     }
 }

@@ -293,14 +293,14 @@ sealed class DashboardCard
     /// The design's category colors after the accent, then grey for Other.
     static readonly Color[] Palette = [Rgb(0xEAA300), Rgb(0xB146C2), Rgb(0x13A10E), Rgb(0xF7630C), Rgb(0x00B7C3), Rgb(0xE43BA6)];
     static readonly Color Other = Rgb(0x8A8886);
-    static readonly Color Expense = Rgb(0xF7630C);
+    internal static readonly Color Expense = Rgb(0xF7630C);
     static readonly Color Purple = Rgb(0xB146C2);
     static Color Rgb(int rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
     static Color Accent => ((SolidColorBrush)TextStyles.Brush("AccentFillColorDefaultBrush")).Color;
     static Color Good => ((SolidColorBrush)TextStyles.Brush("SystemFillColorSuccessBrush")).Color;
     static Color Bad => ((SolidColorBrush)TextStyles.Brush("SystemFillColorCriticalBrush")).Color;
-    static Color Text => ((SolidColorBrush)TextStyles.Brush("TextFillColorPrimaryBrush")).Color;
-    static SolidColorBrush Fill(Color c, double alpha = 1) => new(Color.FromArgb((byte)(c.A * alpha), c.R, c.G, c.B));
+    internal static Color Text => ((SolidColorBrush)TextStyles.Brush("TextFillColorPrimaryBrush")).Color;
+    internal static SolidColorBrush Fill(Color c, double alpha = 1) => new(Color.FromArgb((byte)(c.A * alpha), c.R, c.G, c.B));
 
     static TextBlock Figure(string text, Style? style = null) => new() { Text = text, Style = style, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
 
@@ -405,8 +405,9 @@ sealed class DashboardCard
     // ---- Charts ----
 
     /// A chart area drawn again whenever its size changes: a money axis on the left with gridlines, labels underneath.
-    /// `draw` gets the canvas, the plot's left, top, width and height, and a function from dollars to y.
-    static Canvas Plot(double low, double high, IReadOnlyList<string> labels, Action<Canvas, double, double, double, double, Func<double, double>> draw)
+    /// `draw` gets the canvas, the plot's left, top, width and height, and a function from dollars to y. A label takes about
+    /// `each` px, and there are at most `most` (the Reports window's charts, whose labels are longer).
+    internal static Canvas Plot(double low, double high, IReadOnlyList<string> labels, Action<Canvas, double, double, double, double, Func<double, double>> draw, double each = 48, int most = int.MaxValue)
     {
         var (lo, hi, step, first) = Dash.Axis(low, high);
         var canvas = new Canvas();
@@ -425,8 +426,8 @@ sealed class DashboardCard
                 Canvas.SetTop(label, y - 8);
                 canvas.Children.Add(label);
             }
-            // Labels under evenly spaced points, at most about one per 48 px.
-            var every = Math.Max(1, (int)Math.Ceiling(labels.Count * 48 / w));
+            // Labels under evenly spaced points.
+            var every = Math.Max(1, Math.Max((int)Math.Ceiling(labels.Count * each / w), (int)Math.Ceiling(labels.Count / (double)most)));
             for (var i = 0; i < labels.Count; i += every)
             {
                 var slot = w / labels.Count;
