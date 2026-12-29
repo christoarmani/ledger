@@ -123,6 +123,44 @@ public class FormatTests
     }
 }
 
+[Collection("Format.DateStyle")]
+public class MessageTests
+{
+    /// The core's date follows Settings > Date format; nothing else in a message changes (W6-43).
+    [Theory]
+    [InlineData(DateStyle.Short, "12/8/2026")]
+    [InlineData(DateStyle.Padded, "12/08/2026")]
+    [InlineData(DateStyle.YearFirst, "2026/12/08")]
+    public void TheEntrysDateIsShownAsChosen(DateStyle style, string shown)
+    {
+        Format.DateStyle = style;
+        try
+        {
+            Assert.Equal($"Delete it in Checking (entry dated {shown}) first.", Format.Message("Delete it in Checking (entry dated 2026-12-08) first."));
+            foreach (var other in new[] { "Backup of 2026-12-08 failed.", "(entry dated 2026-13-45)", "" }) Assert.Equal(other, Format.Message(other));
+        }
+        finally { Format.DateStyle = DateStyle.Short; }
+    }
+}
+
+public class NewFileTests
+{
+    [Fact]
+    public void TheFirstFreeName()
+    {
+        var folder = Directory.CreateTempSubdirectory("ledger-names").FullName;
+        try
+        {
+            Assert.Equal("Sam", NewFile.FreeName("Sam", folder));
+            File.WriteAllText(Path.Combine(folder, "Sam.ldg"), "");
+            Assert.Equal("Sam 2", NewFile.FreeName("Sam", folder));
+            File.WriteAllText(Path.Combine(folder, "Sam 2.ldg"), "");
+            Assert.Equal("Sam 3", NewFile.FreeName("Sam", folder));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}
+
 public class SyncedFolderTests
 {
     static readonly (string, string)[] Roots = [("OneDrive", @"C:\Users\sam\OneDrive"), ("Dropbox", @"D:\Dropbox\")];
@@ -175,8 +213,9 @@ public class PrefsTests
         try
         {
             new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
-                Window = new WindowPlace(-1910, 20, 1500, 900, true) }.Save(path);
+                Window = new WindowPlace(-1910, 20, 1500, 900, true), ReportMenus = { ["transactions.dates"] = "AllDates" }, ReportsFrom = "2026-01-01" }.Save(path);
             var p = Prefs.Load(path);
+            Assert.Equal(("AllDates", "2026-01-01", null), (p.ReportMenus["transactions.dates"], p.ReportsFrom, p.ReportsTo)); // the reports' menus (W7-5)
             Assert.Equal(new WindowPlace(-1910, 20, 1500, 900, true), p.Window);
             Assert.Equal((@"C:\x\Sam.ldg", TextSize.Large, true, false, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance, p.ShowReconciledDates));
             Assert.Equal(DateStyle.YearFirst, p.DateStyle);

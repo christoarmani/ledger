@@ -10,7 +10,8 @@ namespace Ledger;
 public sealed class ReadItem
 {
     readonly RegisterLine _t;
-    internal ReadItem(RegisterLine t) => _t = t;
+    readonly AmountNames _names;
+    internal ReadItem(RegisterLine t, AmountNames names) => (_t, _names) = (t, names);
     public long Id => _t.Id;
     public string Date => Format.Date(_t.Date);
     public string Chk => _t.ChkNo;
@@ -30,7 +31,7 @@ public sealed class ReadItem
     public double Opacity => _t.Cleared == Cleared.Reconciled ? 0.6 : 1;
     /// What a screen reader says for the row (review step 39); otherwise it reads the class name.
     public override string ToString() => Rows.Spoken(Date, Chk.Length > 0 ? $"check {Chk}" : "", Payee,
-        Payment.Length > 0 ? $"payment {Payment}" : $"deposit {Deposit}",
+        Payment.Length > 0 ? $"{_names.Out.ToLowerInvariant()} {Payment}" : $"{_names.In.ToLowerInvariant()} {Deposit}",
         _t.Cleared switch { Cleared.Cleared => "cleared", Cleared.Reconciled => "reconciled", _ => "" }, Category, Memo, $"balance {Balance}");
 }
 

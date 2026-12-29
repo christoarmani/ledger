@@ -62,6 +62,9 @@ public class DashboardTests
         Assert.Equal("$6K", Dash.AxisMoney(6000));
         Assert.Equal("−$2.5K", Dash.AxisMoney(-2500));
         Assert.Equal("$500", Dash.AxisMoney(500));
+        Assert.Equal("$500K", Dash.AxisMoney(500_000));
+        Assert.Equal("−$1M", Dash.AxisMoney(-1_000_000));
+        Assert.Equal("−$1.25M", Dash.AxisMoney(-1_250_000));
         Assert.Equal(1000, Dash.Step(5000));
         Assert.Equal(2000, Dash.Step(5800));
         Assert.Equal(2500, Dash.Step(11000));

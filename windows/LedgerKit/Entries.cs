@@ -45,15 +45,16 @@ internal static class Entries
     internal const string AmountHint = "Enter the amount as a number, like 12.50.";
 
     /// The core input for a register entry, or null with `problem` saying what's wrong and in which field. `kept` is a split
-    /// entry's lines: the split editor changes those, and here only the other fields count.
-    internal static TxnInput? Input(long accountId, Typed t, SplitInput[]? kept, Names names, DateOnly today, out (string Text, Field Where)? problem)
+    /// entry's lines: the split editor changes those, and here only the other fields count. `amounts` is what the account
+    /// calls its two amounts.
+    internal static TxnInput? Input(long accountId, Typed t, SplitInput[]? kept, Names names, AmountNames amounts, DateOnly today, out (string Text, Field Where)? problem)
     {
-        var input = Make(accountId, t, kept, names, today, out var wrong);
+        var input = Make(accountId, t, kept, names, amounts, today, out var wrong);
         problem = wrong;
         return input;
     }
 
-    static TxnInput? Make(long accountId, Typed t, SplitInput[]? kept, Names names, DateOnly today, out (string, Field)? problem)
+    static TxnInput? Make(long accountId, Typed t, SplitInput[]? kept, Names names, AmountNames amounts, DateOnly today, out (string, Field)? problem)
     {
         problem = null;
         if (Format.ParseDate(t.Date, today) is not { } date) problem = ($"Enter the date as {Format.DateHint}.", Field.Date);
@@ -61,7 +62,7 @@ internal static class Entries
         else if (Amount(t.Deposit) is not { } dep) problem = (AmountHint, Field.Deposit);
         // 0.00 is fine when typed. A split entry's amount comes from its lines.
         else if (kept is null && t.Payment.Trim().Length == 0 && t.Deposit.Trim().Length == 0)
-            problem = ("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", Field.Payment);
+            problem = ($"Enter a {amounts.Out.ToLowerInvariant()} or {amounts.In.ToLowerInvariant()} amount. Use 0.00 for an entry with no amount.", Field.Payment);
         else if (kept is not null)
             return new TxnInput(accountId, Format.Iso(date), t.Chk.Trim(), t.Payee.Trim(), t.Memo, t.Cleared, kept);
         else if (names.Parse(t.Category, out var wrong) is not { } ids) problem = (wrong!, Field.Category);

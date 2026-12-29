@@ -54,6 +54,7 @@ public sealed partial class AccountView : UserControl
         Kind = account.Kind;
         Cols.ShowChk = Kind is AccountKind.Checking or AccountKind.Cash;
         InitializeComponent();
+        (PaymentHead.Text, DepositHead.Text) = (Amounts.Out, Amounts.In);
         Rows.Setup(List);
         List.ContainerContentChanging += HostEditRow;
         _file = file;
@@ -233,7 +234,8 @@ public sealed partial class AccountView : UserControl
         new[] { t.Payee, t.Memo, t.ChkNo, t.Category, Format.Money(Math.Abs(t.AmountCents)) }
             .Any(s => s.Contains(f, StringComparison.OrdinalIgnoreCase));
 
-    static ReadItem Read(RegisterLine t) => new(t);
+    ReadItem Read(RegisterLine t) => new(t, Amounts);
+    AmountNames Amounts => AmountNames.Of(Kind);
 
     /// Typing searches once it pauses; clearing the box or putting text back shows the register at once.
     void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -424,6 +426,7 @@ public sealed partial class AccountView : UserControl
     EditRow MakeEditRow()
     {
         var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, UndoDelete = UndoDelete };
+        row.NameAmounts(Amounts);
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
         Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Typeahead.Suggest(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
@@ -529,7 +532,7 @@ public sealed partial class AccountView : UserControl
     {
         var typed = new Entries.Typed(row.DateBox.Text, row.ChkBox.Text, row.PayeeBox.Text, row.PaymentBox.Text, row.DepositBox.Text,
             row.CategoryBox.Text, row.MemoBox.Text, row.Cleared, row.LineMemoToSave);
-        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Format.Today, out var problem) is { } input) return input;
+        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Amounts, Format.Today, out var problem) is { } input) return input;
         var (text, where) = problem!.Value;
         show(text, where switch
         {
@@ -552,7 +555,7 @@ public sealed partial class AccountView : UserControl
             {
                 if (!await Dialogs.Reconciled(XamlRoot)) return false;
             }
-            catch (LedgerException.Invalid e) when (refused is not null) { refused(e.Message); return false; }
+            catch (LedgerException.Invalid e) when (refused is not null) { refused(Format.Message(e)); return false; }
             catch (LedgerException e) { await Dialogs.Error(XamlRoot, failed, e); return false; }
         }
     }

@@ -150,6 +150,7 @@ sealed partial class StatementWindow : ExtraWindow
         }
         catch (LedgerException) { return; } // the names read when the window opened stay
         foreach (var r in _rows) ShowStatus(r);
+        UpdateAdd(); // a category typed here may have been made or deleted meanwhile
     }
 
     // ---- The page ----
@@ -350,16 +351,21 @@ sealed partial class StatementWindow : ExtraWindow
     /// What a line still needs, or how its payee was found. Words, not colour alone.
     void ShowStatus(Row r)
     {
-        var (text, warn) = Statement.Status(r.Line, r.Ticked, r.Payee.Text, r.Category.Text, _payeeNames);
+        var category = Statement.Category(_names, r.CategoryText);
+        var (text, warn) = Statement.Status(r.Line, r.Ticked, r.Payee.Text, category, _payeeNames);
         r.Status.Text = text;
+        // Why a category that was typed doesn't count.
+        ToolTipService.SetToolTip(r.Status, r.Ticked && category is null && r.CategoryText.Length > 0 ? NoCategory(r) : null);
         r.Status.Foreground = TextStyles.Brush(warn ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
     }
+
+    static string NoCategory(Row r) => $"There's no category named {r.CategoryText}.";
 
     void UpdateAdd()
     {
         var ticked = _rows.Where(r => r.Ticked).ToList();
         _add.Content = Statement.AddLabel(ticked.Count);
-        _add.IsEnabled = Statement.CanAdd([.. ticked.Select(r => (r.Payee.Text, r.Category.Text))]);
+        _add.IsEnabled = Statement.CanAdd([.. ticked.Select(r => (r.Payee.Text, Statement.Category(_names, r.CategoryText)))]);
         // Why Add is dimmed when nothing was left to tick (Chris, 2026-12-23).
         var allInRegister = _rows.Count > 0 && _rows.All(r => r.Line.InRegister && !r.Ticked);
         _footer.Text = allInRegister ? $"Every line is already in your register, so there’s nothing to add. {_skipped}".TrimEnd() : _skipped;
@@ -372,10 +378,9 @@ sealed partial class StatementWindow : ExtraWindow
         var lines = new List<ImportLine>();
         foreach (var r in _rows.Where(r => r.Ticked))
         {
-            var parsed = r.CategoryText.StartsWith('[') ? null : _names.Parse(r.CategoryText, out _);
-            if (parsed?.Category is not { } category)
+            if (Statement.Category(_names, r.CategoryText) is not { } category)
             {
-                await Dialogs.Message(_main.XamlRoot, "Couldn't add the entries", $"There's no category named {r.CategoryText}.");
+                await Dialogs.Message(_main.XamlRoot, "Couldn't add the entries", NoCategory(r));
                 r.Category.Focus(FocusState.Programmatic);
                 return;
             }

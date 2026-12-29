@@ -40,10 +40,13 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         _file = file;
         _changed = changed;
         Rows.Headings(Header);
+        Keys.Add(this, VirtualKey.F, () => SearchBox.Focus(FocusState.Keyboard));
         Loaded += (_, _) => Reload();
     }
 
-    CategoryRow? Selected => Row(List.SelectedItem);
+    internal void ToggleHidden() { if (Selected is { } c) Hide(c, !c.Hidden); }
+
+    internal CategoryRow? Selected => Row(List.SelectedItem);
     CategoryRow? Row(object? item) => item is CategoryItem i ? _all.FirstOrDefault(c => c.Id == i.Id) : null;
 
     /// Reads the list again, keeping the search, the filter and the selected category. Shown categories are an outline;
@@ -175,7 +178,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         var edit = new MenuFlyoutItem { Text = "Edit" };
         edit.Click += (_, _) => Edit(Row(item));
         var hide = new MenuFlyoutItem { Text = item.Hidden ? "Unhide" : "Hide" };
-        hide.Click += (_, _) => { if (Row(item) is { } c) Hide(c, !c.Hidden); };
+        hide.Click += (_, _) => ToggleHidden();
         var delete = new MenuFlyoutItem { Text = "Delete" };
         delete.Click += Delete_Click;
         var menu = new MenuFlyout { Items = { edit, hide, new MenuFlyoutSeparator(), delete } };

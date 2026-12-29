@@ -78,6 +78,8 @@ public sealed partial class MainWindow : Window
             if (Named(Nav, "MenuItemsHost") is { } items) items.Margin = new Thickness(0, 0, 0, 8);
         };
 
+        foreach (var p in ReportsWindow.Pages) ReportsMenu.Items.Add(MenuItem(p.Title, () => OpenReports(p.Key)));
+
         // Schedules and the daily backup also run when the date changes while the app is open.
         _dateTimer = DispatcherQueue.CreateTimer();
         _dateTimer.Interval = TimeSpan.FromMinutes(1);
@@ -101,6 +103,7 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) =>
         {
             _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (_isActive) UpdateMenus(); // Account and Manage follow what is open and selected in the other windows
             if (!_isActive || !_readOnActivate) return;
             _readOnActivate = false;
             if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
@@ -261,7 +264,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileSavePicker(AppWindow.Id)
         {
             SuggestedFolder = folder,
-            SuggestedFileName = Environment.UserName,
+            SuggestedFileName = NewFile.FreeName(Environment.UserName, folder),
             DefaultFileExtension = ".ldg",
             Title = title,
             CommitButtonText = button,
@@ -616,9 +619,39 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(MenuItem("Edit Account…", () => EditAccount(a)));
         if (a.Kind == AccountKind.Credit && !a.Closed) menu.Items.Add(MenuItem("Import Statement…", () => ImportStatement(a.Id)));
         menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
-        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
+        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => ToggleClosed(a)));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
+    }
+
+    void ToggleClosed(Account a) => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed));
+
+    /// The account whose register is on screen: what the Account menu acts on.
+    Account? ShownAccount() => Main.Content is AccountView v ? _file?.Accounts().FirstOrDefault(a => a.Id == v.AccountId) : null;
+
+    void EditShown_Click(object sender, RoutedEventArgs e) { if (!QuestionOpen() && ShownAccount() is { } a) EditAccount(a); }
+    void CloseShown_Click(object sender, RoutedEventArgs e) { if (!QuestionOpen() && ShownAccount() is { } a) ToggleClosed(a); }
+
+    /// The Reconcile window of the account on screen comes forward and does what its own button does.
+    void Reconcile_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || ShownAccount() is not { } a || !_reconciles.TryGetValue(a.Id, out var w)) return;
+        w.BringToFront();
+        w.Press((string)((FrameworkElement)sender).Tag);
+    }
+
+    void MergePayee_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || _manage is not { } m) return;
+        m.BringToFront();
+        m.MergePayee();
+    }
+
+    void HideCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || _manage is not { } m) return;
+        m.BringToFront();
+        m.ToggleHidden();
     }
 
     static MenuFlyoutItem MenuItem(string text, Action click)
@@ -684,7 +717,8 @@ public sealed partial class MainWindow : Window
     ReportsWindow? _reports;
 
     /// From the Reports menu: the one Reports window, at a report. It closes with the file, like Manage.
-    void Reports_Click(object sender, RoutedEventArgs e)
+    /// The one Reports window, at a page.
+    void OpenReports(string page)
     {
         if (_file is not { } file) return;
         if (_reports is null)
@@ -693,7 +727,7 @@ public sealed partial class MainWindow : Window
             var opened = _reports;
             opened.WhenClosed(() => { if (_reports == opened) _reports = null; });
         }
-        _reports.Open((string)((FrameworkElement)sender).Tag);
+        _reports.Open(page);
     }
 
     // ---- Import Statement windows ----
@@ -979,12 +1013,23 @@ public sealed partial class MainWindow : Window
     void UpdateMenus()
     {
         ManageScheduledItem.IsEnabled = ManagePayeesItem.IsEnabled = ManageCategoriesItem.IsEnabled = _file is not null;
-        ReportCategoriesItem.IsEnabled = ReportBalancesItem.IsEnabled = _file is not null;
+        foreach (var item in ReportsMenu.Items) item.IsEnabled = _file is not null;
         NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
         // Only with a card's register on screen.
         ImportStatementItem.IsEnabled = Main.Content is AccountView { Kind: AccountKind.Credit } view
             && _file?.Accounts().FirstOrDefault(a => a.Id == view.AccountId) is { Closed: false };
+
+        var shown = ShownAccount();
+        EditAccountItem.IsEnabled = CloseAccountItem.IsEnabled = shown is not null;
+        CloseAccountItem.Text = shown is { Closed: true } ? "Reopen Account" : "Close Account";
+        var reconcile = shown is null ? null : _reconciles.GetValueOrDefault(shown.Id);
+        MarkAllItem.IsEnabled = StatementDetailsItem.IsEnabled = FinishLaterItem.IsEnabled = CancelReconcileItem.IsEnabled = reconcile is not null;
+        MarkAllItem.Text = reconcile?.AllTicked == true ? "Unmark All" : "Mark All";
+        MergePayeeItem.IsEnabled = _manage?.HasPayee == true;
+        var hidden = _manage?.CategoryHidden;
+        HideCategoryItem.IsEnabled = hidden is not null;
+        HideCategoryItem.Text = hidden == true ? "Unhide Category" : "Hide Category";
     }
 
     /// From the menu, Ctrl+Z and the bar. It would throw away a half-typed entry, so it asks first.
@@ -1096,6 +1141,7 @@ public sealed partial class MainWindow : Window
     {
         if (green is { } g) Prefs.GreenDeposits = g;
         Prefs.Save();
+        _reports?.Reload(); // its amounts are green too
     }
 
     /// Like green deposits: the register is made again when it is next shown, and each dialog reads it when it opens.

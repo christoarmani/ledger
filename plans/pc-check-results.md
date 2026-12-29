@@ -640,7 +640,7 @@ were unchanged and the error log had no new entry.
 - **The backup can still make a click wait** on a slow backup folder. Needs a core change.
 - **Not tried at all:** a slow network drive, the Restore and day-change forms of the schedule question, two
   same-amount charges in Import Statement, and the stuck-questions steps with New File and Import from Quicken.
-- **The 31 hand-off steps never written** are still not written, apart from the ones these fixes covered:
+- **The 31 hand-off steps never written** (written since: see section 10) are still not written, apart from the ones these fixes covered:
   W6-13, W6-14, W6-16, W6-17, W6-20, W6-25, W6-26, W6-27, W6-36. Four of the six reports are still missing.
 - **The minor findings** in section 3 were not touched.
 
@@ -653,3 +653,63 @@ were unchanged and the error log had no new entry.
 19. All 17 fix commits are on the branch, not pushed. Push the branch and open a pull request?
 20. Answered 2026-12-29: Chris said to fix Home, End and Down leaving the entry. Fixed in `37dd24b`, seen working.
 21. In the accounts list, should the Up and Down arrows open each account as they go, the way Tab does?
+
+## 10. W6/W7 catch-up (2026-12-29)
+
+The hand-off steps that were never written, and the four missing reports, on the branch
+`claude/windows-w6-w7-catch-up-b5fda6`. Nothing is pushed or merged. It builds with no warnings and all 151 tests pass.
+The nine steps written during the fixes in section 9 (W6-13, 14, 16, 17, 20, 25, 26, 27 and 36) are not repeated here.
+"Seen working" means in the running Release build, on test copies.
+
+| Step | Commit | Status | Screenshot |
+|---|---|---|---|
+| W6-8 | `34a89de` | Written. A comment in the code only: there is nothing to see. |  |
+| W6-15 | `c47e4c9` | **Seen working.** Choosing a backup folder that holds another ledger with the same name is refused, with a button to choose another. The other ledger's backup was left alone. | [111](pc-check-screens/111-backup-folder-of-another-ledger.png) |
+| W6-28 | `bb7c3d4` | **Seen working.** The new Account menu and the new Manage items follow the account, payee or category you are on. Each was pressed except Unmark All, Reopen Account and Unhide Category. (An open menu does not come out in my pictures; they show what the Manage items did.) | [112](pc-check-screens/112-manage-menu-hide-category.png), [113](pc-check-screens/113-manage-menu-merge-payee.png) |
+| W6-29 | `bc646f1` | **Seen working.** Ctrl+F goes to the filter box in Payees and in Categories (key sent by my tool). | [136](pc-check-screens/136-ctrl-f-goes-to-the-filter-box.png) |
+| W6-30 | `bb8bde2` | **Seen working.** A transfer or an unknown name keeps "Needs category", and Add stays off. | [114](pc-check-screens/114-unknown-category-needs-category.png) |
+| W6-31 | `bb0acad` | **Seen working.** New File suggests "Chris 2", since Chris.ldg exists. (Only the bottom of the window is in the picture.) | [115](pc-check-screens/115-suggested-name-chris-2.png) |
+| W6-32 | `9c98025` | **Seen working.** The button and the menu say "Unmark All". | [116](pc-check-screens/116-card-reconcile-charges-payments-unmark-all.png) |
+| W6-33 | `5eee006` | **Partly seen.** Space ticks all the selected entries. An entry deleted in the meantime being skipped was not seen: I could not set that up on screen. | [117](pc-check-screens/117-space-ticks-the-selected-entries.png) |
+| W6-35 | `b241810` | **Seen working.** A new file with only this month shows one bar. After an entry in November the bars run June to November. | [118](pc-check-screens/118-first-month-shows-one-bar.png), [119](pc-check-screens/119-earlier-entry-bars-end-last-month.png) |
+| W6-37 | `ad19d2e` | **Seen working.** A card register says Charge and Payment; Checking still says Payment and Deposit. | [120](pc-check-screens/120-card-register-charge-payment.png) |
+| W6-41 | `7f8fa17` | **Seen working.** "Enter a charge or payment amount. …" on a card. | [121](pc-check-screens/121-card-no-amount-message.png) |
+| W6-42 | `578168e` | **Seen working.** Charges and Payments when reconciling a card; Checking is as before. | [116](pc-check-screens/116-card-reconcile-charges-payments-unmark-all.png), [117](pc-check-screens/117-space-ticks-the-selected-entries.png) |
+| W6-43 | `1b29adc` | **Seen working.** "(entry dated 12/9/2026)". Only the M/D/YYYY setting was tried on screen; the tests cover the others. | [122](pc-check-screens/122-date-in-message.png) |
+| W7-3 | `355d8b0` | **Seen working.** Six reports in the Reports menu and the window's sidebar, off when no file is open. | [125](pc-check-screens/125-report-transactions.png) |
+| W7-4 | `52ecb4e` | **Seen working.** Every choice in the Dates menu was tried. Two custom days in the wrong order give the same report. | [123](pc-check-screens/123-reports-custom-dates.png) |
+| W7-5 | `e392991` | **Seen working.** One, two and all accounts. | [124](pc-check-screens/124-reports-two-accounts.png) |
+| W7-6 | `80b9030` | **Seen working.** **Transactions**, grouped by account, category, payee or month. | [125](pc-check-screens/125-report-transactions.png) |
+| W7-7 | `b6d39a0` | **Seen working.** **Summary**, by category or payee. Scrolled sideways, the names stay. Too many columns says so. | [126](pc-check-screens/126-report-summary-scrolled-sideways.png), [135](pc-check-screens/135-report-too-many-columns.png) |
+| W7-8 | `1c62d94` and `a807c59` | **Seen working.** The Expenses chart. The second commit fixes chart labels of a million or more, which broke over two lines ([137](pc-check-screens/137-chart-labels-in-millions.png)). | [127](pc-check-screens/127-report-summary-chart.png) |
+| W7-9 | `ad4af3f` | **Seen working.** **Comparison**. All three choices. | [128](pc-check-screens/128-report-comparison.png) |
+| W7-10 | `94df347` | **Seen working.** **Net Worth**, table and chart. | [129](pc-check-screens/129-report-net-worth.png), [137](pc-check-screens/137-chart-labels-in-millions.png), [138](pc-check-screens/138-net-worth-large-text.png) |
+| W7-11 | `8f0445e` | **Seen working.** Orientation is in the print window. Summary by period and Net Worth start in landscape. Changing it there was not tried. | [130](pc-check-screens/130-print-window-landscape.png) |
+| W7-12 | `643e156` | **Seen working.** Wide tables go on to more pages, with the names on each. | [131](pc-check-screens/131-print-summary-by-year-pages-1-and-4.png), [133](pc-check-screens/133-print-comparison-and-net-worth.png) |
+| W7-13 | `012d247` | **Seen working.** Transactions prints. | [132](pc-check-screens/132-print-transactions-pages-1-and-3.png) |
+| W7-14 | `414e80f` | **Seen working.** All four new reports saved as CSV, and the start of each file is right. |  |
+
+### Do the reports agree?
+
+- **November 2026, small test file:** Summary by category, Summary by payee and Transactions by category all come to
+  981.80.
+- **All dates, 20,000-entry file:** Summary and Transactions both come to -1,779,197.93.
+- **Net Worth against Balances, small file:** both -12,584.28 for 12/29/2026.
+- **One category:** Food is -1,050.70 in Itemized Categories and in Summary.
+- **Against the Mac:** the figures come from the same shared core as the Mac's. I had no Mac here, so I did not compare
+  the two screens.
+- **Speed on the 20,000-entry file:** the menu changes I timed took under a second.
+
+All six reports were printed to PDF and the pages checked: headings and page numbers on every page looked at, nothing
+cut off, black on white. [134](pc-check-screens/134-print-categories-and-balances.png) shows the two older reports, whose print code was reorganized.
+
+### Not checked
+
+- The new reports in Windows' light theme: I did not change the PC's theme.
+- Printing on real paper.
+- A real keyboard: keys were sent by my tool.
+
+### Questions for Chris
+
+22. Answered 2026-12-29: Chris said all sentence case ("By month", "This month vs. last month"). Done in `c32a06f`, seen working. [139](pc-check-screens/139-report-menus-sentence-case.png) Pictures 123 to 135, 137 and 138 show the old menu wording. The names of printed reports keep their capitals ("Category Summary by Month").
+23. Itemized Categories forgets its last chosen dates once, because each report now remembers its own. OK?

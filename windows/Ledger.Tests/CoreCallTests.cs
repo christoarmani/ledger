@@ -212,18 +212,26 @@ public class StatementRuleTests
     public void Status()
     {
         var suggested = Line(PayeeMatch.Suggested, "Corner Market");
-        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(suggested, true, " ", "Food", Payees));
-        Assert.Equal(("Needs category", true), LedgerKit.Statement.Status(suggested, true, "Corner Market", "", Payees));
-        Assert.Equal(("Suggested", false), LedgerKit.Statement.Status(suggested, true, "Corner Market", "Food", Payees));
+        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(suggested, true, " ", 7, Payees));
+        Assert.Equal(("Needs category", true), LedgerKit.Statement.Status(suggested, true, "Corner Market", null, Payees));
+        Assert.Equal(("Suggested", false), LedgerKit.Statement.Status(suggested, true, "Corner Market", 7, Payees));
         // Another existing payee, in other capitals: not new, and no longer the suggestion.
-        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, true, "pizza place", "Food", Payees));
-        Assert.Equal(("New payee", false), LedgerKit.Statement.Status(suggested, true, "New Shop", "Food", Payees));
-        Assert.Equal(("", false), LedgerKit.Statement.Status(Line(PayeeMatch.Known, "Corner Market"), true, "Corner Market", "Food", Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, true, "pizza place", 7, Payees));
+        Assert.Equal(("New payee", false), LedgerKit.Statement.Status(suggested, true, "New Shop", 7, Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(Line(PayeeMatch.Known, "Corner Market"), true, "Corner Market", 7, Payees));
         // Not ticked: nothing is needed, and only a line already in the register says why. Ticked, it is like any other.
         var typed = Line(PayeeMatch.New, "", inRegister: true);
-        Assert.Equal(("Already in register", false), LedgerKit.Statement.Status(typed, false, "", "", Payees));
-        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(typed, true, "", "", Payees));
-        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, false, "", "", Payees));
+        Assert.Equal(("Already in register", false), LedgerKit.Statement.Status(typed, false, "", null, Payees));
+        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(typed, true, "", null, Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, false, "", null, Payees));
+    }
+
+    [Fact]
+    public void ATransferOrAnUnknownNameIsNoCategory()
+    {
+        CategoryRow Row(long id, string name, string kind) => new(id, null, name, name, kind, "", false, 1);
+        var names = new LedgerKit.Names([Row(7, "Food", "expense"), Row(8, "[Checking]", "transfer")]);
+        Assert.Equal([null, null, null, null, 7L], new[] { "", "[Checking]", " [checking]", "Nope", " food " }.Select(t => LedgerKit.Statement.Category(names, t)));
     }
 
     [Fact]
@@ -234,8 +242,8 @@ public class StatementRuleTests
         Assert.False(LedgerKit.Statement.Answered(Line(PayeeMatch.Suggested, "Corner Market"), "Food"));
         Assert.True(LedgerKit.Statement.Answered(Line(PayeeMatch.New, "", inRegister: true), "")); // starts unticked
         Assert.False(LedgerKit.Statement.CanAdd([]));
-        Assert.False(LedgerKit.Statement.CanAdd([("Corner Market", "Food"), ("New Shop", "")]));
-        Assert.True(LedgerKit.Statement.CanAdd([("Corner Market", "Food"), ("New Shop", "Food")]));
+        Assert.False(LedgerKit.Statement.CanAdd([("Corner Market", 7), ("New Shop", null)]));
+        Assert.True(LedgerKit.Statement.CanAdd([("Corner Market", 7), ("New Shop", 7)]));
         Assert.Equal(["Add", "Add 1 Entry", "Add 2 Entries"], new[] { 0, 1, 2 }.Select(LedgerKit.Statement.AddLabel));
     }
 }

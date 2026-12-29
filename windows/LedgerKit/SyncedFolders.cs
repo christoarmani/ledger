@@ -2,6 +2,18 @@ using System.Text.Json;
 
 namespace LedgerKit;
 
+/// The name Create New File suggests.
+public static class NewFile
+{
+    /// The first of "Sam", "Sam 2", "Sam 3" that no ledger in `folder` has (the Mac's `AppModel.freeName`).
+    public static string FreeName(string name, string folder)
+    {
+        var free = name;
+        for (var n = 2; File.Exists(Path.Combine(folder, $"{free}.ldg")); n++) free = $"{name} {n}";
+        return free;
+    }
+}
+
 /// Finds whether a path is inside a folder that a sync service manages (syncing can damage an open SQLite file).
 public static class SyncedFolders
 {

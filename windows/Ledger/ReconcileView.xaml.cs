@@ -1,5 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using uniffi.ledger_core;
@@ -56,6 +57,10 @@ public sealed partial class ReconcileView : UserControl
         TitleText.Text = $"Reconcile: {accountName}";
         var kind = file.Accounts().FirstOrDefault(a => a.Id == accountId)?.Kind;
         _sign = kind == AccountKind.Credit ? -1 : 1;
+        // A card's lists are named as its register's columns are (W6-42).
+        if (kind == AccountKind.Credit) (PaymentsHead.Text, DepositsHead.Text) = ("Charges", "Payments");
+        AutomationProperties.SetName(Payments, PaymentsHead.Text);
+        AutomationProperties.SetName(Deposits, DepositsHead.Text);
         _showChk = kind is AccountKind.Checking or AccountKind.Cash;
         Loaded += (_, _) => Reload();
     }
@@ -123,7 +128,7 @@ public sealed partial class ReconcileView : UserControl
         }
         DifferenceText.Style = _status.DifferenceCents == 0 ? null : TextStyles.Negative;
         DoneButton.Style = _status.DifferenceCents == 0 ? TextStyles.Get("AccentButtonStyle") : TextStyles.Get("DefaultButtonStyle");
-        MarkAllButton.Content = AllTicked ? "Un-Mark All" : "Mark All";
+        MarkAllButton.Content = AllTicked ? "Unmark All" : "Mark All";
     }
 
     /// Space ticks or unticks the selected entries, as clicking their boxes does. Tab and Shift+Tab go to the other list,
@@ -146,22 +151,27 @@ public sealed partial class ReconcileView : UserControl
         }
         if (e.Key != Windows.System.VirtualKey.Space || e.OriginalSource is not ListViewItem || list.SelectedItems.Count == 0) return;
         e.Handled = true;
-        try
+        // An entry deleted in the register meanwhile is skipped without a word; one that can't be ticked for another reason
+        // is said after the rest (W6-33, Chris 2026-12-24).
+        var gone = false;
+        LedgerException? failed = null;
+        foreach (var item in list.SelectedItems.OfType<TickItem>().ToList())
         {
-            foreach (var item in list.SelectedItems.OfType<TickItem>().ToList())
-            {
-                _file.ToggleCleared(item.Id);
-                item.Ticked = !item.Ticked;
-                if (list.ContainerFromItem(item) is ListViewItem { ContentTemplateRoot: Grid { Children: [CheckBox box, ..] } }) box.IsChecked = item.Ticked;
-            }
-            ShowStatus();
-            _changed();
+            try { _file.ToggleCleared(item.Id); }
+            catch (LedgerException.EntryDeleted) { gone = true; continue; }
+            catch (LedgerException ex) { failed ??= ex; continue; }
+            item.Ticked = !item.Ticked;
+            if (list.ContainerFromItem(item) is ListViewItem { ContentTemplateRoot: Grid { Children: [CheckBox box, ..] } }) box.IsChecked = item.Ticked;
         }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't tick this entry", ex); Reload(); }
+        try { ShowStatus(); }
+        catch (LedgerException ex) { failed ??= ex; }
+        _changed();
+        if (failed is not null) await Dialogs.Error(XamlRoot, "Couldn't tick this entry", failed);
+        if (gone || failed is not null) Reload(keepPlace: true);
     }
 
-    /// Mark All turns into Un-Mark All once every entry is ticked, to start the reconcile over (Dad, 2026-12-15).
-    bool AllTicked => _payments.Concat(_deposits).ToList() is { Count: > 0 } all && all.All(i => i.Ticked);
+    /// Mark All turns into Unmark All once every entry is ticked, to start the reconcile over (Dad, 2026-12-15).
+    internal bool AllTicked => _payments.Concat(_deposits).ToList() is { Count: > 0 } all && all.All(i => i.Ticked);
 
     // A tick only changes the totals, so the lists stay where they are.
     async void Tick_Click(object sender, RoutedEventArgs e)
@@ -220,9 +230,22 @@ public sealed partial class ReconcileView : UserControl
         Reload();
     }
 
+    /// The main window's Account menu.
+    internal void Press(string button)
+    {
+        var e = new RoutedEventArgs();
+        switch (button)
+        {
+            case "mark": MarkAll_Click(this, e); break;
+            case "details": Details_Click(this, e); break;
+            case "later": FinishLater_Click(this, e); break;
+            case "cancel": Cancel_Click(this, e); break;
+        }
+    }
+
     void MarkAll_Click(object sender, RoutedEventArgs e)
     {
-        if (AllTicked) Run("Couldn't un-mark all", () => _file.UnmarkAll(_accountId), close: false);
+        if (AllTicked) Run("Couldn't unmark all", () => _file.UnmarkAll(_accountId), close: false);
         else Run("Couldn't mark all", () => _file.MarkAll(_accountId), close: false);
     }
 

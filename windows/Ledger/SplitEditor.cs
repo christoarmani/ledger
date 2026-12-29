@@ -244,7 +244,7 @@ sealed partial class TransferMoneyDialog : Dialog
                 ? _file.FinishReconcileAndPay(_account.Id, adjust, from.Id, to.Id, Cents!.Value, iso, _memo.Text)
                 : _file.TransferMoney(from.Id, to.Id, Cents!.Value, iso, _memo.Text);
         }
-        catch (LedgerException e) { Error.Text = e.Message; args.Cancel = true; return; }
+        catch (LedgerException e) { Error.Text = Format.Message(e); args.Cancel = true; return; }
         // A transfer sets the date for the next new entry too.
         AccountView.LastNewDate = iso == Format.Iso(Format.Today) ? null : iso;
         if (_payCents is null) _lastPair = (from.Id, to.Id);

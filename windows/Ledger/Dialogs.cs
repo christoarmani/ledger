@@ -206,7 +206,7 @@ static class Dialogs
 
     /// `failed` says what didn't work ("Couldn't restore"); the text is the core's own message.
     public static Task Error(XamlRoot root, string failed, Exception e) => Message(root, failed,
-        e is LedgerException.TooNew ? "This file was made by a newer version of Ledger. Update Ledger, then open it again." : e.Message);
+        e is LedgerException.TooNew ? "This file was made by a newer version of Ledger. Update Ledger, then open it again." : Format.Message(e));
 
     /// Shows `content` with `ok` and `no`; returns true on `ok`.
     public static async Task<bool> Ask(XamlRoot root, string title, UIElement content, string ok, string no = "Cancel")
@@ -253,7 +253,7 @@ static class Dialogs
         d.PrimaryButtonClick += (_, e) =>
         {
             try { d.Error.Text = save() ?? ""; }
-            catch (LedgerException ex) { d.Error.Text = ex.Message; }
+            catch (LedgerException ex) { d.Error.Text = Format.Message(ex); }
             e.Cancel = d.Error.Text.Length > 0;
         };
         return d;

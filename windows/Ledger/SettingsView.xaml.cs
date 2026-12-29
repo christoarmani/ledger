@@ -167,9 +167,24 @@ public sealed partial class SettingsView : UserControl, IFilePage
         else Reload();
     }
 
+    /// A folder that already has another ledger's backups under this file's name is refused (Chris, 2026-12-22): the two would
+    /// replace each other. Asked off the screen thread, since a network drive can be slow to answer.
     /// A newly set folder gets today's backup at once, even if another folder had it already, so a problem shows now.
     async void SetFolder(string? folder)
     {
+        if (folder is not null)
+        {
+            var (asked, taken) = (_file, false);
+            try { taken = await Dialogs.Wait(XamlRoot, "Checking the folder…", () => asked.OtherLedgerIn(folder)); }
+            catch (LedgerException) { } // the backup below meets the same trouble, and Reload shows it
+            if (taken)
+            {
+                if (await Dialogs.Confirm(XamlRoot, $"This folder already has backups of another ledger called “{Path.GetFileNameWithoutExtension(_file.Path())}”.",
+                        "Choose a different folder so they don’t replace each other.", "Choose Another Folder…")) await ChooseFolder();
+                else Reload(); // the switch goes back too
+                return;
+            }
+        }
         try
         {
             _file.SetSetting("backup.folder", folder);
