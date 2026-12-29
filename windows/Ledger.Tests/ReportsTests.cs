@@ -202,6 +202,26 @@ public class ReportsTests : IDisposable
         Assert.Equal("Payee Summary", TableReport.Summary(payees, SummaryBy.Payee, ReportInterval.Total, "", "").Title);
     }
 
+    /// Comparison: two periods, the difference and the percent; only the accounts are on the line under the title (W7-9).
+    [Fact]
+    public void ComparisonTable()
+    {
+        Add(_chk, "2026-11-05", "Power Co", _electric, -4000);
+        Add(_chk, "2026-12-02", "Power Co", _electric, -3000);
+        var table = _f.ComparisonReport(SummaryBy.Payee, ReportCompare.MonthToLastMonth, "2026-12-05", []);
+        var t = TableReport.Comparison(table, SummaryBy.Payee, ReportCompare.MonthToLastMonth, Reports.AccountsLine([]));
+        Assert.Equal(("Payee Comparison", "Payee Comparison · This Month vs. Last Month", "All accounts"), (t.Report, t.Title, t.Subtitle));
+        Assert.Equal(["Difference", "%"], t.AllHeaders[2..]);
+        Assert.All(t.Headers, h => Assert.Contains(" – ", h)); // the dates' style is checked elsewhere
+        var row = table.Rows.Single(r => r.Name == "Power Co");
+        var texts = t.Texts(row);
+        Assert.Equal(4, texts.Length);
+        Assert.Equal(["-40.00", "-30.00"], texts[..2].Order(StringComparer.Ordinal).Reverse()); // whichever period comes first
+        Assert.Equal((1000L, "10.00"), (row.Change!.Cents, texts[2])); // less spending is above 0
+        Assert.Equal(row.Change.Percent, texts[3]);
+        Assert.Empty(table.ChartCents);
+    }
+
     [Fact]
     public void PagesHoldWholeRows()
     {

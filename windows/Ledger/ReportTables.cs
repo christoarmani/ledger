@@ -316,3 +316,25 @@ sealed partial class SummaryReportPage : TableReportPage
             interval == ReportInterval.Total ? null : ("Expenses", Bars: true));
     }
 }
+
+/// Comparison: two periods side by side with the difference. Compare sets both periods, so there is no Dates menu.
+sealed partial class ComparisonReportPage : TableReportPage
+{
+    readonly Func<ReportCompare> _compare;
+    readonly Func<SummaryBy> _by;
+
+    internal ComparisonReportPage(LedgerFile file, Window window) : base(file, window, "Comparison", "\uE8AB")
+    {
+        _compare = AddChoice("Compare", "comparison.compare", Reports.Label, ReportCompare.MonthToLastMonth, ReportCompare.YearToDateToLastYear, ReportCompare.LastYearToYearBefore);
+        AddAccounts();
+        _by = AddChoice("Rows", "comparison.by", Reports.Label, SummaryBy.Category, SummaryBy.Payee);
+        Reload();
+    }
+
+    protected override void Load(Account[] accounts)
+    {
+        var (by, compare) = (_by(), _compare());
+        var table = File.ComparisonReport(by, compare, Format.Iso(Format.Today), Picked);
+        Show(TableReport.Comparison(table, by, compare, Reports.AccountsLine(PickedNames(accounts))), "Nothing in either period.");
+    }
+}
