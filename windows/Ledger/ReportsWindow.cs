@@ -80,8 +80,10 @@ abstract partial class ReportPage : UserControl, IFilePage
     readonly Window _window;
     readonly string _report;
     readonly string[] _columns;
-    /// The page's menus, between its name and Print.
-    protected readonly StackPanel Filters = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+    /// The page's menus, between its name and Print, or on a line of their own under them (see Wrap).
+    readonly Grid _filters = new() { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock _name;
+    readonly StackPanel _buttons;
     readonly Button _print = new() { Content = "Print…" };
     readonly Button _export = new() { Content = "Export as CSV…" };
     readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
@@ -103,14 +105,21 @@ abstract partial class ReportPage : UserControl, IFilePage
         _print.Click += (_, _) => Print();
         _export.Click += (_, _) => ExportCsv();
         _export.Visibility = exports ? Visibility.Visible : Visibility.Collapsed;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _print, _export } };
+        _buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _print, _export } };
 
-        var top = new Grid { Style = TextStyles.Get("PageTitle"), ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
-        top.Children.Add(new TextBlock { Text = report, Style = TextStyles.Get("PageTitleText") });
-        Grid.SetColumn(Filters, 1);
-        top.Children.Add(Filters);
-        Grid.SetColumn(buttons, 2);
-        top.Children.Add(buttons);
+        var top = new Grid
+        {
+            Style = TextStyles.Get("PageTitle"),
+            ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } },
+            RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto } },
+        };
+        _name = new TextBlock { Text = report, Style = TextStyles.Get("PageTitleText") };
+        top.Children.Add(_name);
+        Grid.SetColumn(_filters, 1);
+        top.Children.Add(_filters);
+        Grid.SetColumn(_buttons, 2);
+        top.Children.Add(_buttons);
+        SizeChanged += (_, _) => Wrap();
 
         // The rule under the headings runs the page's width; the headings inside line up with the entries.
         var heading = new Grid { Style = TextStyles.Get("ListHeading"), Children = { ReportLayout.Headings(columns, Cols.Scale, null) } };
@@ -125,6 +134,29 @@ abstract partial class ReportPage : UserControl, IFilePage
     }
 
     public abstract void Reload();
+
+    /// Puts a menu after the others. One that `fills` takes the room that is left, down to its MinWidth.
+    protected void AddFilter(FrameworkElement menu, bool fills = false)
+    {
+        _filters.ColumnDefinitions.Add(new ColumnDefinition { Width = fills ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        Grid.SetColumn(menu, _filters.Children.Count);
+        _filters.Children.Add(menu);
+        menu.SizeChanged += (_, _) => Wrap();
+    }
+
+    /// In a narrow window the menus go on a second line, so none of them is cut off. Every width used here is the same on
+    /// either line, so this can't go back and forth.
+    void Wrap()
+    {
+        var menus = _filters.Children.Select((m, i) => _filters.ColumnDefinitions[i].Width.IsStar ? ((FrameworkElement)m).MinWidth : m.DesiredSize.Width);
+        // With the gaps between the menus, between the three parts, and at the sides (PageTitle).
+        var needed = _name.DesiredSize.Width + _buttons.DesiredSize.Width + menus.Sum() + 8 * (_filters.Children.Count - 1) + 2 * 16 + 2 * 16;
+        var under = needed > ActualWidth;
+        Grid.SetRow(_filters, under ? 1 : 0);
+        Grid.SetColumn(_filters, under ? 0 : 1);
+        Grid.SetColumnSpan(_filters, under ? 3 : 1);
+        _filters.Margin = new Thickness(0, under ? 8 : 0, 0, 0);
+    }
 
     /// Shows the rows, or `empty` when there's nothing to list (no category chosen, no entries).
     protected void Show(List<ReportRow> rows, string title, string subtitle, UIElement? empty = null, List<string[]>? csv = null, string csvName = "")
@@ -179,8 +211,9 @@ abstract partial class ReportPage : UserControl, IFilePage
 sealed partial class CategoryReportPage : ReportPage
 {
     readonly ComboBox _period = new() { MinWidth = 150 };
-    readonly ComboBox _category = new() { MinWidth = 220, PlaceholderText = "Choose a category" };
-    readonly DropDownButton _accounts = new();
+    // These widths fit the smallest window (760): the category takes what the other two leave.
+    readonly ComboBox _category = new() { MinWidth = 170, PlaceholderText = "Choose a category" };
+    readonly DropDownButton _accounts = new() { MaxWidth = 170 };
     /// Empty: every account, closed ones included, like Quicken's All Accounts.
     readonly HashSet<long> _picked = [];
     CategoryRow[] _categories = [];
@@ -209,7 +242,7 @@ sealed partial class CategoryReportPage : ReportPage
         {
             AutomationProperties.SetName(control, name);
             ToolTipService.SetToolTip(control, name);
-            Filters.Children.Add(control);
+            AddFilter(control, fills: control == _category);
         }
         Reload();
     }
@@ -249,9 +282,10 @@ sealed partial class CategoryReportPage : ReportPage
     /// All accounts, or a tick per account; closed ones are listed too, as Quicken's All Accounts counts them.
     void AccountsMenu(Account[] accounts)
     {
-        _accounts.Content = _picked.Count == 0 ? "All accounts"
+        var picked = _picked.Count == 0 ? "All accounts"
             : _picked.Count == 1 ? accounts.First(a => _picked.Contains(a.Id)).Name
             : Format.Count(_picked.Count, "account", "accounts");
+        _accounts.Content = new TextBlock { Text = picked, TextTrimming = TextTrimming.CharacterEllipsis };
         var menu = (MenuFlyout)_accounts.Flyout;
         menu.Items.Clear();
         var all = new ToggleMenuFlyoutItem { Text = "All accounts", IsChecked = _picked.Count == 0 };
@@ -285,8 +319,8 @@ sealed partial class BalancesReportPage : ReportPage
             _day = day;
             Reload();
         };
-        Filters.Children.Add(new TextBlock { Text = "As of", VerticalAlignment = VerticalAlignment.Center });
-        Filters.Children.Add(DateButton.Beside(_asOf));
+        AddFilter(new TextBlock { Text = "As of", VerticalAlignment = VerticalAlignment.Center });
+        AddFilter(DateButton.Beside(_asOf));
         Reload();
     }
 
