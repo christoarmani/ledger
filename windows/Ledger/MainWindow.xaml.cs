@@ -263,7 +263,7 @@ public sealed partial class MainWindow : Window
             try { Directory.Delete(folder); }
             catch (IOException) { } // only tidying up
         }
-        if (result is null) return null;
+        if (result is null || QuestionOpen()) return null; // opened in another window while the picker was up
         if (!await SyncedFolderOk(result.Path, $"{button} Anyway")) return null;
         if (File.Exists(result.Path))
         {
@@ -289,7 +289,7 @@ public sealed partial class MainWindow : Window
     {
         var picker = new FileOpenPicker(AppWindow.Id) { Title = "Choose the Quicken Export (QIF)", CommitButtonText = "Choose" };
         picker.FileTypeFilter.Add(".qif");
-        if (await picker.PickSingleFileAsync() is not { } qif) return;
+        if (await picker.PickSingleFileAsync() is not { } qif || QuestionOpen()) return;
         if (await PickNewFile("Save Your New Ledger File", "Save") is not { } path) return;
         ImportResult imported;
         try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(Format.Today))); }
@@ -317,7 +317,9 @@ public sealed partial class MainWindow : Window
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
-        if (IsOpenFile(result.Path)) return;
+        // Asked again: the picker holds only this window, so a dialog may have been opened in Manage meanwhile. Opening the file
+        // would close Manage, and what was typed in it, without asking.
+        if (QuestionOpen() || IsOpenFile(result.Path)) return;
         if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
         // Asked once a file is picked, so cancelling the picker leaves a half-typed entry and Import Statement windows alone.
         if (!await MayCloseFile()) return;

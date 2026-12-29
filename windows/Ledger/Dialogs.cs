@@ -12,7 +12,8 @@ namespace Ledger;
 /// (Chris, 2026-12-02). Every dialog in the app is one of these.
 partial class Dialog : ContentDialog
 {
-    internal static bool IsOpen { get; private set; }
+    static Dialog? _open;
+    internal static bool IsOpen => _open is not null;
     /// Where the open one is, so a click refused because of it can bring its window forward.
     internal static XamlRoot? OpenIn { get; private set; }
 
@@ -45,10 +46,17 @@ partial class Dialog : ContentDialog
     public new async Task<ContentDialogResult> ShowAsync()
     {
         if (IsOpen) return ContentDialogResult.None;
-        IsOpen = true;
+        _open = this;
         OpenIn = XamlRoot;
         try { return await base.ShowAsync(); }
-        finally { IsOpen = false; OpenIn = null; }
+        finally { if (_open == this) (_open, OpenIn) = (null, null); }
+    }
+
+    /// The window at `root` has closed. A dialog still open in it never answers, so without this every later dialog would be
+    /// refused and the main window couldn't be closed.
+    internal static void WindowClosed(XamlRoot? root)
+    {
+        if (root is not null && OpenIn == root) (_open, OpenIn) = (null, null);
     }
 
     protected override void OnApplyTemplate()
