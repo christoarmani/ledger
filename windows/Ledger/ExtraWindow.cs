@@ -51,6 +51,8 @@ abstract class ExtraWindow : Window
             Dialog.WindowClosed(root.XamlRoot);
             save(place.Place);
             Prefs.Save();
+            // Otherwise Windows keeps about 30 of the 10,000 graphics handles an app may have, for every window ever opened.
+            AppWindow.TitleBar.ResetToDefault();
         });
     }
 
