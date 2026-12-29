@@ -173,12 +173,13 @@ public static class Dash
             : $"${d.ToString("0", CultureInfo.InvariantCulture)}";
     }
 
-    /// "$6K", "−$2K", "$1.5K", "$500" on a chart's money axis.
+    /// "$6K", "−$2K", "$1.5K", "$500", "−$1.25M" on a chart's money axis.
     public static string AxisMoney(double dollars)
     {
         var a = Math.Abs(dollars);
         var sign = dollars < 0 ? "−" : "";
-        return a >= 1000 ? $"{sign}${(a / 1000).ToString(a % 1000 == 0 ? "0" : "0.0", CultureInfo.InvariantCulture)}K" : $"{sign}${(long)a}";
+        return a >= 1_000_000 ? $"{sign}${(a / 1_000_000).ToString("0.##", CultureInfo.InvariantCulture)}M"
+            : a >= 1000 ? $"{sign}${(a / 1000).ToString(a % 1000 == 0 ? "0" : "0.0", CultureInfo.InvariantCulture)}K" : $"{sign}${(long)a}";
     }
 
     /// A round step for a money axis, so about `lines` gridlines cover `span` dollars: 1, 2, 2.5 or 5 times a power of ten.

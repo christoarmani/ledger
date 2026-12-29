@@ -414,7 +414,7 @@ sealed class DashboardCard
         canvas.SizeChanged += (_, e) =>
         {
             canvas.Children.Clear();
-            const double left = 52, top = 8, bottomRoom = 22;
+            const double left = 56, top = 8, bottomRoom = 22;
             var (w, h) = (e.NewSize.Width - left, e.NewSize.Height - top - bottomRoom);
             if (w <= 0 || h <= 0) return;
             double Y(double dollars) => top + (hi - dollars) / (hi - lo) * h;
@@ -422,7 +422,7 @@ sealed class DashboardCard
             {
                 var y = Y(v);
                 canvas.Children.Add(new Line { X1 = left, X2 = left + w, Y1 = y, Y2 = y, StrokeThickness = 1, Stroke = TextStyles.Brush(Math.Abs(v) < step / 2 ? "TextFillColorTertiaryBrush" : "DividerStrokeColorDefaultBrush") });
-                var label = new TextBlock { Text = Dash.AxisMoney(v), Style = TextStyles.SecondaryCaption, Width = left - 8, TextAlignment = TextAlignment.Right };
+                var label = new TextBlock { Text = Dash.AxisMoney(v), Style = TextStyles.SecondaryCaption, Width = left - 8, TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.NoWrap };
                 Canvas.SetTop(label, y - 8);
                 canvas.Children.Add(label);
             }
