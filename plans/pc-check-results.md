@@ -713,3 +713,34 @@ cut off, black on white. [134](pc-check-screens/134-print-categories-and-balance
 
 22. Answered 2026-12-29: Chris said all sentence case ("By month", "This month vs. last month"). Done in `c32a06f`, seen working. [139](pc-check-screens/139-report-menus-sentence-case.png) Pictures 123 to 135, 137 and 138 show the old menu wording. The names of printed reports keep their capitals ("Category Summary by Month").
 23. Itemized Categories forgets its last chosen dates once, because each report now remembers its own. OK?
+
+## 11. Two fixes after the combined test (2026-12-29)
+
+Both were tried in the Release build on a copy of the 20,000-entry file (`FixCheck.ldg`, `FixCheck2.ldg`, `FixCheck3.ldg`). The keys and clicks were sent by the test tool, not a real keyboard. Build: 0 warnings, 0 errors. Tests: 151 passed.
+
+| What was wrong | What it does now | Status |
+|---|---|---|
+| **An entry could save without its category, with no warning**, when Save or Enter came in the same instant the category went in. Found by the combined memory test; the build before the merge did the same. | The entry row takes what the Payee and Category boxes show before it saves. | Seen working: saved with no pause five times (button and Enter), category kept every time. Before the fix it was lost every time with no pause. |
+| **A Group schedule changed to Bill or Income dropped its other lines at Save without asking.** The Mac asks first. Found by comparing the two apps' code. | Picking Bill or Income on a Group with more than one filled line asks "Keep only the first line?" with Keep First Line and Cancel, in the Mac's words. Cancel, Esc or clicking away leaves it a Group. After Keep First Line the other lines are only hidden until Save, so picking Group again brings them back. | Seen working: asked, cancelled with Enter and with Esc, asked again by arrow key, Keep First Line, back to Group (lines back), saved as Income with one line. [140](pc-check-screens/140-fix-group-schedule-question.png) [141](pc-check-screens/141-fix-group-question-cancelled.png) [142](pc-check-screens/142-fix-group-kept-first-line.png) [143](pc-check-screens/143-fix-group-lines-back.png) [144](pc-check-screens/144-fix-group-saved-as-income.png) [145](pc-check-screens/145-fix-group-question-by-arrow-key.png) |
+
+- **A fault of my own, found and fixed before the commit:** the first version of the question opened the instant Type changed, and once that happened while the keyboard was moving, Ledger showed "Something went wrong" (in `errors.log` at 15:06:41 on 12/29). The question now opens a moment later. Three more rounds and the arrow keys gave no error.
+- **The question is a stock WinUI flyout** beside Type, because the schedule editor is itself a dialog and Windows shows only one dialog at a time.
+- **Not tried:** editing an existing saved Group schedule (only a new one), a real keyboard, the light theme.
+
+### Mac features Windows still lacks (read from the code, not tried in either app)
+
+- Appearance: System / Light / Dark. Windows follows Windows.
+- A "Check for updates automatically" switch. Windows always checks at launch.
+- File > Close File.
+- View > Show Deposits in Green (Windows has it in Settings only).
+- Folding subcategories in the Categories report, and folding parent categories in Manage.
+- Shortcuts for Open File and Settings.
+- A "No results" message when the register filter matches nothing (less certain).
+- Calendar buttons start on in Windows and off on the Mac (the Mac changed on 12/16).
+- Ctrl+K marks cleared only in an open entry; the Mac's Cmd+K works on a selected one.
+- The Account menu has no entry commands (New, Transfer, Cleared, Void, Delete); Undo doesn't name the change; Settings is unavailable with no file open; "Restore…" and "Show Reconciled Dates in Sidebar" are worded differently.
+
+### Questions for Chris
+
+24. Which of the Mac features above should Windows get?
+25. Ordinary (non-graphics) handles still rise about 3 per closed window (2,126 to 3,170 in ten minutes). It did not show as memory growth. Look into it?

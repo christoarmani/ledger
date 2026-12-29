@@ -181,14 +181,61 @@ sealed partial class ScheduleEditor : Dialog
     /// Group amounts carry their sign; Bill and Income amounts are typed without one.
     void KindChanged()
     {
-        if (_type.SelectedIndex < 0 || Kinds[_type.SelectedIndex] is var kind && kind == _kind) return;
+        if (_type.SelectedIndex < 0) return;
+        var kind = Kinds[_type.SelectedIndex];
+        if (kind == _kind) return;
+        // A Bill or Income saves only the first line, so a Group with more is asked about first, as on the Mac.
+        var filled = _lines.Count(l => l.Payee.Text.Length > 0 || l.Amount.Text.Length > 0);
+        if (kind != "group" && filled > 1 && !_oneLine)
+        {
+            AskOneLine(kind, filled);
+            return;
+        }
+        _oneLine = false;
         var old = _kind;
-        _kind = Kinds[_type.SelectedIndex];
+        _kind = kind;
         // Only the first line is shown in a Bill or Income; the hidden ones keep their Group signs.
         if (_lines[0] is { Was.Splits.Length: 1 } or { Was: null } && LedgerCoreMethods.ParseMoney(_lines[0].Amount.Text) is { } c
             && Entries.KindChanged(old, _kind, c) is { } shown)
             _lines[0].Amount.Text = Format.Money(shown);
         FitLines();
+    }
+
+    /// Set by Keep First Line, for the one change of Type that follows it.
+    bool _oneLine;
+
+    /// "Keep only the first line?" beside Type, with Keep First Line and Cancel, as on the Mac. Anything but Keep First Line
+    /// leaves the schedule a Group. The other lines are only hidden until Save, so Group brings them back.
+    void AskOneLine(string kind, int filled)
+    {
+        var flyout = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
+        var keep = new Button { Content = "Keep First Line" };
+        var cancel = new Button { Content = "Cancel" };
+        // Type shows the new choice while the question is up, and goes back to Group unless Keep First Line is pressed.
+        var kept = false;
+        keep.Click += (_, _) =>
+        {
+            kept = _oneLine = true;
+            flyout.Hide();
+            KindChanged();
+        };
+        cancel.Click += (_, _) => flyout.Hide();
+        flyout.Closed += (_, _) => { if (!kept) _type.SelectedIndex = Array.IndexOf(Kinds, _kind); };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(keep);
+        buttons.Children.Add(cancel);
+        var panel = new StackPanel { Spacing = 12, MaxWidth = 320 };
+        panel.Children.Add(new TextBlock { Text = "Keep only the first line?", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Text = $"{(kind == "bill" ? "A bill" : "Income")} has one line. The other {filled - 1} in this group {(filled == 2 ? "is" : "are")} removed.",
+        });
+        panel.Children.Add(buttons);
+        flyout.Content = panel;
+        flyout.Opened += (_, _) => cancel.Focus(FocusState.Keyboard);
+        // Shown a moment later: Type changes while the keyboard is moving to the new choice, and a flyout can't open then.
+        DispatcherQueue.TryEnqueue(() => flyout.ShowAt(_type));
     }
 
     /// The question in place of the schedule, and what it would save; the schedule's own title and content come back on Cancel.
