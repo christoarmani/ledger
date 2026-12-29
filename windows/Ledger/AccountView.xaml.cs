@@ -211,8 +211,9 @@ public sealed partial class AccountView : UserControl
         var f = _filter = FilterBox.Text.Trim();
         var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r, f));
         _items = new ObservableCollection<object>(shown.Select(Read));
-        _edit = null;
         List.ItemsSource = _items;
+        _edit?.Drop();
+        _edit = null;
         AddNewRow(focus: showId is null && focusNewRow && keep is null);
         if (keep is { } k)
         {
@@ -373,6 +374,7 @@ public sealed partial class AccountView : UserControl
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't open this entry", e); return; }
         if (_edit is { IsNew: false }) _items[_items.IndexOf(_edit)] = Read(_rows.First(r => r.Id == _edit.Id));
         else if (_edit is not null) { _items.Remove(_edit); index = _items.IndexOf(_items.OfType<ReadItem>().First(i => i.Id == id)); }
+        _edit?.Drop();
         var row = MakeEditRow();
         row.DateBox.Text = Format.Date(t.Date);
         row.ChkBox.Text = t.ChkNo;
@@ -404,6 +406,7 @@ public sealed partial class AccountView : UserControl
         else
         {
             _items[_items.IndexOf(open)] = Read(_rows.First(r => r.Id == open.Id));
+            open.Drop();
             _edit = null;
             AddNewRow(focus: false);
         }

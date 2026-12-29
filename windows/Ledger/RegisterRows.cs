@@ -38,7 +38,10 @@ public sealed class ReadItem
 public sealed class EditItem(EditRow row, long id)
 {
     public const long NewRow = -1;
-    public EditRow Row { get; } = row;
+    public EditRow Row { get; private set; } = row;
+    /// Call once it is out of the list. The list never lets go of an item taken out of it, and through the row this one kept the
+    /// whole register, about 20 MB for each account left after opening an entry there. Row is gone after this.
+    internal void Drop() => Row = null!;
     /// Where the row is shown now.
     internal ContentPresenter? Host { get; set; }
     public long Id { get; } = id;
