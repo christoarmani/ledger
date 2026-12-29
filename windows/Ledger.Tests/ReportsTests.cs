@@ -144,6 +144,28 @@ public class ReportsTests : IDisposable
         Assert.Equal(new DateOnly(2026, 1, 1), ReportDates.CustomDays(new Prefs { ReportsFrom = "junk" }, today).From);
     }
 
+    /// Transactions: each group's name, its entries and its total, then the total of all, as the core gives them (W7-6).
+    [Fact]
+    public void TransactionRowsAndColumns()
+    {
+        Add(_chk, "2026-02-01", "Power Co", _electric, -4000, "January");
+        Add(_visa, "2026-03-01", "City Water", _water, -2000);
+        Add(_chk, "2026-04-01", "Power Co", _electric, -4500);
+
+        var rows = Reports.TransactionRows(_f.TransactionsReport(TransactionsBy.Payee, "2026-01-01", "2026-12-31", []));
+        Assert.Equal([("City Water", null), ("City Water", -2000L), ("Total City Water", -2000L), ("Power Co", null), ("Power Co", -4000L), ("Power Co", -4500L), ("Total Power Co", -8500L), ("Total", -10500L)],
+            rows.Select(r => (r.Name, r.Cents)));
+        Assert.Equal(ReportRowKind.Heading, rows[^1].Kind);
+        Assert.Equal(3, rows.Count(r => r.Line is not null));
+
+        Assert.Equal(["Payee", "Category", "Memo"], Reports.TransactionColumns(TransactionsBy.Account).Select(c => c.Name));
+        Assert.Equal(["Account", "Payee", "Memo"], Reports.TransactionColumns(TransactionsBy.Category).Select(c => c.Name));
+        Assert.Equal(["Account", "Payee", "Category", "Memo"], Reports.TransactionColumns(TransactionsBy.Month).Select(c => c.Name));
+        Assert.Equal(["Checking", "Utilities:Electric", "January"], Reports.TransactionColumns(TransactionsBy.Payee).Select(c => c.Text(rows[4].Line!)));
+        // The same report again compares equal, so the page leaves the list on screen alone.
+        Assert.Equal(rows, Reports.TransactionRows(_f.TransactionsReport(TransactionsBy.Payee, "2026-01-01", "2026-12-31", [])));
+    }
+
     [Fact]
     public void PagesHoldWholeRows()
     {

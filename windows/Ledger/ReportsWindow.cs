@@ -21,6 +21,7 @@ sealed partial class ReportsWindow : ExtraWindow
     [
         ("categories", "Categories", "\uE8FD", (f, w) => new CategoryReportPage(f, w)),
         ("balances", "Balances", "\uE825", (f, w) => new BalancesReportPage(f, w)),
+        ("transactions", "Transactions", "\uE8A5", (f, w) => new TransactionsReportPage(f, w)),
     ];
 
     readonly LedgerFile _file;
@@ -75,15 +76,17 @@ sealed partial class ReportsWindow : ExtraWindow
     }
 }
 
-/// What both reports share: the title bar of the page with its menus and Print and Export, the column headings, the rows,
-/// and printing them.
+/// What Print and Export need: the print job's title, and the pages for a sheet of paper; the CSV, made when Export is
+/// pressed, and its file name.
+sealed record ReportSheet(string Title, Func<Size, List<UIElement>>? Pages, Func<List<string[]>>? Csv = null, string CsvName = "");
+
+/// What every report shares: the title bar of the page with its menus and Print and Export, the place for the column
+/// headings and the rows, and printing and exporting them.
 abstract partial class ReportPage : UserControl, IFilePage
 {
     public LedgerFile File { get; }
     protected static Prefs Prefs => App.Current!.Prefs;
     readonly Window _window;
-    readonly string _report;
-    readonly string[] _columns;
     /// The page's menus, between its name and Print, or on a line of their own under them (see Wrap).
     readonly RelativePanel _filters = new() { VerticalAlignment = VerticalAlignment.Center };
     /// The menu that takes the room that is left, down to its MinWidth.
@@ -96,17 +99,14 @@ abstract partial class ReportPage : UserControl, IFilePage
     readonly Button _export = new() { Content = "Export as CSV…" };
     readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
 
-    // What the page shows now, for printing and export.
-    List<ReportRow> _rows = [];
-    string _title = "", _subtitle = "", _csvName = "";
-    List<string[]>? _csv;
+    readonly ContentControl _heading = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
+    /// What the page shows now; null when there is nothing to print or export.
+    ReportSheet? _sheet;
 
-    protected ReportPage(LedgerFile file, Window window, string report, string[] columns, bool exports)
+    protected ReportPage(LedgerFile file, Window window, string name, bool exports = true)
     {
         File = file;
         _window = window;
-        _report = report;
-        _columns = columns;
         FontSize = Cols.FontSize;
 
         ToolTipService.SetToolTip(_print, "Print, or save as PDF with Microsoft Print to PDF");
@@ -121,7 +121,7 @@ abstract partial class ReportPage : UserControl, IFilePage
             ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } },
             RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto } },
         };
-        _name = new TextBlock { Text = report, Style = TextStyles.Get("PageTitleText") };
+        _name = new TextBlock { Text = name, Style = TextStyles.Get("PageTitleText") };
         top.Children.Add(_name);
         Grid.SetColumn(_filters, 1);
         top.Children.Add(_filters);
@@ -129,13 +129,10 @@ abstract partial class ReportPage : UserControl, IFilePage
         top.Children.Add(_buttons);
         SizeChanged += (_, _) => Wrap();
 
-        // The rule under the headings runs the page's width; the headings inside line up with the entries.
-        var heading = new Grid { Style = TextStyles.Get("ListHeading"), Children = { ReportLayout.Headings(columns, Cols.Scale, null) } };
-
         var layout = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
         layout.Children.Add(top);
-        Grid.SetRow(heading, 1);
-        layout.Children.Add(heading);
+        Grid.SetRow(_heading, 1);
+        layout.Children.Add(_heading);
         Grid.SetRow(_body, 2);
         layout.Children.Add(_body);
         Content = layout;
@@ -335,41 +332,36 @@ abstract partial class ReportPage : UserControl, IFilePage
         return DateButton.Beside(box);
     }
 
-    /// Shows the rows, or `empty` when there's nothing to list (no category chosen, no entries). It runs after every change to
-    /// the file, and making hundreds of rows is slow, so rows that are the same as on screen stay, at their place in the list.
-    protected void Show(List<ReportRow> rows, string title, string subtitle, UIElement? empty = null, List<string[]>? csv = null, string csvName = "")
+    /// Shows a report, or an empty state (`sheet` null). `heading` goes over it, with a rule under it. A `body` that is on
+    /// screen already stays as it is, at its place.
+    protected void Present(FrameworkElement? heading, UIElement body, ReportSheet? sheet)
     {
-        var same = empty is null && _body.Content is ScrollViewer && rows.SequenceEqual(_rows);
-        (_rows, _title, _subtitle, _csv, _csvName) = (rows, title, subtitle, csv, csvName);
-        _print.IsEnabled = empty is null;
-        _export.IsEnabled = empty is null && csv is { Count: > 1 };
-        if (empty is not null) { _body.Content = empty; return; }
-        if (same) return;
-        var list = new StackPanel();
-        foreach (var r in rows)
-        {
-            var row = ReportLayout.Row(r, _columns.Length > 2, Cols.Scale, null);
-            row.Padding = new Thickness(16, 4, 16, 4);
-            list.Children.Add(row);
-        }
-        _body.Content = new ScrollViewer { Content = list };
+        _sheet = sheet;
+        _print.IsEnabled = sheet?.Pages is not null;
+        _export.IsEnabled = sheet?.Csv is not null;
+        if (ReferenceEquals(_body.Content, body)) return;
+        _heading.Content = heading is null ? null : new Grid { Style = TextStyles.Get("ListHeading"), Children = { heading } };
+        _body.Content = body;
     }
 
     /// The Mac's empty state, in the Windows design's look.
     protected static UIElement Empty(string glyph, string title, string message) => DashboardView.Empty(glyph, title, message);
 
-    protected void Failed(LedgerException e) => Show([], "", "", Empty("", "Couldn’t load", e.Message));
+    void Failed(LedgerException e) => Present(null, Empty("", "Couldn’t load", e.Message), null);
 
     void Print()
     {
-        var footer = Reports.Footer(_report, Path.GetFileNameWithoutExtension(File.Path()), Format.Today);
-        ReportPrinter.Print(_window, XamlRoot, _title, paper => ReportLayout.Pages(paper, _title, _subtitle, _columns, _rows, footer));
+        if (_sheet is { Pages: { } pages } sheet) ReportPrinter.Print(_window, XamlRoot, sheet.Title, pages);
     }
+
+    /// Every page's footer, left.
+    protected string Footer(string report) => Reports.Footer(report, Path.GetFileNameWithoutExtension(File.Path()), Format.Today);
 
     async void ExportCsv()
     {
-        if (_csv is not { Count: > 1 } csv) return;
-        var picker = new FileSavePicker(_window.AppWindow.Id) { SuggestedFileName = _csvName, DefaultFileExtension = ".csv", CommitButtonText = "Export" };
+        if (_sheet is not { Csv: { } make } sheet) return;
+        var csv = make(); // as shown now, whatever changes while the picker is open
+        var picker = new FileSavePicker(_window.AppWindow.Id) { SuggestedFileName = sheet.CsvName, DefaultFileExtension = ".csv", CommitButtonText = "Export" };
         picker.FileTypeChoices.Add("CSV file", [".csv"]);
         if (await picker.PickSaveFileAsync() is not { } result) return;
         if (string.Equals(result.Path, File.Path(), StringComparison.OrdinalIgnoreCase))
@@ -387,8 +379,47 @@ abstract partial class ReportPage : UserControl, IFilePage
     }
 }
 
+/// A report whose rows are ReportRows: Itemized Categories and Account Balances.
+abstract partial class RowsReportPage : ReportPage
+{
+    readonly string _report;
+    readonly string[] _columns;
+    List<ReportRow> _rows = [];
+    ScrollViewer? _shown;
+
+    protected RowsReportPage(LedgerFile file, Window window, string report, string[] columns, bool exports) : base(file, window, report, exports) =>
+        (_report, _columns) = (report, columns);
+
+    /// Shows the rows. It runs after every change to the file, and making hundreds of rows is slow, so rows that are the same
+    /// as on screen stay, at their place in the list.
+    protected void Show(List<ReportRow> rows, string title, string subtitle, List<string[]>? csv = null, string csvName = "")
+    {
+        if (_shown is null || !rows.SequenceEqual(_rows))
+        {
+            _rows = rows;
+            var list = new StackPanel();
+            foreach (var r in rows)
+            {
+                var row = ReportLayout.Row(r, _columns.Length > 2, Cols.Scale, null);
+                row.Padding = new Thickness(16, 4, 16, 4);
+                list.Children.Add(row);
+            }
+            _shown = new ScrollViewer { Content = list };
+        }
+        Present(ReportLayout.Headings(_columns, Cols.Scale, null), _shown, new ReportSheet(title,
+            paper => ReportLayout.Pages(paper, title, subtitle, _columns, rows, Footer(_report)), csv is { Count: > 1 } ? () => csv : null, csvName));
+    }
+
+    /// Nothing to list: no category chosen, or no entries. The headings stay.
+    protected void ShowEmpty(string glyph, string title, string message)
+    {
+        _shown = null;
+        Present(ReportLayout.Headings(_columns, Cols.Scale, null), Empty(glyph, title, message), null);
+    }
+}
+
 /// Itemized Categories: one category with its subcategories and every entry in the dates and accounts chosen.
-sealed partial class CategoryReportPage : ReportPage
+sealed partial class CategoryReportPage : RowsReportPage
 {
     // The widths fit the smallest window (760): the category takes what the other two menus leave.
     readonly ComboBox _category = new() { MinWidth = 170, PlaceholderText = "Choose a category" };
@@ -420,23 +451,22 @@ sealed partial class CategoryReportPage : ReportPage
         _filling = false;
         if (_category.SelectedIndex < 0)
         {
-            Show([], "", "", Empty("\uE8FD", "Choose a category", "Pick a category at the top to list its entries and totals."));
+            ShowEmpty("\uE8FD", "Choose a category", "Pick a category at the top to list its entries and totals.");
             return;
         }
         var range = Range();
         var report = File.CategoryReport(Prefs.ReportsCategory, range.From, range.To, Picked);
-        var title = report.Name + Dates.TitleEnd;
         if (report.Groups.Length == 0)
         {
-            Show([], title, "", Empty("\uE8FD", "No entries", $"Nothing in {report.Name} for {Dates.InSentence}."));
+            ShowEmpty("\uE8FD", "No entries", $"Nothing in {report.Name} for {Dates.InSentence}.");
             return;
         }
-        Show(Reports.CategoryRows(report), title, Reports.Subtitle(range, PickedNames(accounts)), csv: Reports.CategoryCsv(report), csvName: $"{report.Name} {Dates.Label}");
+        Show(Reports.CategoryRows(report), report.Name + Dates.TitleEnd, Reports.Subtitle(range, PickedNames(accounts)), csv: Reports.CategoryCsv(report), csvName: $"{report.Name} {Dates.Label}");
     }
 }
 
 /// Account Balances: each open account's balance on a day, grouped Bank, Cash and Credit Card, as Quicken shows them.
-sealed partial class BalancesReportPage : ReportPage
+sealed partial class BalancesReportPage : RowsReportPage
 {
     readonly TextBox _asOf = new() { Text = Format.Date(Format.Today), Width = 130 };
     DateOnly _day = Format.Today;
@@ -485,7 +515,7 @@ static class ReportLayout
     }
 
     /// `color` and `size` null: the theme's text color and the page's text size.
-    static TextBlock Cell(Grid g, string text, int column, Brush? color, double? size, bool bold = false, bool right = false)
+    internal static TextBlock Cell(Grid g, string text, int column, Brush? color, double? size, bool bold = false, bool right = false)
     {
         var t = new TextBlock
         {

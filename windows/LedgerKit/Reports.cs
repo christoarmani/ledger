@@ -9,6 +9,10 @@ public enum ReportRowKind { Heading, Subheading, Entry }
 /// `Date` is empty on Account Balances, whose entries are an account and its balance.
 public sealed record ReportRow(ReportRowKind Kind, string Name, long? Cents, string Date = "", string Memo = "");
 
+/// A row of the Transactions report: a group's name (a Subheading without Cents), one of its entries (`Line`), "Total <group>",
+/// and at the end the Heading "Total".
+internal sealed record TransactionRow(ReportRowKind Kind, string Name, long? Cents, TransactionLine? Line = null);
+
 /// One Account Balances group: "Bank Accounts" and its open accounts with their balances.
 public sealed record BalanceGroup(string Title, List<(string Name, long Cents)> Rows)
 {
@@ -71,6 +75,22 @@ internal static class Reports
     public static List<string[]> CategoryCsv(CategoryReport r) =>
         [["Subcategory", "Date", "Description", "Memo", "Amount"],
          .. r.Groups.SelectMany(g => g.Lines.Select(l => new[] { g.Name, l.Date, l.Payee, l.Memo, Format.Money(l.AmountCents) }))];
+
+    /// The Transactions report's rows, in the core's order with the core's totals.
+    public static List<TransactionRow> TransactionRows(TransactionsReport r) =>
+        [.. r.Groups.SelectMany(g => (TransactionRow[])
+            [new(ReportRowKind.Subheading, g.Name, null),
+             .. g.Lines.Select(l => new TransactionRow(ReportRowKind.Entry, l.Payee, l.AmountCents, l)),
+             new(ReportRowKind.Subheading, $"Total {g.Name}", g.TotalCents)]),
+         new(ReportRowKind.Heading, "Total", r.TotalCents)];
+
+    /// The columns between Date and Amount, without the one the report is grouped by.
+    public static (string Name, Func<TransactionLine, string> Text)[] TransactionColumns(TransactionsBy by)
+    {
+        (TransactionsBy? By, string Name, Func<TransactionLine, string> Text)[] all =
+            [(TransactionsBy.Account, "Account", l => l.Account), (TransactionsBy.Payee, "Payee", l => l.Payee), (TransactionsBy.Category, "Category", l => l.Category), (null, "Memo", l => l.Memo)];
+        return [.. all.Where(c => c.By != by).Select(c => (c.Name, c.Text))];
+    }
 
     /// Quicken's groups, in its order.
     static readonly (string Title, AccountKind[] Kinds)[] Groups =
