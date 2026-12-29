@@ -763,23 +763,34 @@ Question 24 answered: Chris picked eight. Built on branch `claude/windows-mac-pa
 - **Chris's calendar buttons stay on.** Ledger saves all its settings together, so his settings file already says "on", and Ledger can't tell a choice from the old starting value. The same goes for anyone who has already run the app. Only new installs start with them off.
 - **Not tried:** a real mouse and keyboard (including a double-click on an arrow), high contrast, Windows itself changing theme while Ledger is open, a printed page, a screen reader.
 
-### Found on the way, not fixed: Ledger can crash as it closes
+### Found on the way, since fixed: Ledger crashed as it closed
 
-After Manage or Reports has been opened and closed several times, Ledger crashes when it is closed. This is not from these eight features: a test build from this morning, before any of them, does the same.
+After Manage or Reports had been opened and closed several times, Ledger crashed when it was closed.
 
-| Before closing Ledger | Build from before | New build |
+**Correction.** This section first said a test build from before the eight features crashed the same way, with a table of "build from before" figures. Those figures were wrong: a mistake in the test script launched the new build every time. The eight features still did not cause it, as the runs below show.
+
+**Cause.** One line added by the memory fix `dcd62aa`, which reset a window's title bar as a Manage, Reports, Reconcile or Import Statement window closed, to give back about 30 graphics handles a window. Each run opened and closed Manage and Reports 18 times each, then closed Ledger, and recorded which copy was running.
+
+| Build | Runs | Crashed on closing |
 |---|---|---|
-| Manage opened and closed 30 times | crashed 2 of 2 | crashed 2 of 2 |
-| Manage and Reports, 18 times each | crashed 3 of 3 | crashed 3 of 3 |
-| Manage opened and closed 4 times | not tried | crashed 1 of 3 |
+| `cdbef81` (before any memory fix) | 3 | 0 |
+| `bf1230f` | 3 | 0 |
+| `ee9325c` | 4 | 0 |
+| `dcd62aa` (first with the line) | 3 | 3 |
+| `2a8b12d` (just before the eight features) | 3 | 3 |
+| `2a8b12d` with the line removed | 3 | 0 |
+| The review branch with the line removed (the fix) | 4 | 0 |
 
-- **Once it crashed while in use** (16:23:23), in the new build, after about ten rounds of opening and closing both windows. Three more runs of similar steps did not repeat it. The old build never did it in five runs, so I can't say for certain that it is the same fault.
-- Ledger's own `errors.log` doesn't record these; Windows' Application event log does. The faults are inside Windows' own interface code (`Microsoft.UI.Xaml.dll` and others). I don't know the cause. The earlier tests in this report didn't check that log.
-- I did not check whether anything is lost. An entry is saved when you press Save, before this happens.
+- **Fixed** by removing the line. Seen: four runs of the same steps closed with nothing in Windows' Application event log. Build 0 warnings and 0 errors, 151 tests pass.
+- **What it costs.** The leak the line fixed is back: about 30 graphics handles for every one of those windows closed, until Ledger is quit. Ordinary handles ended these runs near 3,050, against about 2,320 with the line.
+- **The white flash.** Chris saw the title bar flash white as these windows closed. The removed line is the likely cause. Not verified: the flash is too brief for the test tool to capture, so Chris needs to look.
+- **Once it crashed while in use** (16:23:23), after about ten rounds of opening and closing both windows. Likely the same cause, not proven.
+- **The public releases** do not have the line. The copy installed on this PC is 0.5.5.
+- Ledger's own `errors.log` doesn't record these crashes; Windows' Application event log does. Whether anything can be lost in such a crash was not checked. An entry is saved when you press Save.
 
 ### Questions for Chris
 
-26. Look into the crash on closing next?
+26. Look for a safe way to give back the graphics handles of closed windows, now that the crash is fixed by leaving them?
 27. Manage > Categories now starts folded each time, as on the Mac. On Windows every subcategory used to show. OK?
 28. Should calendar buttons also turn off for people who already have Ledger? That would override anyone who wanted them on.
 29. The Mac closes a file with Shift+Cmd+W. Add Ctrl+Shift+W in Windows?

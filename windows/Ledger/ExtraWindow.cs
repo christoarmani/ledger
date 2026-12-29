@@ -55,8 +55,8 @@ abstract class ExtraWindow : Window
             Dialog.WindowClosed(root.XamlRoot);
             save(place.Place);
             Prefs.Save();
-            // Otherwise Windows keeps about 30 of the 10,000 graphics handles an app may have, for every window ever opened.
-            AppWindow.TitleBar.ResetToDefault();
+            // The title bar is left as it is. Resetting it here gave back about 30 graphics handles a window, but Ledger then
+            // crashed as it closed and the bar flashed white (PC check, crash on close).
         });
     }
 
