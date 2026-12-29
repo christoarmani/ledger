@@ -5,15 +5,16 @@ using Windows.Graphics.Printing;
 
 namespace Ledger;
 
-/// Prints through the standard Windows print dialog (its preview, printer choice and Microsoft Print to PDF), portrait.
-/// The pages are made again whenever the dialog's paper size changes.
+/// Prints through the standard Windows print dialog (its preview, printer choice and Microsoft Print to PDF). The pages are
+/// made again whenever the dialog's paper size or orientation changes.
 static class ReportPrinter
 {
     /// The job being printed: the dialog asks it for pages after ShowPrintUIForWindowAsync returns, so it must outlive the call.
     static PrintDocument? Current { get; set; }
 
-    /// `pages` makes the printed pages for a sheet of paper, in 1/96 inch.
-    internal static async void Print(Window window, XamlRoot root, string title, Func<Size, List<UIElement>> pages)
+    /// `pages` makes the printed pages for a sheet of paper, in 1/96 inch. `landscape` is how the paper starts; the dialog
+    /// can change it.
+    internal static async void Print(Window window, XamlRoot root, string title, bool landscape, Func<Size, List<UIElement>> pages)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var document = new PrintDocument();
@@ -35,7 +36,8 @@ static class ReportPrinter
         void Requested(PrintManager sender, PrintTaskRequestedEventArgs e)
         {
             var task = e.Request.CreatePrintTask(title, r => r.SetSource(source));
-            task.Options.Orientation = PrintOrientation.Portrait;
+            task.Options.Orientation = landscape ? PrintOrientation.Landscape : PrintOrientation.Portrait;
+            if (!task.Options.DisplayedOptions.Contains(StandardPrintTaskOptions.Orientation)) task.Options.DisplayedOptions.Add(StandardPrintTaskOptions.Orientation);
         }
         var manager = PrintManagerInterop.GetForWindow(hwnd);
         manager.PrintTaskRequested += Requested;

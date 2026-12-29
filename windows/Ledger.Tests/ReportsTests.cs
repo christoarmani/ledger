@@ -200,6 +200,7 @@ public class ReportsTests : IDisposable
         Assert.Empty(wide.Rows);
         Assert.True(TableReport.Summary(wide, SummaryBy.Category, ReportInterval.Month, "", "").IsTooWide);
         Assert.Equal("Payee Summary", TableReport.Summary(payees, SummaryBy.Payee, ReportInterval.Total, "", "").Title);
+        Assert.Equal((true, false), (t.Landscape, TableReport.Summary(payees, SummaryBy.Payee, ReportInterval.Total, "", "").Landscape)); // paper (W7-11)
     }
 
     /// Comparison: two periods, the difference and the percent; only the accounts are on the line under the title (W7-9).
@@ -219,7 +220,7 @@ public class ReportsTests : IDisposable
         Assert.Equal(["-40.00", "-30.00"], texts[..2].Order(StringComparer.Ordinal).Reverse()); // whichever period comes first
         Assert.Equal((1000L, "10.00"), (row.Change!.Cents, texts[2])); // less spending is above 0
         Assert.Equal(row.Change.Percent, texts[3]);
-        Assert.Empty(table.ChartCents);
+        Assert.Empty(table.ChartCents); Assert.False(t.Landscape);
     }
 
     /// Net Worth: the last column is Account Balances' overall total for that date (W7-10).
@@ -231,7 +232,7 @@ public class ReportsTests : IDisposable
         Add(_savings, "2026-02-10", "Pay", _utilities, 700);
         var table = _f.NetWorthReport(ReportInterval.Month, "2026-01-01", "2026-02-20", []);
         var t = TableReport.NetWorth(table, ReportInterval.Month, " · Year to date", "line");
-        Assert.Equal(("Account", "Net Worth by Month · Year to date", true, 2), (t.NameHeader, t.Title, t.Balances, t.Headers.Length));
+        Assert.Equal(("Account", "Net Worth by Month · Year to date", true, 2), (t.NameHeader, t.Title, t.Balances, t.Headers.Length)); Assert.True(t.Landscape);
         Assert.Equal(["2026-01-31", "2026-02-20"], table.Columns.Select(c => c.To));
         var total = Reports.BalanceGroups(_f.Accounts(), id => _f.BalanceAsOf(id, "2026-02-20")).Sum(g => g.Total);
         Assert.Equal(47700, total);

@@ -80,8 +80,8 @@ sealed partial class ReportsWindow : ExtraWindow
 }
 
 /// What Print and Export need: the print job's title, and the pages for a sheet of paper; the CSV, made when Export is
-/// pressed, and its file name.
-sealed record ReportSheet(string Title, Func<Size, List<UIElement>>? Pages, Func<List<string[]>>? Csv = null, string CsvName = "");
+/// pressed, and its file name; and whether the paper starts in landscape.
+sealed record ReportSheet(string Title, Func<Size, List<UIElement>>? Pages, Func<List<string[]>>? Csv = null, string CsvName = "", bool Landscape = false);
 
 /// What every report shares: the title bar of the page with its menus and Print and Export, the place for the column
 /// headings and the rows, and printing and exporting them.
@@ -354,7 +354,7 @@ abstract partial class ReportPage : UserControl, IFilePage
 
     void Print()
     {
-        if (_sheet is { Pages: { } pages } sheet) ReportPrinter.Print(_window, XamlRoot, sheet.Title, pages);
+        if (_sheet is { Pages: { } pages } sheet) ReportPrinter.Print(_window, XamlRoot, sheet.Title, sheet.Landscape, pages);
     }
 
     /// Every page's footer, left.

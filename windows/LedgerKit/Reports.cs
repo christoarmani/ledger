@@ -15,7 +15,7 @@ internal sealed record TransactionRow(ReportRowKind Kind, string Name, long? Cen
 
 /// Summary, Comparison or Net Worth: the core's table with the words around it (the Mac's `ReportSheet`). `Headers` has one
 /// text per column of the table; `Report` is the title without its dates, for the footer; `Changes` adds Difference and %.
-internal sealed record TableReport(ReportTable Table, string[] Headers, string NameHeader, string Report, string TitleEnd, string Subtitle, bool Changes = false, bool Balances = false)
+internal sealed record TableReport(ReportTable Table, string[] Headers, string NameHeader, string Report, string TitleEnd, string Subtitle, bool Changes = false, bool Balances = false, bool Landscape = false)
 {
     public string Title => Report + TitleEnd;
     public string[] AllHeaders => Changes ? [.. Headers, "Difference", "%"] : Headers;
@@ -25,14 +25,14 @@ internal sealed record TableReport(ReportTable Table, string[] Headers, string N
     public bool IsTooWide => Headers.Length > 241;
 
     public static TableReport Summary(ReportTable t, SummaryBy by, ReportInterval interval, string titleEnd, string subtitle) =>
-        new(t, [.. t.Columns.Select(c => c.Label)], Reports.Name(by), $"{Reports.Name(by)} Summary{Reports.TitleEnd(interval)}", titleEnd, subtitle);
+        new(t, [.. t.Columns.Select(c => c.Label)], Reports.Name(by), $"{Reports.Name(by)} Summary{Reports.TitleEnd(interval)}", titleEnd, subtitle, Landscape: interval != ReportInterval.Total);
 
     /// Compare sets both periods, so the line under the title has the accounts only.
     public static TableReport Comparison(ReportTable t, SummaryBy by, ReportCompare compare, string subtitle) =>
         new(t, [.. t.Columns.Select(c => $"{Format.Date(c.From)} – {Format.Date(c.To)}")], Reports.Name(by), $"{Reports.Name(by)} Comparison", $" · {Reports.Label(compare)}", subtitle, Changes: true);
 
     public static TableReport NetWorth(ReportTable t, ReportInterval interval, string titleEnd, string subtitle) =>
-        new(t, [.. t.Columns.Select(c => Format.Date(c.To))], "Account", $"Net Worth{Reports.TitleEnd(interval)}", titleEnd, subtitle, Balances: true);
+        new(t, [.. t.Columns.Select(c => Format.Date(c.To))], "Account", $"Net Worth{Reports.TitleEnd(interval)}", titleEnd, subtitle, Balances: true, Landscape: true);
 
     /// Every column's text but the name's; none on a heading.
     public string[] Texts(ReportTableRow r) =>
