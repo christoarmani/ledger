@@ -163,6 +163,19 @@ public sealed partial class AccountView : UserControl
         Reload(keep: (view.VerticalOffset, (List.SelectedItem as ReadItem)?.Id), focus: focus);
     }
 
+    /// After any change to the file: the open entry's Clr follows it at once, before the register is read again, which waits
+    /// while something is typed.
+    internal void FollowClr()
+    {
+        if (_edit is not { IsNew: false } edit) return;
+        Cleared now;
+        try { now = _file.Transaction(edit.Id).Cleared; }
+        catch (LedgerException) { return; } // deleted meanwhile
+        edit.Row.FollowClr(now);
+        // Esc puts this line back.
+        if (Array.FindIndex(_rows, r => r.Id == edit.Id) is var i and >= 0) _rows[i] = _rows[i] with { Cleared = now };
+    }
+
     /// Reads the register again. Scrolls to `showId` if given, otherwise to the blank new row at the bottom; `keep` instead
     /// goes back to a scroll position, with an entry selected.
     public void Reload(long? showId = null, (double Offset, long? Selected)? keep = null, bool focus = true)

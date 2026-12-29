@@ -479,6 +479,7 @@ public sealed partial class MainWindow : Window
         Notice.FileChanged();
         UpdateMenus();
         if (_file is null) return;
+        if (Main.Content is AccountView register && register.OpenFile == _file) register.FollowClr();
         if (reloadManage) _manage?.Reload();
         _reports?.Reload();
         // Reconcile windows read the reconcile again (Undo, an edit in the register), except the one the change came from,

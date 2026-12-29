@@ -133,6 +133,15 @@ public sealed partial class EditRow : UserControl
     /// Call after filling the row from a saved entry.
     internal void Filled() => _saved = (Texts, Cleared, KeptSplits);
 
+    /// The saved entry's Clr was changed elsewhere (a tick, or Reconcile's Done) while the row is open. The row follows it, or
+    /// saving would undo it, unless Clr itself was changed here (the Mac's `RegisterState.load`).
+    internal void FollowClr(Cleared now)
+    {
+        if (_saved is not { } s || s.Cleared != Cleared) return;
+        _saved = (s.Texts, now, s.Splits);
+        Cleared = now;
+    }
+
     /// Closing the row would lose something: a saved entry that differs, or a new row with anything typed.
     internal bool Changed => _saved is not { } s
         ? !IsBlank
