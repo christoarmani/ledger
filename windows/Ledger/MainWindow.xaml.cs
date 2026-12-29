@@ -45,6 +45,9 @@ public sealed partial class MainWindow : Window
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.SetIcon(ExtraWindow.Icon);
+        const uint getIcon = 0x7F; // WM_GETICON
+        const nint big = 1; // ICON_BIG
+        ExtraWindow.SharedIcon = Microsoft.UI.Win32Interop.GetIconIdFromIcon(SendMessage(WinRT.Interop.WindowNative.GetWindowHandle(this), getIcon, big, 0));
         Bar.IconSource = ExtraWindow.IconSource();
         PlaceWindow();
         Cols.Use(Prefs.TextSize);
@@ -1262,4 +1265,7 @@ public sealed partial class MainWindow : Window
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint hwnd);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial nint SendMessage(nint hwnd, uint message, nint w, nint l);
 }

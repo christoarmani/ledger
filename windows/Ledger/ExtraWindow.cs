@@ -1,4 +1,5 @@
 using LedgerKit;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,6 +16,9 @@ abstract class ExtraWindow : Window
     protected readonly TitleBar Bar;
     /// Ledger's icon, for the taskbar and for a title bar, which draws none unless given one.
     internal static readonly string Icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico");
+    /// The main window's own copy of it, which the other windows share: a window that loads the file keeps its copy, three
+    /// graphics handles, after it closes.
+    internal static IconId SharedIcon;
     internal static ImageIconSource IconSource() => new() { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Icon)) };
     protected static Prefs Prefs => App.Current!.Prefs;
 
@@ -23,7 +27,7 @@ abstract class ExtraWindow : Window
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        AppWindow.SetIcon(Icon);
+        AppWindow.SetIcon(SharedIcon);
         Bar = new TitleBar { IconSource = IconSource() };
         SetTitle(title);
     }
