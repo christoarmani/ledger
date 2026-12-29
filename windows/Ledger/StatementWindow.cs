@@ -45,6 +45,8 @@ sealed partial class StatementWindow : ExtraWindow
     bool Edited => _rows.Any(r => r.Payee.Text != r.Line.Payee || r.Category.Text != r.FirstCategory);
     /// Discard Import was answered: the close button may close it now.
     bool _discarded;
+    /// Most lines are refunds, so it may be another bank's file with every amount backwards; still to be asked about (W6-20).
+    bool _asksRefunds;
     /// The heading and each line: their columns and text follow View > Text Size.
     readonly List<Grid> _grids = [];
     string[] _payeeNames = [];
@@ -76,7 +78,18 @@ sealed partial class StatementWindow : ExtraWindow
         {
             _active = e.WindowActivationState != WindowActivationState.Deactivated;
             if (_active && _namesOld) Reload();
+            if (_active) AskRefunds();
         };
+        _main.Loaded += (_, _) => AskRefunds();
+    }
+
+    /// Once, over the lines. Cancel closes the window and adds nothing. While a dialog is open in another window it can't be
+    /// shown, so it waits until this window is next in front; nothing is added before it is answered.
+    async void AskRefunds()
+    {
+        if (!_asksRefunds || !_main.IsLoaded || Dialog.IsOpen) return;
+        _asksRefunds = false;
+        if (await new Dialog(_main.XamlRoot, "Most lines here are refunds. Import anyway?", "Import").ShowAsync() != ContentDialogResult.Primary) Close();
     }
 
     /// In front, so a change made elsewhere is read at once; behind, at the next activation (see NamesChanged).
@@ -182,7 +195,7 @@ sealed partial class StatementWindow : ExtraWindow
             _payeeNames = [.. _file.Payees("").Select(p => p.Name)];
             _names = new Names(_file);
             _categories = _names.All(transfers: false);
-            preview = _file.PreviewStatement(_accountId, _path);
+            preview = _file.PreviewStatementAsking(_accountId, _path);
         }
         catch (Exception ex)
         {
@@ -201,6 +214,7 @@ sealed partial class StatementWindow : ExtraWindow
             return empty;
         }
 
+        _asksRefunds = preview.MostlyRefunds;
         var made = preview.Lines.Select(MakeRow).ToList();
         // Lines needing an answer on top, in the statement's order; Known lines with a category and lines left out below (plan, Flow).
         bool Answered(Row r) => Statement.Answered(r.Line, r.CategoryText);
@@ -354,6 +368,7 @@ sealed partial class StatementWindow : ExtraWindow
     async Task Add()
     {
         if (Dialog.IsOpen) return;
+        if (_asksRefunds) { AskRefunds(); return; }
         var lines = new List<ImportLine>();
         foreach (var r in _rows.Where(r => r.Ticked))
         {

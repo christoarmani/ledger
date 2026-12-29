@@ -89,6 +89,16 @@ public class CoreCallTests : IDisposable
         Assert.Equal((0, 2u), (again.Lines.Length, again.DuplicatesSkipped));
     }
 
+    /// W6-20: a file that is mostly refunds comes with a mark to ask about; one refund among few lines doesn't.
+    [Fact]
+    public void StatementMostlyRefunds()
+    {
+        var refunds = _f.PreviewStatementAsking(_visa, Csv("refunds.csv", "12/01/2026,STORE A,-5.00", "12/02/2026,STORE B,-6.00", "12/03/2026,STORE C,-7.00"));
+        Assert.True(refunds.MostlyRefunds);
+        Assert.Equal([500L, 600L, 700L], refunds.Lines.Select(l => l.AmountCents));
+        Assert.False(_f.PreviewStatementAsking(_visa, Csv("one.csv", "12/01/2026,STORE A,-5.00")).MostlyRefunds);
+    }
+
     /// W6-34: Ctrl+Z in an empty new row undoes a deleted entry and no other change; it is told apart by its name.
     [Fact]
     public void UndoNamesADeletedEntry()
