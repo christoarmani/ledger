@@ -54,6 +54,7 @@ public sealed partial class AccountView : UserControl
         Kind = account.Kind;
         Cols.ShowChk = Kind is AccountKind.Checking or AccountKind.Cash;
         InitializeComponent();
+        (PaymentHead.Text, DepositHead.Text) = (Amounts.Out, Amounts.In);
         Rows.Setup(List);
         List.ContainerContentChanging += HostEditRow;
         _file = file;
@@ -232,7 +233,8 @@ public sealed partial class AccountView : UserControl
         new[] { t.Payee, t.Memo, t.ChkNo, t.Category, Format.Money(Math.Abs(t.AmountCents)) }
             .Any(s => s.Contains(f, StringComparison.OrdinalIgnoreCase));
 
-    static ReadItem Read(RegisterLine t) => new(t);
+    ReadItem Read(RegisterLine t) => new(t, Amounts);
+    AmountNames Amounts => AmountNames.Of(Kind);
 
     /// Typing searches once it pauses; clearing the box or putting text back shows the register at once.
     void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -421,6 +423,7 @@ public sealed partial class AccountView : UserControl
     EditRow MakeEditRow()
     {
         var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, UndoDelete = UndoDelete };
+        row.NameAmounts(Amounts);
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
         Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Typeahead.Suggest(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);

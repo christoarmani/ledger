@@ -50,3 +50,11 @@ public static class Format
     public static string Date(DateOnly date) =>
         date.ToString(DateStyle switch { DateStyle.Padded => "MM/dd/yyyy", DateStyle.YearFirst => "yyyy/MM/dd", _ => "M/d/yyyy" }, CultureInfo.InvariantCulture);
 }
+
+/// What the register calls money out and money in. A credit card has charges and payments, everything else payments and
+/// deposits (W6-37, Chris 2026-12-24; the Mac's `AmountNames`).
+internal sealed record AmountNames(string Out, string In)
+{
+    static readonly AmountNames Bank = new("Payment", "Deposit"), Card = new("Charge", "Payment");
+    internal static AmountNames Of(AccountKind? kind) => kind == AccountKind.Credit ? Card : Bank;
+}

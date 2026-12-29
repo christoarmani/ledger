@@ -46,6 +46,16 @@ public sealed partial class EditRow : UserControl
 
     void SplitButton_Click(object sender, RoutedEventArgs e) => Split?.Invoke();
 
+    /// What the account calls its two amounts: a card's are Charge and Payment.
+    internal void NameAmounts(AmountNames names)
+    {
+        foreach (var (box, name) in new[] { (PaymentBox, names.Out), (DepositBox, names.In) })
+        {
+            box.PlaceholderText = name;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, name);
+        }
+    }
+
     public EditRow()
     {
         InitializeComponent();

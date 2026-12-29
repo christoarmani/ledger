@@ -73,9 +73,9 @@
                 <TextBlock Text="Date" TextAlignment="Right" Margin="{x:Bind local:Cols.DateText}" />
                 <TextBlock Grid.Column="1" Text="Chk #" Visibility="{x:Bind local:Cols.ChkVisibility}" />
                 <TextBlock Grid.Column="2" Text="Payee" />
-                <TextBlock Grid.Column="3" Text="Payment" TextAlignment="Right" />
+                <TextBlock x:Name="PaymentHead" Grid.Column="3" TextAlignment="Right" />
                 <TextBlock Grid.Column="4" Text="Clr" TextAlignment="Center" />
-                <TextBlock Grid.Column="5" Text="Deposit" TextAlignment="Right" />
+                <TextBlock x:Name="DepositHead" Grid.Column="5" TextAlignment="Right" />
                 <TextBlock Grid.Column="6" Text="Balance" TextAlignment="Right" />
             </Grid>
             <Grid Grid.Row="1">

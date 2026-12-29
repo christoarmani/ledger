@@ -24,6 +24,15 @@ public class EntriesTests
         return (input, problem);
     }
 
+    /// A card's columns are Charge and Payment (W6-37).
+    [Fact]
+    public void ACardNamesItsAmounts()
+    {
+        Assert.Equal(new AmountNames("Charge", "Payment"), AmountNames.Of(AccountKind.Credit));
+        Assert.Equal(new AmountNames("Payment", "Deposit"), AmountNames.Of(AccountKind.Savings));
+        Assert.Equal(new AmountNames("Payment", "Deposit"), AmountNames.Of(null));
+    }
+
     [Fact]
     public void ARegisterEntry()
     {
