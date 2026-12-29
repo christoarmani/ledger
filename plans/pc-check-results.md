@@ -744,3 +744,43 @@ Both were tried in the Release build on a copy of the 20,000-entry file (`FixChe
 
 24. Which of the Mac features above should Windows get?
 25. Ordinary (non-graphics) handles still rise about 3 per closed window (2,126 to 3,170 in ten minutes). It did not show as memory growth. Look into it?
+
+## 12. Mac features added (2026-12-29)
+
+Question 24 answered: Chris picked eight. Built on branch `claude/windows-mac-parity-a62ab3`, one commit each, with the Mac app as the model. Stock Windows controls only; the file format and `core/` are untouched. Build: 0 warnings, 0 errors. Tests: 151 passed (new checks were added inside existing tests). Everything was tried in the Release build on copies (`Parity.ldg`, `ParityBig.ldg`, `Cycle.ldg`), in dark and light. Clicks and keys were sent by the test tool, not a real mouse or keyboard.
+
+| Feature | Commit | Status | Picture |
+|---|---|---|---|
+| **Settings > Appearance:** System, Light or Dark, in every open window at once, remembered. | `e82abab` | Seen working | [146](pc-check-screens/146-appearance-light.png) |
+| **Settings > Check for updates automatically.** Off, Ledger doesn't look when it starts; the button still does. | `0cd71ee` | Seen working: a recording of two launches shows the check made with it on and not made with it off. Nothing was downloaded. | [147](pc-check-screens/147-automatic-update-check-off.png) |
+| **File > Close File.** Back to the welcome screen, which the next launch shows too. Asks first about a half-typed entry or an unfinished statement import. | `c0008dd` | Seen working | [148](pc-check-screens/148-close-file-welcome.png) |
+| **View > Show Deposits in Green,** in step with Settings. The register changes colour at once and keeps a half-typed entry. | `4eb610a` | Seen working | [149](pc-check-screens/149-green-deposits-menu.png) |
+| **Categories report folds.** An arrow on the category and on each subcategory. Starts open. Print and CSV always have every entry, folded or not. | `d386cf0` | Seen working: CSV and print preview both had all 29 entries with everything folded | [150](pc-check-screens/150-categories-report-folded.png) |
+| **Manage > Categories folds.** An arrow, or Right and Left on the row. Starts folded, as on the Mac. | `709a5ac` | Seen working, three levels deep | [151](pc-check-screens/151-manage-categories-folded.png) |
+| **Register filter says "No Results for …"** when nothing matches. It showed nothing before (checked first). The blank new entry stays. | `0103a1d` | Seen working | [152](pc-check-screens/152-register-no-results.png) |
+| **Calendar buttons start off.** Only where no setting was ever saved. | `d20aaa7` | Seen working: off with no saved setting, still on with a saved "on" | [153](pc-check-screens/153-calendar-buttons-off.png) |
+
+- **Chris's calendar buttons stay on.** Ledger saves all its settings together, so his settings file already says "on", and Ledger can't tell a choice from the old starting value. The same goes for anyone who has already run the app. Only new installs start with them off.
+- **Not tried:** a real mouse and keyboard (including a double-click on an arrow), high contrast, Windows itself changing theme while Ledger is open, a printed page, a screen reader.
+
+### Found on the way, not fixed: Ledger can crash as it closes
+
+After Manage or Reports has been opened and closed several times, Ledger crashes when it is closed. This is not from these eight features: a test build from this morning, before any of them, does the same.
+
+| Before closing Ledger | Build from before | New build |
+|---|---|---|
+| Manage opened and closed 30 times | crashed 2 of 2 | crashed 2 of 2 |
+| Manage and Reports, 18 times each | crashed 3 of 3 | crashed 3 of 3 |
+| Manage opened and closed 4 times | not tried | crashed 1 of 3 |
+
+- **Once it crashed while in use** (16:23:23), in the new build, after about ten rounds of opening and closing both windows. Three more runs of similar steps did not repeat it. The old build never did it in five runs, so I can't say for certain that it is the same fault.
+- Ledger's own `errors.log` doesn't record these; Windows' Application event log does. The faults are inside Windows' own interface code (`Microsoft.UI.Xaml.dll` and others). I don't know the cause. The earlier tests in this report didn't check that log.
+- I did not check whether anything is lost. An entry is saved when you press Save, before this happens.
+
+### Questions for Chris
+
+26. Look into the crash on closing next?
+27. Manage > Categories now starts folded each time, as on the Mac. On Windows every subcategory used to show. OK?
+28. Should calendar buttons also turn off for people who already have Ledger? That would override anyone who wanted them on.
+29. The Mac closes a file with Shift+Cmd+W. Add Ctrl+Shift+W in Windows?
+30. Searching All Accounts for something that isn't there says only "Nothing found" at the bottom. The Mac shows the larger "No Results" message. Match it?

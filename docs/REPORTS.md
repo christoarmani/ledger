@@ -18,6 +18,7 @@ No Customize sheet: Quicken's five tabs become these menus.
 - Run at year end, one category at a time (dad picks one category, prints it, picks the next). He wants each category as its own report, not all of them in one, so each starts on a fresh page.
 - Settings he uses: Last year, all accounts, one category with all its subcategories, all payees, all transactions (any cleared status, transfers included, subcategories shown).
 - Layout: the category row with its grand total, then each subcategory with its total, then one row per entry: Date, Description (payee), Memo, Amount.
+- On screen the category and each subcategory fold; they start open, and the paper and the CSV always have every entry (both apps).
 - No tags (he doesn't use them; Quicken's "Sort by Tag" can go).
 - Output: printed to PDF.
 

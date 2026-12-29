@@ -98,11 +98,13 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 - Category and payee boxes complete while typing, like Quicken: the first name that starts with the text is filled in with the added part selected, and leaving the box in any way (Tab, Enter, the mouse) takes it. Backspace, Delete or Esc goes back to what was typed. The list below also has names that only contain the text; those are taken only when picked, so a new payee "Target" never becomes "Super Target". Leaving a category box, or Enter in it, also takes a subcategory or account that starts with the text (gro → Food:Groceries, sav → [Savings]), except after Esc. Merge/Rename only lists, so a rename can't turn into a merge (Chris, 2026-12-02).
 - A category box can be typed in, or its arrow lists everything that is not hidden or closed: in the register, the Reconcile details (no transfers there), Edit payee and the schedule dialog. (Chris, 2026-12-02).
 - All-categories list with a filter box and type filter. No Group or Tax Line Item. Columns: Name, Type, Description (no Hide column). Double-click edits; right-click → Edit, Hide (Unhide on a hidden one), divider, Delete (Chris, 2026-12-04).
+- A category with subcategories has an arrow that opens and folds them; the outline starts folded, and which are open isn't remembered. Windows: Right and Left on the row do the same (2026-12-29).
 - Hidden categories leave the outline and go in a collapsible **Hidden** section at the bottom: a header row with the eye-slash symbol and the count, open by default, open/closed remembered. Hidden rows show the eye-slash symbol, secondary text and their full path (Auto:Old Lease). The type filter and the filter box apply to it too; it's left out when empty. A shown category whose parent is hidden moves to the top level with its full path (Chris, 2026-12-04).
 - Edit Category / New Category: Name, (New only: Subcategory of), Type, Description, then a group with a **Hidden** switch and the footer "Left out of category boxes. Entries that use it keep it." (Chris, 2026-12-04).
 - Empty states: no categories → **No Categories**, "Categories group your entries so reports can total them.", button **New Category…**, type filter and filter box hidden; Income or Expense tab with none → **No Income Categories** / **No Expense Categories** with **New Category…**; a filter that matches nothing → "No Results for …". If only hidden ones match, the table shows with just the Hidden section (Chris, 2026-12-04).
 
 ### Search
+- A register filter that matches nothing says "No Results for …", as Payees and Categories do (Windows: under the blank new entry, which stays).
 - In-register filter, plus search across all accounts with jump to transaction. Both find the same things: payee, memo, Chk #, category and amount, any part of them, ignoring capitals, accented ones too ("CAFÉ" finds "Café") (Chris, 2026-12-05). The box says Filter Register, or Search All Accounts when searching every account; on Payees and Categories it says Filter Payees / Filter Categories (sentence case on Windows) (Chris, 2026-12-04).
 
 ### Backup
@@ -125,11 +127,11 @@ Not publicly released. Agreed in a grilling session on 2026-11-27. Revised 2026-
 
 ### Settings (Windows; Chris, 2026-12-03)
 One scrolling page of rows like Windows 11 Settings, in five groups:
-- **Display:** Text size, Date format, Show ending balance under the register, Show deposits in green, Clr column (Windows), Show reconciled dates in the sidebar, Show closed accounts. Text size, Show deposits in green, Show reconciled dates and Show closed accounts are also in the View menu (Date format only in Settings, Chris 2026-12-04), and each shows what the other changed (Chris, 2026-12-03).
+- **Display:** Appearance (System, Light, Dark; as on the Mac, 2026-12-29), Text size, Date format, Show ending balance under the register, Show deposits in green, Show calendar buttons (off until turned on), Show reconciled dates in the sidebar, Show closed accounts. Text size, Show deposits in green, Show reconciled dates and Show closed accounts are also in the View menu (Date format only in Settings, Chris 2026-12-04), and each shows what the other changed (Chris, 2026-12-03).
 - **Payees:** the payee count, which opens Manage > Payees. Delete Unused Payees… sits under it (Chris, 2026-12-04; was Lists, with Categories too).
 - **Backup:** Daily automatic backup (with its folder), Back up now, Restore from a backup. The sidebar's backup warning opens the page here.
 - **This file:** name and folder with Show in Folder, Export to CSV, Import from Quicken.
-- **About:** app and core versions, and Check for updates, which shows its result on the row. Help → About Ledger and Check for Updates open the page here. With no file open, they use the bar instead.
+- **About:** app and core versions, Check for updates, which shows its result on the row, and Check for updates automatically (on; off, launch doesn't look for one). Help → About Ledger and Check for Updates open the page here. With no file open, they use the bar instead.
 
 ### Settings (Mac)
 The stock Settings window (Ledger > Settings…, ⌘,): a sidebar of sections on the left and the chosen section's grouped form on the right, 720 × 520, laid out like Relabel and Lumenor. The section last open is remembered per computer. Opening another file shows that file's values.
