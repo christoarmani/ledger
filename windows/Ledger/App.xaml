@@ -122,10 +122,17 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <!-- A long list keeps one screenful of rows ready above and below the ones in view. The stock panel keeps two each
+                 way, and building those took about half the processor time of every account switch, filter and save
+                 (performance audit, 2026-12-29). Page Up and Page Down still land on rows that are already made. -->
+            <ItemsPanelTemplate x:Key="RowPanel">
+                <ItemsStackPanel CacheLength="2" />
+            </ItemsPanelTemplate>
             <!-- A list of rows: the stripe brush (see Rows.Setup) and the row template above. -->
             <Style x:Key="RowList" TargetType="ListView">
                 <Setter Property="BorderBrush" Value="{ThemeResource RowStripeBrush}" />
                 <Setter Property="ItemContainerStyle" Value="{StaticResource ListRow}" />
+                <Setter Property="ItemsPanel" Value="{StaticResource RowPanel}" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

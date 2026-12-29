@@ -28,7 +28,7 @@ static class ReportList
         row.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         row.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0d));
         row.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-        var list = new ListView { SelectionMode = ListViewSelectionMode.None, ItemTemplate = Host, ItemContainerStyle = row };
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, ItemTemplate = Host, ItemContainerStyle = row, ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RowPanel"] };
         list.ContainerContentChanging += (_, e) =>
         {
             if (e.ItemContainer.ContentTemplateRoot is not ContentControl host) return;
