@@ -32,7 +32,7 @@ public sealed class Prefs
     /// Look for an update at each launch (as on the Mac). Off, Ledger asks only when told to.
     public bool CheckForUpdates { get; set; } = true;
     /// A calendar button beside each date box (Dad, 2026-12-15).
-    public bool CalendarButtons { get; set; } = true;
+    public bool CalendarButtons { get; set; }
     public SidebarWidth SidebarWidth { get; set; } = SidebarWidth.Normal;
     public WindowPlace? Window { get; set; }
     /// The Manage window (Scheduled, Payees, Categories).

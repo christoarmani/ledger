@@ -226,6 +226,10 @@ public class PrefsTests
             Assert.True(Prefs.Load(path).ShowEndingBalance);
             Assert.True(Prefs.Load(path).ShowReconciledDates);
             Assert.True(Prefs.Load(path).CheckForUpdates);
+            Assert.False(Prefs.Load(path).CalendarButtons); // off until asked for
+            File.WriteAllText(path, """{ "CalendarButtons": true }"""); // from when they started on: they stay
+            Assert.True(Prefs.Load(path).CalendarButtons);
+            File.WriteAllText(path, "{}");
             Assert.Null(Prefs.Load(path).Window); // the first time: 1200 × 800
             File.WriteAllText(path, "{ not json");
             Assert.Null(Prefs.Load(path).LastFile);
