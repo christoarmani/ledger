@@ -711,5 +711,5 @@ cut off, black on white. [134](pc-check-screens/134-print-categories-and-balance
 
 ### Questions for Chris
 
-22. The Dates menu says "All dates" and "Year to date", while the new menus say "By Month" and "This Month vs. Last Month", as the hand-off has them. Make them alike, and which way?
+22. Answered 2026-12-29: Chris said all sentence case ("By month", "This month vs. last month"). Done in `c32a06f`, seen working. [139](pc-check-screens/139-report-menus-sentence-case.png) Pictures 123 to 135, 137 and 138 show the old menu wording. The names of printed reports keep their capitals ("Category Summary by Month").
 23. Itemized Categories forgets its last chosen dates once, because each report now remembers its own. OK?
