@@ -222,6 +222,23 @@ public class ReportsTests : IDisposable
         Assert.Empty(table.ChartCents);
     }
 
+    /// Net Worth: the last column is Account Balances' overall total for that date (W7-10).
+    [Fact]
+    public void NetWorthTable()
+    {
+        Add(_chk, "2025-06-01", "Pay", _utilities, 50000);
+        Add(_visa, "2026-01-15", "Shop", _utilities, -3000);
+        Add(_savings, "2026-02-10", "Pay", _utilities, 700);
+        var table = _f.NetWorthReport(ReportInterval.Month, "2026-01-01", "2026-02-20", []);
+        var t = TableReport.NetWorth(table, ReportInterval.Month, " · Year to date", "line");
+        Assert.Equal(("Account", "Net Worth by Month · Year to date", true, 2), (t.NameHeader, t.Title, t.Balances, t.Headers.Length));
+        Assert.Equal(["2026-01-31", "2026-02-20"], table.Columns.Select(c => c.To));
+        var total = Reports.BalanceGroups(_f.Accounts(), id => _f.BalanceAsOf(id, "2026-02-20")).Sum(g => g.Total);
+        Assert.Equal(47700, total);
+        Assert.Equal([47000L, total], table.Rows[^1].Cents);
+        Assert.Equal([47000L, total], table.ChartCents);
+    }
+
     [Fact]
     public void PagesHoldWholeRows()
     {

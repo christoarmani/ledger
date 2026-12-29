@@ -24,6 +24,7 @@ sealed partial class ReportsWindow : ExtraWindow
         ("transactions", "Transactions", "\uE8A5", (f, w) => new TransactionsReportPage(f, w)),
         ("summary", "Summary", "\uE9F9", (f, w) => new SummaryReportPage(f, w)),
         ("comparison", "Comparison", "\uE8AB", (f, w) => new ComparisonReportPage(f, w)),
+        ("netWorth", "Net Worth", "\uE9D2", (f, w) => new NetWorthReportPage(f, w)),
     ];
 
     readonly LedgerFile _file;

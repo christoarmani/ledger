@@ -338,3 +338,25 @@ sealed partial class ComparisonReportPage : TableReportPage
         Show(TableReport.Comparison(table, by, compare, Reports.AccountsLine(PickedNames(accounts))), "Nothing in either period.");
     }
 }
+
+/// Net Worth: every account's balance at the end of each month, quarter or year.
+sealed partial class NetWorthReportPage : TableReportPage
+{
+    readonly Func<ReportInterval> _interval;
+
+    internal NetWorthReportPage(LedgerFile file, Window window) : base(file, window, "Net Worth", "\uE9D2")
+    {
+        AddDates("netWorth", Period.YearToDate);
+        AddAccounts();
+        _interval = AddChoice("Columns", "netWorth.interval", Reports.Label, ReportInterval.Month, ReportInterval.Quarter, ReportInterval.Year);
+        Reload();
+    }
+
+    protected override void Load(Account[] accounts)
+    {
+        var (interval, range) = (_interval(), Range());
+        var table = File.NetWorthReport(interval, range.From, range.To, Picked);
+        Show(TableReport.NetWorth(table, interval, Dates.TitleEnd, Reports.Subtitle(range, PickedNames(accounts))), "Add an account to see your net worth.",
+            table.Columns.Length > 1 ? ("Net Worth", Bars: false) : null); // one point is no line
+    }
+}
