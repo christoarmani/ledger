@@ -103,14 +103,25 @@ static class Typeahead
     }
 
     /// Returns a call that runs `act` once typing stops for a moment, so a long list isn't searched again on every key
-    /// (review step 34). Each call starts the wait again.
+    /// (review step 34). Each call starts the wait again. The timer holds `act`, and so its page, only while it waits: a timer
+    /// with a handler is never freed (PC check, B2).
     internal static Action AfterPause(DispatcherQueue queue, Action act)
     {
         var timer = queue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(250);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) => act();
-        return () => { timer.Stop(); timer.Start(); };
+        void Tick(DispatcherQueueTimer sender, object e)
+        {
+            timer.Tick -= Tick;
+            act();
+        }
+        return () =>
+        {
+            timer.Stop();
+            timer.Tick -= Tick;
+            timer.Tick += Tick;
+            timer.Start();
+        };
     }
 
     /// The core's list for a box (the same as the Mac's), or null with nothing typed.

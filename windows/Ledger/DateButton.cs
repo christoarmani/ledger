@@ -17,8 +17,7 @@ static class DateButton
     /// Out of the tab order, so Tab still steps through the fields as before.
     internal static Button For(TextBox box)
     {
-        var calendar = new CalendarView { SelectionMode = CalendarViewSelectionMode.Single };
-        var flyout = new Flyout { Content = calendar };
+        var flyout = new Flyout();
         var button = new Button
         {
             Content = new FontIcon { Glyph = "", FontSize = 14 },
@@ -31,9 +30,13 @@ static class DateButton
         AutomationProperties.SetName(button, "Choose a date");
         ToolTipService.SetToolTip(button, "Choose a date");
 
+        // Made when the button is first clicked: a calendar that has never been on screen is never freed, and through the box it
+        // kept the whole register, one for every page visited and every search (PC check, B2).
+        CalendarView? calendar = null;
         var filling = false;
         flyout.Opening += (_, _) =>
         {
+            if (calendar is null) flyout.Content = calendar = Calendar();
             // Opens on the box's date, or today's month when the box has none.
             filling = true;
             calendar.SelectedDates.Clear();
@@ -43,15 +46,21 @@ static class DateButton
             calendar.SetDisplayDate(shown);
             filling = false;
         };
-        calendar.SelectedDatesChanged += (_, e) =>
-        {
-            if (filling || e.AddedDates.Count == 0) return;
-            box.Text = Format.Date(DateOnly.FromDateTime(e.AddedDates[0].Date));
-            flyout.Hide();
-            box.Focus(FocusState.Programmatic);
-            box.SelectionStart = box.Text.Length;
-        };
         return button;
+
+        CalendarView Calendar()
+        {
+            var made = new CalendarView { SelectionMode = CalendarViewSelectionMode.Single };
+            made.SelectedDatesChanged += (_, e) =>
+            {
+                if (filling || e.AddedDates.Count == 0) return;
+                box.Text = Format.Date(DateOnly.FromDateTime(e.AddedDates[0].Date));
+                flyout.Hide();
+                box.Focus(FocusState.Programmatic);
+                box.SelectionStart = box.Text.Length;
+            };
+            return made;
+        }
     }
 
     /// A dialog's date box with its button on the right, or the box alone with the setting off.
