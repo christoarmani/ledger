@@ -81,6 +81,13 @@ public sealed partial class EditRow : UserControl
         // Only while the cursor is in this row (N18): Ctrl+S opens Split…, Ctrl+K steps Clr.
         Keys.Add(this, VirtualKey.S, () => { if (SplitButton.IsEnabled) Split?.Invoke(); }, scope: this);
         Keys.Add(this, VirtualKey.K, StepClr, scope: this);
+        // An arrow key, Home or End that a field has no use for stops here (End with the cursor already at the end, Down in
+        // Memo). Left to go on, the list takes it and moves the keyboard to another entry, and the typing that follows goes
+        // nowhere (PC check, real keyboard). Ctrl+Home, Ctrl+End, Page Up and Page Down are taken before this: AccountView.Page.
+        KeyDown += (_, e) =>
+        {
+            if (e.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Left or VirtualKey.Right or VirtualKey.Home or VirtualKey.End) e.Handled = true;
+        };
         ToolTipService.SetToolTip(SplitButton, "Split this entry across categories or accounts (Ctrl+S)");
         ToolTipService.SetToolTip(ClrButton, "Cleared: blank, c (cleared) or R (reconciled). Ctrl+K marks it cleared or not");
     }
