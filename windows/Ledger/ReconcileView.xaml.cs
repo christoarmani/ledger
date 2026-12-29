@@ -161,7 +161,7 @@ public sealed partial class ReconcileView : UserControl
     }
 
     /// Mark All turns into Un-Mark All once every entry is ticked, to start the reconcile over (Dad, 2026-12-15).
-    bool AllTicked => _payments.Concat(_deposits).ToList() is { Count: > 0 } all && all.All(i => i.Ticked);
+    internal bool AllTicked => _payments.Concat(_deposits).ToList() is { Count: > 0 } all && all.All(i => i.Ticked);
 
     // A tick only changes the totals, so the lists stay where they are.
     async void Tick_Click(object sender, RoutedEventArgs e)
@@ -218,6 +218,19 @@ public sealed partial class ReconcileView : UserControl
         catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't change the statement details", ex); return; }
         _changed();
         Reload();
+    }
+
+    /// The main window's Account menu.
+    internal void Press(string button)
+    {
+        var e = new RoutedEventArgs();
+        switch (button)
+        {
+            case "mark": MarkAll_Click(this, e); break;
+            case "details": Details_Click(this, e); break;
+            case "later": FinishLater_Click(this, e); break;
+            case "cancel": Cancel_Click(this, e); break;
+        }
     }
 
     void MarkAll_Click(object sender, RoutedEventArgs e)

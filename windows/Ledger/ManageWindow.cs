@@ -73,6 +73,13 @@ sealed partial class ManageWindow : ExtraWindow
         _ => new CategoriesView(_file, _changed),
     };
 
+    /// The main window's Manage menu: the row selected here, as in its right-click menu.
+    internal bool HasPayee => (_page.Content as PayeesView)?.Selected is not null;
+    /// Whether the selected category is hidden; null when none is selected.
+    internal bool? CategoryHidden => (_page.Content as CategoriesView)?.Selected?.Hidden;
+    internal void MergePayee() => (_page.Content as PayeesView)?.MergeSelected();
+    internal void ToggleHidden() => (_page.Content as CategoriesView)?.ToggleHidden();
+
     /// After a change made elsewhere (the register, Undo, a new day): the page reads the file again and keeps its place.
     internal void Reload() => (_page.Content as IFilePage)?.Reload();
 

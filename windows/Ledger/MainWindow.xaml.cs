@@ -101,6 +101,7 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) =>
         {
             _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (_isActive) UpdateMenus(); // Account and Manage follow what is open and selected in the other windows
             if (!_isActive || !_readOnActivate) return;
             _readOnActivate = false;
             if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
@@ -616,9 +617,39 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(MenuItem("Edit Account…", () => EditAccount(a)));
         if (a.Kind == AccountKind.Credit && !a.Closed) menu.Items.Add(MenuItem("Import Statement…", () => ImportStatement(a.Id)));
         menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
-        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
+        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => ToggleClosed(a)));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
+    }
+
+    void ToggleClosed(Account a) => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed));
+
+    /// The account whose register is on screen: what the Account menu acts on.
+    Account? ShownAccount() => Main.Content is AccountView v ? _file?.Accounts().FirstOrDefault(a => a.Id == v.AccountId) : null;
+
+    void EditShown_Click(object sender, RoutedEventArgs e) { if (!QuestionOpen() && ShownAccount() is { } a) EditAccount(a); }
+    void CloseShown_Click(object sender, RoutedEventArgs e) { if (!QuestionOpen() && ShownAccount() is { } a) ToggleClosed(a); }
+
+    /// The Reconcile window of the account on screen comes forward and does what its own button does.
+    void Reconcile_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || ShownAccount() is not { } a || !_reconciles.TryGetValue(a.Id, out var w)) return;
+        w.BringToFront();
+        w.Press((string)((FrameworkElement)sender).Tag);
+    }
+
+    void MergePayee_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || _manage is not { } m) return;
+        m.BringToFront();
+        m.MergePayee();
+    }
+
+    void HideCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || _manage is not { } m) return;
+        m.BringToFront();
+        m.ToggleHidden();
     }
 
     static MenuFlyoutItem MenuItem(string text, Action click)
@@ -985,6 +1016,17 @@ public sealed partial class MainWindow : Window
         // Only with a card's register on screen.
         ImportStatementItem.IsEnabled = Main.Content is AccountView { Kind: AccountKind.Credit } view
             && _file?.Accounts().FirstOrDefault(a => a.Id == view.AccountId) is { Closed: false };
+
+        var shown = ShownAccount();
+        EditAccountItem.IsEnabled = CloseAccountItem.IsEnabled = shown is not null;
+        CloseAccountItem.Text = shown is { Closed: true } ? "Reopen Account" : "Close Account";
+        var reconcile = shown is null ? null : _reconciles.GetValueOrDefault(shown.Id);
+        MarkAllItem.IsEnabled = StatementDetailsItem.IsEnabled = FinishLaterItem.IsEnabled = CancelReconcileItem.IsEnabled = reconcile is not null;
+        MarkAllItem.Text = reconcile?.AllTicked == true ? "Un-Mark All" : "Mark All";
+        MergePayeeItem.IsEnabled = _manage?.HasPayee == true;
+        var hidden = _manage?.CategoryHidden;
+        HideCategoryItem.IsEnabled = hidden is not null;
+        HideCategoryItem.Text = hidden == true ? "Unhide Category" : "Hide Category";
     }
 
     /// From the menu, Ctrl+Z and the bar. It would throw away a half-typed entry, so it asks first.

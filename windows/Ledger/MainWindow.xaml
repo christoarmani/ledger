@@ -42,10 +42,25 @@
                 <ToggleMenuFlyoutItem x:Name="ReconciledItem" Text="Show Reconciled Dates in Sidebar" Click="ShowReconciled_Click" />
                 <ToggleMenuFlyoutItem x:Name="ClosedItem" Text="Show Closed Accounts" Click="ShowClosed_Click" />
             </MenuBarItem>
+            <!-- The account on screen, as in its right-click menu; then the buttons of its Reconcile window, while it is open.
+                 Tab goes back and forth between that window's two lists, so the keyboard needs them here. -->
+            <MenuBarItem Title="Account">
+                <MenuFlyoutItem x:Name="EditAccountItem" Text="Edit Account…" Click="EditShown_Click" />
+                <MenuFlyoutItem x:Name="CloseAccountItem" Text="Close Account" Click="CloseShown_Click" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem x:Name="MarkAllItem" Text="Mark All" Tag="mark" Click="Reconcile_Click" />
+                <MenuFlyoutItem x:Name="StatementDetailsItem" Text="Statement Details…" Tag="details" Click="Reconcile_Click" />
+                <MenuFlyoutItem x:Name="FinishLaterItem" Text="Finish Reconcile Later" Tag="later" Click="Reconcile_Click" />
+                <MenuFlyoutItem x:Name="CancelReconcileItem" Text="Cancel Reconcile" Tag="cancel" Click="Reconcile_Click" />
+            </MenuBarItem>
             <MenuBarItem Title="Manage">
                 <MenuFlyoutItem x:Name="ManageScheduledItem" Text="Scheduled" Tag="scheduled" Click="Manage_Click" />
                 <MenuFlyoutItem x:Name="ManagePayeesItem" Text="Payees" Tag="payees" Click="Manage_Click" />
                 <MenuFlyoutItem x:Name="ManageCategoriesItem" Text="Categories" Tag="categories" Click="Manage_Click" />
+                <MenuFlyoutSeparator />
+                <!-- The row selected in the Manage window, as in its right-click menu. -->
+                <MenuFlyoutItem x:Name="MergePayeeItem" Text="Merge/Rename Payee…" Click="MergePayee_Click" />
+                <MenuFlyoutItem x:Name="HideCategoryItem" Text="Hide Category" Click="HideCategory_Click" />
             </MenuBarItem>
             <MenuBarItem Title="Reports">
                 <MenuFlyoutItem x:Name="ReportCategoriesItem" Text="Categories" Tag="categories" Click="Reports_Click" />

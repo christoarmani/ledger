@@ -40,7 +40,9 @@ public sealed partial class PayeesView : UserControl, IFilePage
         Loaded += (_, _) => Reload();
     }
 
-    Payee? Selected => List.SelectedItem is PayeeItem i ? _payees.FirstOrDefault(p => p.Id == i.Id) : null;
+    internal void MergeSelected() { if (Selected is { } p) Merge(p); }
+
+    internal Payee? Selected => List.SelectedItem is PayeeItem i ? _payees.FirstOrDefault(p => p.Id == i.Id) : null;
 
     /// Reads the list again, keeping the search and the selected payee.
     public void Reload()
@@ -107,7 +109,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         var edit = new MenuFlyoutItem { Text = "Edit" };
         edit.Click += (_, _) => Edit(Selected);
         var merge = new MenuFlyoutItem { Text = "Merge/Rename" };
-        merge.Click += (_, _) => { if (Selected is { } p) Merge(p); };
+        merge.Click += (_, _) => MergeSelected();
         var delete = new MenuFlyoutItem { Text = "Delete" };
         delete.Click += Delete_Click;
         var menu = new MenuFlyout { Items = { edit, merge, delete } };
