@@ -46,6 +46,27 @@ internal sealed record TableReport(ReportTable Table, string[] Headers, string N
             && p.First.Cents.SequenceEqual(p.Second.Cents));
 }
 
+/// A wide table on paper: which columns each run of pages has and how wide everything is, in 1/96 inch (the Mac's
+/// `printTable`). `Names` is the name column's width, repeated on every page.
+internal sealed record PrintColumns(double Names, List<(int First, double[] Widths)> Parts)
+{
+    /// Names are cut to no less than 120 points to keep one page, and on several pages are never wider than 200.
+    const double LeastNames = 160, MostNames = 800 / 3.0;
+
+    /// `widest` is what the longest name needs, `widths` what each column does with its gap. If they fit beside the names
+    /// they keep their widths, on one page; else every column is as wide as the next, as many as fit, and the last page's
+    /// keep the same places.
+    public static PrintColumns Split(double paper, double widest, double[] widths)
+    {
+        var wanted = Math.Min(widest, MostNames);
+        var room = paper - widths.Sum();
+        if (room >= Math.Min(wanted, LeastNames)) return new(room, [(0, widths)]);
+        var fit = Math.Max(1, (int)((paper - wanted) / widths.Max()));
+        var each = (paper - wanted) / fit;
+        return new(wanted, [.. widths.Chunk(fit).Select((w, i) => (i * fit, Enumerable.Repeat(each, w.Length).ToArray()))]);
+    }
+}
+
 /// One Account Balances group: "Bank Accounts" and its open accounts with their balances.
 public sealed record BalanceGroup(string Title, List<(string Name, long Cents)> Rows)
 {

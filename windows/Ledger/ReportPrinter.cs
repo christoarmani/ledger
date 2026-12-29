@@ -14,21 +14,21 @@ static class ReportPrinter
 
     /// `pages` makes the printed pages for a sheet of paper, in 1/96 inch. `landscape` is how the paper starts; the dialog
     /// can change it.
-    internal static async void Print(Window window, XamlRoot root, string title, bool landscape, Func<Size, List<UIElement>> pages)
+    internal static async void Print(Window window, XamlRoot root, string title, bool landscape, Func<Size, List<Lazy<UIElement>>> pages)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var document = new PrintDocument();
         var source = document.DocumentSource;
-        List<UIElement> made = [];
+        List<Lazy<UIElement>> made = [];
         document.Paginate += (_, e) =>
         {
             made = pages(e.PrintTaskOptions.GetPageDescription(0).PageSize);
             document.SetPreviewPageCount(made.Count, PreviewPageCountType.Final);
         };
-        document.GetPreviewPage += (_, e) => document.SetPreviewPage(e.PageNumber, made[e.PageNumber - 1]);
+        document.GetPreviewPage += (_, e) => document.SetPreviewPage(e.PageNumber, made[e.PageNumber - 1].Value);
         document.AddPages += (_, _) =>
         {
-            foreach (var page in made) document.AddPage(page);
+            foreach (var page in made) document.AddPage(page.Value);
             document.AddPagesComplete();
         };
         Current = document;

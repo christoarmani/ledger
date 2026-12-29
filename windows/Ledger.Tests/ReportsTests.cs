@@ -240,6 +240,31 @@ public class ReportsTests : IDisposable
         Assert.Equal([47000L, total], table.ChartCents);
     }
 
+    /// A wide table on paper (W7-12): the columns' own widths if they fit once the names are cut to no less than 160; else
+    /// equal ones, the rest on the next pages.
+    [Fact]
+    public void WideTablesGoOnTheNextPages()
+    {
+        // They fit: the names get the room that is left.
+        var one = PrintColumns.Split(720, 200, [80, 80, 100]);
+        Assert.Equal(460, one.Names);
+        Assert.Equal((0, 3), (Assert.Single(one.Parts).First, one.Parts[0].Widths.Length));
+        Assert.Equal([80, 80, 100], one.Parts[0].Widths);
+        // They fit with the names cut to exactly 160, but not to 159. Names that need less aren't in the way.
+        Assert.Equal(160, PrintColumns.Split(720, 250, [280, 280]).Names);
+        Assert.Equal(2, PrintColumns.Split(719, 250, [280, 280]).Parts.Count);
+        Assert.Single(PrintColumns.Split(620, 50, [280, 280]).Parts);
+
+        // 11 columns beside names of 220, 500 for the columns: 5 a page, the last page's in the same places.
+        var many = PrintColumns.Split(720, 220, [.. Enumerable.Repeat(90d, 10), 95]);
+        Assert.Equal(220, many.Names);
+        Assert.Equal([(0, 5), (5, 5), (10, 1)], many.Parts.Select(p => (p.First, p.Widths.Length)));
+        Assert.All(many.Parts.SelectMany(p => p.Widths), w => Assert.Equal(100, w));
+        // Names are never wider than 200 points there, and a column wider than the paper still gets a page.
+        Assert.Equal(800 / 3.0, PrintColumns.Split(720, 5000, [300, 300]).Names);
+        Assert.Equal(2, PrintColumns.Split(300, 200, [500, 500]).Parts.Count);
+    }
+
     [Fact]
     public void PagesHoldWholeRows()
     {

@@ -81,7 +81,7 @@ sealed partial class ReportsWindow : ExtraWindow
 
 /// What Print and Export need: the print job's title, and the pages for a sheet of paper; the CSV, made when Export is
 /// pressed, and its file name; and whether the paper starts in landscape.
-sealed record ReportSheet(string Title, Func<Size, List<UIElement>>? Pages, Func<List<string[]>>? Csv = null, string CsvName = "", bool Landscape = false);
+sealed record ReportSheet(string Title, Func<Size, List<Lazy<UIElement>>>? Pages, Func<List<string[]>>? Csv = null, string CsvName = "", bool Landscape = false);
 
 /// What every report shares: the title bar of the page with its menus and Print and Export, the place for the column
 /// headings and the rows, and printing and exporting them.
@@ -570,46 +570,97 @@ static class ReportLayout
     const double Margin = 48, TitleHeight = 28, SubtitleHeight = 20, HeadingsHeight = 24, FooterHeight = 28, RowHeight = 19;
     const double TitleSize = 18.67, BodySize = 13.33, FooterSize = 10.67; // 14, 10 and 8 points
 
-    /// Portrait pages, each with the title, the dates line and the column headings at the top, as many whole rows as fit,
-    /// and "<report> printed from <file> on <date>" and "Page X of Y" at the bottom. On white with black text whatever the
-    /// app's theme.
-    internal static List<UIElement> Pages(Size paper, string title, string subtitle, string[] columns, List<ReportRow> rows, string footer)
-    {
-        Brush black = new SolidColorBrush(Colors.Black), gray = new SolidColorBrush(Colors.DimGray);
-        var dated = columns.Length > 2;
-        var header = TitleHeight + SubtitleHeight + HeadingsHeight + 12;
-        var pages = Reports.Pages(rows.Count, Reports.RowsPerPage(paper.Height - 2 * Margin, header, FooterHeight, RowHeight));
-        TextBlock Line(string text, double size, Brush color, double height, bool bold = false) =>
-            new() { Text = text, FontSize = size, Foreground = color, Height = height, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis };
+    const double Step = 18.67, Gap = 16; // a level's indent and the room between columns: 14 and 12 points
 
-        return [.. pages.Select((p, i) =>
+    /// Pages, each with the title, the dates line and the column headings at the top, as many whole rows as fit, and
+    /// "<report> printed from <file> on <date>" and "Page X of Y" at the bottom. On white with black text whatever the
+    /// app's theme.
+    internal static List<Lazy<UIElement>> Pages(Size paper, string title, string subtitle, string[] columns, List<ReportRow> rows, string footer) =>
+        Pages(paper, title, subtitle, footer, rows.Count, [(ink => Headings(columns, 1, ink, BodySize), (i, ink) => Row(rows[i], columns.Length > 2, 1, ink, BodySize))]);
+
+    /// A name and a column per period. Columns that don't fit the paper go on the next pages, with the names and every row
+    /// repeated.
+    internal static List<Lazy<UIElement>> Pages(Size paper, TableReport report, string footer)
+    {
+        var rows = report.Table.Rows;
+        string[][] texts = [.. rows.Select(report.Texts)];
+        var measure = new Measure();
+        var widest = rows.Select(r => r.Depth * Step + measure.Width(r.Name)).Append(measure.Width(report.NameHeader)).Max();
+        var headers = report.AllHeaders;
+        double[] widths = [.. headers.Select((h, i) => Gap + texts.Where(t => t.Length > 0).Select(t => measure.Width(t[i])).Append(measure.Width(h)).Max())];
+        var split = PrintColumns.Split(paper.Width - 2 * Margin, widest, widths);
+
+        return Pages(paper, report.Title, report.Subtitle, footer, rows.Length, [.. split.Parts.Select(part =>
         {
+            Grid Line(string name, double indent, string[] cells, bool bold, Brush ink)
+            {
+                var g = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(split.Names) } } };
+                foreach (var w in part.Widths) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+                Cell(g, name, 0, ink, BodySize, bold).Margin = new Thickness(indent, 0, 0, 0);
+                for (var i = 0; i < part.Widths.Length && cells.Length > 0; i++) Cell(g, cells[part.First + i], i + 1, ink, BodySize, bold, right: true);
+                return g;
+            }
+            return ((Func<Brush, Grid>)(ink => Line(report.NameHeader, 0, headers, true, ink)),
+                (Func<int, Brush, Grid>)((i, ink) => Line(rows[i].Name, rows[i].Depth * Step, texts[i], rows[i].Kind != ReportTableRowKind.Entry, ink)));
+        })]);
+    }
+
+    /// How wide a printed text is, in bold, which is the wider. Digits are all as wide as each other, so texts that differ
+    /// only in theirs are measured once.
+    sealed class Measure
+    {
+        readonly Dictionary<string, double> _widths = [];
+        readonly TextBlock _text = new() { FontSize = BodySize, FontWeight = FontWeights.SemiBold };
+        internal Measure() => Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_text, FontNumeralAlignment.Tabular);
+
+        internal double Width(string s)
+        {
+            var shape = string.Concat(s.Select(c => char.IsAsciiDigit(c) ? '0' : c));
+            if (_widths.TryGetValue(shape, out var w)) return w;
+            _text.Text = shape;
+            _text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return _widths[shape] = Math.Ceiling(_text.DesiredSize.Width) + 1;
+        }
+    }
+
+    /// `parts` are the runs of pages, each with its headings and all `rows` rows. A page is made when the dialog or the
+    /// printer asks for it.
+    static List<Lazy<UIElement>> Pages(Size paper, string title, string subtitle, string footer, int rows, IReadOnlyList<(Func<Brush, Grid> Headings, Func<int, Brush, Grid> Row)> parts)
+    {
+        var header = TitleHeight + SubtitleHeight + HeadingsHeight + 12;
+        var pages = Reports.Pages(rows, Reports.RowsPerPage(paper.Height - 2 * Margin, header, FooterHeight, RowHeight));
+        return [.. parts.SelectMany((part, n) => pages.Select((p, i) => new Lazy<UIElement>(() =>
+        {
+            Brush black = new SolidColorBrush(Colors.Black), gray = new SolidColorBrush(Colors.DimGray);
+            TextBlock Line(string text, double size, Brush color, double height, bool bold = false) =>
+                new() { Text = text, FontSize = size, Foreground = color, Height = height, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis };
             var top = new StackPanel();
             top.Children.Add(Line(title, TitleSize, black, TitleHeight, bold: true));
             top.Children.Add(Line(subtitle, BodySize, gray, SubtitleHeight));
-            var headings = Headings(columns, 1, black, BodySize);
+            var headings = part.Headings(black);
             headings.Height = HeadingsHeight;
-            headings.Margin = new Thickness(0, 12, 0, 0);
+            headings.Margin = new Thickness(headings.Margin.Left, 12, 0, 0);
             top.Children.Add(headings);
-            foreach (var r in rows.Skip(p.First).Take(p.Count))
+            for (var r = p.First; r < p.First + p.Count; r++)
             {
-                var row = Row(r, dated, 1, black, BodySize);
+                var row = part.Row(r, black);
                 row.Height = RowHeight;
                 top.Children.Add(row);
             }
 
             var bottom = new Grid { Height = FooterHeight, VerticalAlignment = VerticalAlignment.Bottom, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
             var left = Line(footer, FooterSize, gray, FooterSize * 1.5);
-            var right = Line(Reports.PageOf(i + 1, pages.Count), FooterSize, gray, FooterSize * 1.5);
+            var right = Line(Reports.PageOf(n * pages.Count + i + 1, parts.Count * pages.Count), FooterSize, gray, FooterSize * 1.5);
             left.VerticalAlignment = right.VerticalAlignment = VerticalAlignment.Bottom;
             Grid.SetColumn(right, 1);
             bottom.Children.Add(left);
             bottom.Children.Add(right);
 
             var page = new Grid { Width = paper.Width, Height = paper.Height, Padding = new Thickness(Margin), Background = new SolidColorBrush(Colors.White) };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(page, FontNumeralAlignment.Tabular);
             page.Children.Add(top);
             page.Children.Add(bottom);
-            return (UIElement)page;
-        })];
+            return page;
+        })))];
     }
 }

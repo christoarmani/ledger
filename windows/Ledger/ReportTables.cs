@@ -144,7 +144,7 @@ abstract partial class TableReportPage : ReportPage
         if (t.Table.Rows.Length == 0) { ShowEmpty("No entries", nothing); return; }
         // The same report stays on screen, at its place.
         if (_table is null || _shown?.Same(t) != true || _green != Prefs.GreenDeposits) (_shown, _green, _table) = (t, Prefs.GreenDeposits, new ReportTableView(t, chart).Root);
-        Present(null, _table, new ReportSheet(t.Title, null, Landscape: t.Landscape));
+        Present(null, _table, new ReportSheet(t.Title, paper => ReportLayout.Pages(paper, t, Footer(t.Report)), Landscape: t.Landscape));
     }
 
     void ShowEmpty(string title, string message)
