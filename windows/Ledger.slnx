@@ -1,5 +1,9 @@
 <Solution>
   <Project Path="Ledger.Tests/Ledger.Tests.csproj" />
-  <Project Path="Ledger/Ledger.csproj" />
+  <Project Path="Ledger/Ledger.csproj">
+    <!-- Not a real dependency: it makes the app wait for the tests. Both build LedgerKit, the app with CoreArch set
+         (see Ledger.csproj), and side by side the two write the same files in LedgerKit\obj: "used by another process". -->
+    <BuildDependency Project="Ledger.Tests/Ledger.Tests.csproj" />
+  </Project>
   <Project Path="LedgerKit/LedgerKit.csproj" />
 </Solution>
