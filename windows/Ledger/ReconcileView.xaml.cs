@@ -146,18 +146,23 @@ public sealed partial class ReconcileView : UserControl
         }
         if (e.Key != Windows.System.VirtualKey.Space || e.OriginalSource is not ListViewItem || list.SelectedItems.Count == 0) return;
         e.Handled = true;
-        try
+        // An entry deleted in the register meanwhile is skipped without a word; one that can't be ticked for another reason
+        // is said after the rest (W6-33, Chris 2026-12-24).
+        var gone = false;
+        LedgerException? failed = null;
+        foreach (var item in list.SelectedItems.OfType<TickItem>().ToList())
         {
-            foreach (var item in list.SelectedItems.OfType<TickItem>().ToList())
-            {
-                _file.ToggleCleared(item.Id);
-                item.Ticked = !item.Ticked;
-                if (list.ContainerFromItem(item) is ListViewItem { ContentTemplateRoot: Grid { Children: [CheckBox box, ..] } }) box.IsChecked = item.Ticked;
-            }
-            ShowStatus();
-            _changed();
+            try { _file.ToggleCleared(item.Id); }
+            catch (LedgerException.EntryDeleted) { gone = true; continue; }
+            catch (LedgerException ex) { failed ??= ex; continue; }
+            item.Ticked = !item.Ticked;
+            if (list.ContainerFromItem(item) is ListViewItem { ContentTemplateRoot: Grid { Children: [CheckBox box, ..] } }) box.IsChecked = item.Ticked;
         }
-        catch (LedgerException ex) { await Dialogs.Error(XamlRoot, "Couldn't tick this entry", ex); Reload(); }
+        try { ShowStatus(); }
+        catch (LedgerException ex) { failed ??= ex; }
+        _changed();
+        if (failed is not null) await Dialogs.Error(XamlRoot, "Couldn't tick this entry", failed);
+        if (gone || failed is not null) Reload(keepPlace: true);
     }
 
     /// Mark All turns into Unmark All once every entry is ticked, to start the reconcile over (Dad, 2026-12-15).
