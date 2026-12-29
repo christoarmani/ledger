@@ -85,12 +85,8 @@ public sealed partial class EditRow : UserControl
         if (typed.FocusState != FocusState.Unfocused && typed.IsEnabled && typed.Text.Length > 0 && other.Text.Length > 0) other.Text = "";
     }
 
-    /// Uncleared → Cleared → Uncleared. Taking the R off an entry saved as reconciled asks first, as the Clr menu does.
-    async void StepClr()
-    {
-        if (Cleared == Cleared.Reconciled && _saved is { Cleared: Cleared.Reconciled } && !await Dialogs.Reconciled(XamlRoot)) return;
-        Cleared = Cleared == Cleared.None ? Cleared.Cleared : Cleared.None;
-    }
+    /// Uncleared → Cleared → Uncleared. Taking the R off an entry saved as reconciled is asked about once, when it is saved (W6-17).
+    void StepClr() => Cleared = Cleared == Cleared.None ? Cleared.Cleared : Cleared.None;
 
     Control? _problemBox;
 
@@ -175,13 +171,8 @@ public sealed partial class EditRow : UserControl
         DateBox.SelectAll();
     }
 
-    /// The same menu as a saved row's Clr. Leaving Reconciled on an entry saved as reconciled asks first.
-    void ClrButton_Click(object sender, RoutedEventArgs e) => Rows.ClrMenu(Cleared, async state =>
-    {
-        if (state == Cleared) return;
-        if (Cleared == Cleared.Reconciled && _saved is { Cleared: Cleared.Reconciled } && !await Dialogs.Reconciled(XamlRoot)) return;
-        Cleared = state;
-    }).ShowAt(ClrButton);
+    /// The same menu as a saved row's Clr. Leaving Reconciled is asked about when the row is saved.
+    void ClrButton_Click(object sender, RoutedEventArgs e) => Rows.ClrMenu(Cleared, state => Cleared = state).ShowAt(ClrButton);
 
     // Enter saves, Esc cancels; in the date field + / − move a day and T is today.
     void Row_PreviewKeyDown(object sender, KeyRoutedEventArgs e)

@@ -9,7 +9,7 @@ namespace Ledger;
 static class Rows
 {
     /// The Clr menu, for a saved row and the row being edited alike: Uncleared / Cleared / Reconciled with a check on
-    /// `current`. Whoever calls `pick` asks first when leaving Reconciled.
+    /// `current`. Leaving Reconciled is asked about by `pick` on a saved row, and by Save on the row being edited.
     internal static MenuFlyout ClrMenu(uniffi.ledger_core.Cleared current, Action<uniffi.ledger_core.Cleared> pick)
     {
         var menu = new MenuFlyout();

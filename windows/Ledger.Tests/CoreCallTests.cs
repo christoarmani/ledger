@@ -102,6 +102,22 @@ public class CoreCallTests : IDisposable
         Assert.NotEqual(LedgerKit.Entries.DeletedEntry, _f.UndoLabel());
     }
 
+    /// W6-17: saving a row with the R taken off is refused until allowed, so the register asks once, at Save. A memo alone
+    /// saves without a question.
+    [Fact]
+    public void TakingTheROffIsAskedAtSave()
+    {
+        var id = Add(_chk, "2026-12-01", "Corner Market", _food, -500);
+        _f.SetCleared(id, Cleared.Reconciled);
+        TxnInput Row(string memo, Cleared cleared) => new(_chk, "2026-12-01", "", "Corner Market", memo, cleared, [new SplitInput(_food, null, -500, "")]);
+
+        _f.EditTransaction(id, Row("lunch", Cleared.Reconciled), false);
+        Assert.Throws<LedgerException.Reconciled>(() => _f.EditTransaction(id, Row("lunch", Cleared.None), false));
+        Assert.Equal(Cleared.Reconciled, _f.Transaction(id).Cleared);
+        _f.EditTransaction(id, Row("lunch", Cleared.None), true);
+        Assert.Equal(Cleared.None, _f.Transaction(id).Cleared);
+    }
+
     /// Weekly bars: each entry falls in one week's bar, the bars are in order, and they add up to the period's totals.
     [Fact]
     public void WeeklyBars()
