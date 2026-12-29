@@ -784,3 +784,117 @@ After Manage or Reports has been opened and closed several times, Ledger crashes
 28. Should calendar buttons also turn off for people who already have Ledger? That would override anyone who wanted them on.
 29. The Mac closes a file with Shift+Cmd+W. Add Ctrl+Shift+W in Windows?
 30. Searching All Accounts for something that isn't there says only "Nothing found" at the bottom. The Mac shows the larger "No Results" message. Match it?
+
+## 13. Performance audit (2026-12-29)
+
+Branch `claude/windows-perf-audit-c0bbf3`, cut from this one. Not pushed. Built the way the release is built (Release, self-contained). Measured on a fresh copy of the 20,000-entry file (`Big20k.ldg`) and of a small one (`Click3.ldg`), with a tool that presses each control and counts the processor time Ledger uses until it goes quiet. Clicks and keys were sent by the tool, not a real mouse or keyboard. Every figure is a median: 3 passes before and 2 after on the large file, 2 and 2 on the small one. The full tables are in `ledger-pc-check\logs\perf-audit-baseline.txt`.
+
+**The short answer.** One change, which cuts processor time on the common actions by about a quarter to a half. Memory did not move, and can't by much: almost all of it is Windows' own interface code, not Ledger. 100 times less is not reachable with this framework, and neither is 2 times less.
+
+### What changed
+
+| Commit | Change | Saving |
+|---|---|---|
+| `a785907` | Long lists keep one screenful of rows ready above and below the ones in view, not two. The register, Manage, Reconcile, search results and report lists. | See the table below. |
+
+Windows' stock list builds rows it isn't showing yet, so scrolling is smooth. A trace showed about 90% of the processor time of an account switch is Windows building rows, and about 10% is Ledger's own code (reading 12,803 entries from the file takes about 0.02 s). With one screenful each way, Page Up and Page Down still land on rows that are already made.
+
+### Before and after, 20,000-entry file
+
+Processor time is how long one processor core worked. "Rows built" is for a register with about 20 rows in view.
+
+| Action | Before | After | Change |
+|---|---|---|---|
+| Launch to a settled picture | 0.99 s | 0.96 s | same |
+| Switch account (second visit on) | 0.41 s | 0.29 s | 28% less |
+| Switch account (first visit, Checking) | 0.69 s | 0.55 s | 20% less |
+| Dashboard | 0.38 s | 0.41 s | same |
+| Settings | 0.14 s | 0.15 s | same |
+| Type in the filter, per key | 0.33–0.53 s | 0.20–0.37 s | 20–40% less |
+| Clear the filter | 0.36 s | 0.24 s | 33% less |
+| Save an entry | 0.41–0.42 s | 0.29–0.39 s | 8–29% less |
+| Open an entry (Enter) | 0.11 s | 0.14 s | same |
+| Cancel an entry (Esc) | 0.09 s | 0.09 s | same |
+| Scroll top to bottom in 20 jumps | 0.86 s | 0.80 s | 7% less |
+| 40 Page Downs | 0.55 s | 0.66 s | 20% more |
+| Reports: open on Categories | 0.22 s | 0.22 s | same |
+| Reports: Balances | 0.11 s | 0.10 s | same |
+| Reports: Transactions | 0.44 s | 0.33 s | 25% less |
+| Reports: Transactions, change Dates to All | 0.42 s | 0.27 s | 37% less |
+| Reports: Summary | 0.63 s | 0.31 s | 50% less |
+| Reports: Comparison | 0.48 s | 0.49 s | same |
+| Reports: Net Worth | 0.39 s | 0.41 s | same |
+| Manage: open on Payees | 0.28 s | 0.27 s | same |
+| Manage: Categories | 0.34 s | 0.23 s | 32% less |
+| Manage: Scheduled | 0.13 s | 0.12 s | same |
+| Reconcile: open the window (1,306 entries) | 1.02 s | 0.78 s | 23% less |
+| Reconcile: Mark All | 0.83 s | 0.58 s | 30% less |
+| Resize the main window in 60 steps | 1.19 s | 1.13 s | same |
+| Idle | 0.02 s in 2 minutes | 0.02–0.03 s in 30 seconds | zero either way: one or two ticks of the clock |
+| Rows built | 82 | 52 | |
+
+On the small file the same actions were already quicker and changed less: a save went from 0.37–0.50 s to 0.24–0.35 s, and a switch to Checking from 0.40–0.52 s to 0.29–0.34 s.
+
+"Same" means inside the spread between passes, which is about 0.05 s.
+
+### Memory
+
+| | Before | After |
+|---|---|---|
+| No file open | 147 MB | 147 MB |
+| Small file just opened | 178 MB | 177 MB |
+| 20,000-entry file just opened | 186 MB | 186 MB |
+| Checking register (12,803 entries) | 198 MB | 203 MB |
+| After one pass through every screen, small file | 298 MB | 290 MB |
+| After one pass through every screen, large file | 333, 408, 383 MB | 445, 388 MB |
+| Reports and Manage opened and closed 16 times each | 306 MB | 298, 300 MB |
+| Handles after those 16 rounds | 2,307 | 2,309, 2,311 |
+| Graphics (GDI) handles after those 16 rounds | 56 | 56 |
+
+The spread between passes of the same build (333 to 408 MB) is larger than any difference between builds.
+
+**What the memory is made of.**
+
+| | Memory |
+|---|---|
+| An empty window made with the same Windows toolkit and nothing else | 81 MB |
+| A bare window with a menu bar, sidebar, toolbar and a 40-row list, no Ledger in it | 144 MB |
+| Ledger with no file open | 147 MB |
+| Ledger with the 20,000-entry file open | 186 MB |
+| Ledger's own data in memory with that file open and every screen visited | 3.5 MB |
+
+- Ledger with no file is 3 MB above a bare window of the same shape. That is the floor without changing the toolkit.
+- The 20,000 entries cost a few MB. A small file opens at 178 MB and the large one at 186 MB.
+- The climb from 186 MB to 300–400 MB happens the first time each screen is shown and then stops: three rounds of the main pages gave 266, 262 and 262 MB. It is Windows' interface and graphics code keeping what it built, not a leak. The window-closing fixes (`ee9325c`, `dcd62aa`, `f865589`) still hold.
+
+### Found but not changed
+
+Ranked by what they would save.
+
+| Finding | Measured | Why not |
+|---|---|---|
+| Keep half a screenful of rows ready, not one | Account switch 0.22 s (0.29 s now); Reconcile opens in 0.52 s (0.78 s now). One pass. | Page Down can land on rows not made yet and may show a gap for a moment. That is a change in looks. Question 31. |
+| Build each account page once and keep it | Not measured. About 0.24 s of every switch is building the page, even for a nearly empty account. | The page holds the half-typed entry, the filter and the scroll place. Keeping pages alive is a rewrite of how the main window works, and it would hold more memory. Risk. |
+| Save updates the one row, not the whole list | Not measured. A save costs 0.29–0.39 s and re-reads the register. | Running balances below the entry all change, and the code that keeps the place and the cursor after a save was hard-won. Risk. |
+| The fade-in when a page changes | The page is readable at about 0.3 s and settled at 0.8 s (section 4). | Stock Windows animation; removing it changes looks. |
+| Compile the program ahead of time (ReadyToRun) | Launch 0.88 s (0.99 s now). Memory 190 MB at open (186 now). Download 45 MB larger. One pass. | Small gain, bigger download, and the release build can't be tried from here. Question 32. |
+| .NET cleans up more often | End of pass 351 MB (333–408 now). One pass. | Inside the spread. |
+| .NET background clean-up off | End of pass 406 MB. One pass. | No gain. |
+| The Mica window background | 144 MB with it, 144 MB without, in the bare window | No gain, and it changes looks. |
+| Colour lookups make a Windows object each time when Light or Dark is chosen (`Look.Colours`) | Dashboard draws in 0.39 s with the fix and without, 16 draws each | No measurable gain, so left alone. |
+| SQLite's cache and page settings in the core | Reading 12,803 entries takes 0.02 s | Nothing to gain. `core/` is untouched, so the Mac is not affected. |
+
+### Not verified
+
+- A real mouse and keyboard, including wheel and scroll-bar scrolling in the register. The tool scrolls through the accessibility interface.
+- Print preview's own time. It opened in the passes but only the memory with it open was read (336 MB before, 360 MB after, inside the spread).
+- Import Statement, and the Categories report with a category chosen: the tool couldn't drive them, so neither has figures.
+- Sessions longer than one pass (about 5 minutes) or a 16-round soak.
+- The installed build. These are builds made here in the same way.
+- Light theme, high contrast, an ARM PC, a slower PC. This one has 8 fast cores.
+- The crash on closing (section 12) did not happen in any of about 25 runs, three of them after 32 windows had been opened and closed. Windows' Application log was checked after each.
+
+### Questions for Chris
+
+31. Keep even fewer rows ready? Account switches get about a quarter faster again, but Page Down may show a gap for a moment before rows appear.
+32. Compile ahead of time for a launch about 0.1 s faster and a 45 MB larger download?
