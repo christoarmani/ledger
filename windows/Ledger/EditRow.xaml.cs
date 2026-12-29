@@ -77,7 +77,7 @@ public sealed partial class EditRow : UserControl
             button.Margin = new Thickness(left, 0, 0, 0);
             ((Grid)Content).Children.Add(button);
         }
-        SaveButton.Click += (_, _) => Save?.Invoke();
+        SaveButton.Click += (_, _) => { Settle(); Save?.Invoke(); };
         foreach (var box in new[] { DateBox, PaymentBox, DepositBox }) box.TextChanged += (_, _) => ClearProblem();
         foreach (var box in new[] { DateBox, ChkBox, PaymentBox, DepositBox, MemoBox }) box.TextChanged += (_, _) => NoteTyping();
         foreach (var box in new[] { PayeeBox, CategoryBox }) box.TextChanged += (_, _) => NoteTyping();
@@ -196,6 +196,15 @@ public sealed partial class EditRow : UserControl
     /// The same menu as a saved row's Clr. Leaving Reconciled is asked about when the row is saved.
     void ClrButton_Click(object sender, RoutedEventArgs e) => Rows.ClrMenu(Cleared, state => Cleared = state).ShowAt(ClrButton);
 
+    /// Payee and Category hold what their boxes show before a Save reads them. A suggestion box's own Text follows the text
+    /// box inside it a moment later, so a Save in the same instant read the old text and the entry lost its category with no
+    /// warning (PC check, combined test).
+    void Settle()
+    {
+        foreach (var box in new[] { PayeeBox, CategoryBox })
+            if (Typeahead.InnerBox(box)?.Text is { } shown && shown != box.Text) box.Text = shown;
+    }
+
     // Enter saves, Esc cancels; in the date field + / − move a day and T is today.
     void Row_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -203,6 +212,7 @@ public sealed partial class EditRow : UserControl
         if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
+            Settle();
             FinishCategory?.Invoke();
             Save?.Invoke();
         }
