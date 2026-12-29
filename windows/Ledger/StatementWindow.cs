@@ -25,12 +25,15 @@ sealed partial class StatementWindow : ExtraWindow
     sealed class Row
     {
         internal required ImportLine Line;
+        /// Ticked: Add enters it. Off at first for a line already typed in the register (Chris, 2026-12-22).
+        internal required CheckBox Tick;
         internal required AutoSuggestBox Payee, Category;
         internal required TextBlock Status;
         /// The category came from the payee, so picking another payee replaces it.
         internal bool Auto = true;
         /// The category the line opened with.
         internal required string FirstCategory;
+        internal bool Ticked => Tick.IsChecked == true;
         internal string PayeeText => Payee.Text.Trim();
         internal string CategoryText => Category.Text.Trim();
     }
@@ -47,6 +50,9 @@ sealed partial class StatementWindow : ExtraWindow
     string[] _payeeNames = [];
     Names _names = null!;
     List<string> _categories = [];
+    /// What was skipped, on the left of the footer.
+    readonly TextBlock _footer = new() { Style = TextStyles.Secondary, VerticalAlignment = VerticalAlignment.Center };
+    string _skipped = "";
     readonly Button _add = new() { Style = TextStyles.Get("AccentButtonStyle") };
 
     /// `changed` runs after Add; `undo` is Edit > Undo. `scale` is the main window's, for the first size.
@@ -65,7 +71,7 @@ sealed partial class StatementWindow : ExtraWindow
         Grid.SetRow(page, 1);
         _main.Children.Add(page);
         // Where the last one was closed; the first time 1100 × 700, room for a month of charges and their whole bank names.
-        Use(_main, undo, scale, Prefs.StatementWindow, (1100, 700), (920, 480), p => Prefs.StatementWindow = p);
+        Use(_main, undo, scale, Prefs.StatementWindow, (1100, 700), (970, 480), p => Prefs.StatementWindow = p);
         Activated += (_, e) =>
         {
             _active = e.WindowActivationState != WindowActivationState.Deactivated;
@@ -147,8 +153,7 @@ sealed partial class StatementWindow : ExtraWindow
         title.Children.Add(fileName);
         page.Children.Add(title);
 
-        var skipped = new TextBlock { Style = TextStyles.Secondary, VerticalAlignment = VerticalAlignment.Center };
-        var body = Body(skipped);
+        var body = Body();
         Grid.SetRow(body, 1);
         page.Children.Add(body);
 
@@ -160,7 +165,7 @@ sealed partial class StatementWindow : ExtraWindow
         var footer = new Border
         {
             Style = TextStyles.Get("PageFooter"), Padding = new Thickness(16, 12, 16, 12),
-            Child = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } }, Children = { skipped, buttons } },
+            Child = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } }, Children = { _footer, buttons } },
         };
         Grid.SetRow(footer, 2);
         page.Children.Add(footer);
@@ -169,7 +174,7 @@ sealed partial class StatementWindow : ExtraWindow
     }
 
     /// The lines under their headings, or why there are none.
-    FrameworkElement Body(TextBlock skipped)
+    FrameworkElement Body()
     {
         StatementPreview preview;
         try
@@ -188,7 +193,7 @@ sealed partial class StatementWindow : ExtraWindow
         var parts = new List<string>();
         if (preview.PaymentsSkipped > 0) parts.Add(Format.Count((int)preview.PaymentsSkipped, "payment", "payments") + " skipped");
         if (preview.DuplicatesSkipped > 0) parts.Add($"{preview.DuplicatesSkipped} already imported");
-        skipped.Text = string.Join(", ", parts);
+        _skipped = string.Join(", ", parts);
         if (preview.Lines.Length == 0)
         {
             var empty = new EmptyState();
@@ -197,14 +202,14 @@ sealed partial class StatementWindow : ExtraWindow
         }
 
         var made = preview.Lines.Select(MakeRow).ToList();
-        // Lines needing an answer on top, in the statement's order; Known lines with a category below (plan, Flow).
+        // Lines needing an answer on top, in the statement's order; Known lines with a category and lines left out below (plan, Flow).
         bool Answered(Row r) => Statement.Answered(r.Line, r.CategoryText);
         _rows.AddRange(made.Where(r => !Answered(r)).Concat(made.Where(Answered)));
 
         var list = new StackPanel { Padding = new Thickness(16, 4, 16, 8), Spacing = 4 };
         foreach (var r in _rows) list.Children.Add(Line(r));
         var heading = Columns();
-        foreach (var (text, column, right) in new[] { ("Status", 0, false), ("Date", 1, true), ("Bank name", 2, false), ("Payee", 3, false), ("Category", 4, false), ("Amount", 5, true) })
+        foreach (var (text, column, right) in new[] { ("Status", 1, false), ("Date", 2, true), ("Bank name", 3, false), ("Payee", 4, false), ("Category", 5, false), ("Amount", 6, true) })
         {
             var t = new TextBlock { Text = text, TextAlignment = right ? TextAlignment.Right : TextAlignment.Left };
             Grid.SetColumn(t, column);
@@ -217,14 +222,14 @@ sealed partial class StatementWindow : ExtraWindow
         return new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() }, Children = { heading, scroller } };
     }
 
-    /// Status, Date, Bank name (the rest), Payee, Category, Amount.
-    static GridLength[] Widths() => [Cols.ImportStatus, Cols.TickDate, new(1, GridUnitType.Star), Cols.ImportPayee, Cols.Category, Cols.Amount];
+    /// The tick (as wide as Reconcile's), Status, Date, Bank name (the rest), Payee, Category, Amount.
+    static GridLength[] Widths() => [new(24), Cols.ImportStatus, Cols.TickDate, new(1, GridUnitType.Star), Cols.ImportPayee, Cols.Category, Cols.Amount];
 
     Grid Columns()
     {
         var grid = new Grid { ColumnSpacing = 8 };
         foreach (var w in Widths()) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        grid.ColumnDefinitions[2].MinWidth = 120;
+        grid.ColumnDefinitions[3].MinWidth = 120;
         _grids.Add(grid);
         return grid;
     }
@@ -235,11 +240,13 @@ sealed partial class StatementWindow : ExtraWindow
         var row = new Row
         {
             Line = line,
+            Tick = new CheckBox { IsChecked = !line.InRegister, MinWidth = 0 },
             Payee = new AutoSuggestBox { PlaceholderText = "Payee", Text = line.Payee },
             Category = new AutoSuggestBox { PlaceholderText = "Category", Text = category },
             FirstCategory = category,
             Status = new TextBlock { VerticalAlignment = VerticalAlignment.Center },
         };
+        AutomationProperties.SetName(row.Tick, $"Add {line.BankName}");
         AutomationProperties.SetName(row.Payee, $"Payee for {line.BankName}");
         AutomationProperties.SetName(row.Category, $"Category for {line.BankName}");
         Typeahead.Add(row.Payee, q => Typeahead.Suggest(_payeeNames, q));
@@ -262,6 +269,10 @@ sealed partial class StatementWindow : ExtraWindow
             if (e.Reason != AutoSuggestionBoxTextChangeReason.ProgrammaticChange) row.Auto = false;
             Changed(row);
         };
+        // Not Click: a screen reader's toggle doesn't raise it. Ticking is no edit, so Cancel doesn't ask about it.
+        row.Tick.Checked += (_, _) => Ticked(row);
+        row.Tick.Unchecked += (_, _) => Ticked(row);
+        ShowTick(row);
         ShowStatus(row);
         return row;
     }
@@ -275,7 +286,7 @@ sealed partial class StatementWindow : ExtraWindow
         // As the statement shows it: a charge positive, a refund with a minus.
         var amount = new TextBlock { Text = Format.Money(-r.Line.AmountCents), TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         var column = 0;
-        foreach (var e in new FrameworkElement[] { r.Status, date, bank, r.Payee, r.Category, amount })
+        foreach (var e in new FrameworkElement[] { r.Tick, r.Status, date, bank, r.Payee, r.Category, amount })
         {
             Grid.SetColumn(e, column++);
             grid.Children.Add(e);
@@ -307,6 +318,15 @@ sealed partial class StatementWindow : ExtraWindow
         return true;
     }
 
+    void Ticked(Row r)
+    {
+        ShowTick(r);
+        Changed(r);
+    }
+
+    /// A line left out needs no payee or category.
+    static void ShowTick(Row r) => r.Payee.IsEnabled = r.Category.IsEnabled = r.Ticked;
+
     void Changed(Row r)
     {
         ShowStatus(r);
@@ -316,22 +336,26 @@ sealed partial class StatementWindow : ExtraWindow
     /// What a line still needs, or how its payee was found. Words, not colour alone.
     void ShowStatus(Row r)
     {
-        var (text, warn) = Statement.Status(r.Line, r.Payee.Text, r.Category.Text, _payeeNames);
+        var (text, warn) = Statement.Status(r.Line, r.Ticked, r.Payee.Text, r.Category.Text, _payeeNames);
         r.Status.Text = text;
         r.Status.Foreground = TextStyles.Brush(warn ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
     }
 
     void UpdateAdd()
     {
-        _add.Content = Statement.AddLabel(_rows.Count);
-        _add.IsEnabled = Statement.CanAdd([.. _rows.Select(r => (r.Payee.Text, r.Category.Text))]);
+        var ticked = _rows.Where(r => r.Ticked).ToList();
+        _add.Content = Statement.AddLabel(ticked.Count);
+        _add.IsEnabled = Statement.CanAdd([.. ticked.Select(r => (r.Payee.Text, r.Category.Text))]);
+        // Why Add is dimmed when nothing was left to tick (Chris, 2026-12-23).
+        var allInRegister = _rows.Count > 0 && _rows.All(r => r.Line.InRegister && !r.Ticked);
+        _footer.Text = allInRegister ? $"Every line is already in your register, so there’s nothing to add. {_skipped}".TrimEnd() : _skipped;
     }
 
     async Task Add()
     {
         if (Dialog.IsOpen) return;
         var lines = new List<ImportLine>();
-        foreach (var r in _rows)
+        foreach (var r in _rows.Where(r => r.Ticked))
         {
             var parsed = r.CategoryText.StartsWith('[') ? null : _names.Parse(r.CategoryText, out _);
             if (parsed?.Category is not { } category)
@@ -343,7 +367,9 @@ sealed partial class StatementWindow : ExtraWindow
             // A payee typed in other capitals is matched to the existing one by the core (R3-5).
             lines.Add(r.Line with { Payee = r.PayeeText, CategoryId = category });
         }
-        try { _file.AddStatement(_accountId, [.. lines]); }
+        // Remembered, so the next statement skips them and the entry typed for one doesn't stand for another charge.
+        var leftOut = _rows.Where(r => !r.Ticked && r.Line.InRegister).Select(r => r.Line);
+        try { _file.AddStatementExcept(_accountId, [.. lines], [.. leftOut]); }
         catch (LedgerException ex) { await Dialogs.Error(_main.XamlRoot, "Couldn't add the entries", ex); return; }
         _changed();
         Close();

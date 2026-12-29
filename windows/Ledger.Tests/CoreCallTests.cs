@@ -70,6 +70,25 @@ public class CoreCallTests : IDisposable
         Assert.NotEqual(PayeeMatch.Known, _f.PreviewStatement(_visa, Csv("dec2.csv", "12/10/2026,NEW SHOP 77,5.00")).Lines[0].Matched);
     }
 
+    /// W6-14: a charge typed by hand is marked, the closer of two equal ones only. Left out, it isn't entered again, and the
+    /// same statement later skips it.
+    [Fact]
+    public void StatementLineAlreadyInRegister()
+    {
+        Add(_visa, "2026-12-20", "Coffee Bar", _food, -525);
+        var csv = Csv("dec.csv", "12/22/2026,COFFEE BAR 123 SMALLTOWN MI,5.25", "12/23/2026,CORNER CAFE 9,5.25");
+
+        var lines = _f.PreviewStatement(_visa, csv).Lines;
+        var coffee = lines.Single(l => l.BankName.StartsWith("COFFEE"));
+        var cafe = lines.Single(l => l.BankName.StartsWith("CORNER"));
+        Assert.Equal((true, false), (coffee.InRegister, cafe.InRegister));
+
+        Assert.Equal(1u, _f.AddStatementExcept(_visa, [cafe with { Payee = "Corner Cafe", CategoryId = _food }], [coffee]));
+        Assert.Equal(-1050L, _f.EndingBalance(_visa));
+        var again = _f.PreviewStatement(_visa, csv);
+        Assert.Equal((0, 2u), (again.Lines.Length, again.DuplicatesSkipped));
+    }
+
     /// Weekly bars: each entry falls in one week's bar, the bars are in order, and they add up to the period's totals.
     [Fact]
     public void WeeklyBars()
@@ -135,20 +154,25 @@ public class CoreCallTests : IDisposable
 /// Import Statement's rules for one line (LedgerKit.Statement).
 public class StatementRuleTests
 {
-    static ImportLine Line(PayeeMatch matched, string payee) => new("2026-12-01", "CORNER MARKET 0042", "CORNER MARKET", -1234, payee, matched, null, 1, false);
+    static ImportLine Line(PayeeMatch matched, string payee, bool inRegister = false) => new("2026-12-01", "CORNER MARKET 0042", "CORNER MARKET", -1234, payee, matched, null, 1, inRegister);
     static readonly string[] Payees = ["Corner Market", "Pizza Place"];
 
     [Fact]
     public void Status()
     {
         var suggested = Line(PayeeMatch.Suggested, "Corner Market");
-        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(suggested, " ", "Food", Payees));
-        Assert.Equal(("Needs category", true), LedgerKit.Statement.Status(suggested, "Corner Market", "", Payees));
-        Assert.Equal(("Suggested", false), LedgerKit.Statement.Status(suggested, "Corner Market", "Food", Payees));
+        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(suggested, true, " ", "Food", Payees));
+        Assert.Equal(("Needs category", true), LedgerKit.Statement.Status(suggested, true, "Corner Market", "", Payees));
+        Assert.Equal(("Suggested", false), LedgerKit.Statement.Status(suggested, true, "Corner Market", "Food", Payees));
         // Another existing payee, in other capitals: not new, and no longer the suggestion.
-        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, "pizza place", "Food", Payees));
-        Assert.Equal(("New payee", false), LedgerKit.Statement.Status(suggested, "New Shop", "Food", Payees));
-        Assert.Equal(("", false), LedgerKit.Statement.Status(Line(PayeeMatch.Known, "Corner Market"), "Corner Market", "Food", Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, true, "pizza place", "Food", Payees));
+        Assert.Equal(("New payee", false), LedgerKit.Statement.Status(suggested, true, "New Shop", "Food", Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(Line(PayeeMatch.Known, "Corner Market"), true, "Corner Market", "Food", Payees));
+        // Not ticked: nothing is needed, and only a line already in the register says why. Ticked, it is like any other.
+        var typed = Line(PayeeMatch.New, "", inRegister: true);
+        Assert.Equal(("Already in register", false), LedgerKit.Statement.Status(typed, false, "", "", Payees));
+        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(typed, true, "", "", Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, false, "", "", Payees));
     }
 
     [Fact]
@@ -157,6 +181,7 @@ public class StatementRuleTests
         Assert.True(LedgerKit.Statement.Answered(Line(PayeeMatch.Known, "Corner Market"), "Food"));
         Assert.False(LedgerKit.Statement.Answered(Line(PayeeMatch.Known, "Corner Market"), " "));
         Assert.False(LedgerKit.Statement.Answered(Line(PayeeMatch.Suggested, "Corner Market"), "Food"));
+        Assert.True(LedgerKit.Statement.Answered(Line(PayeeMatch.New, "", inRegister: true), "")); // starts unticked
         Assert.False(LedgerKit.Statement.CanAdd([]));
         Assert.False(LedgerKit.Statement.CanAdd([("Corner Market", "Food"), ("New Shop", "")]));
         Assert.True(LedgerKit.Statement.CanAdd([("Corner Market", "Food"), ("New Shop", "Food")]));
