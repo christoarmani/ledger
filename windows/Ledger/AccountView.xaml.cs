@@ -552,7 +552,7 @@ public sealed partial class AccountView : UserControl
             {
                 if (!await Dialogs.Reconciled(XamlRoot)) return false;
             }
-            catch (LedgerException.Invalid e) when (refused is not null) { refused(e.Message); return false; }
+            catch (LedgerException.Invalid e) when (refused is not null) { refused(Format.Message(e)); return false; }
             catch (LedgerException e) { await Dialogs.Error(XamlRoot, failed, e); return false; }
         }
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using uniffi.ledger_core;
 
 namespace LedgerKit;
@@ -28,6 +29,13 @@ public static class Format
     public static DateOnly? ParseDate(string text, DateOnly today) =>
         LedgerCoreMethods.ParseDate(text, Iso(today), DateStyle == DateStyle.YearFirst) is { } iso
             ? DateOnly.ParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+
+    /// A core message as shown: the date in "(entry dated 2026-12-08)" follows Settings → Date format, the rest stays (W6-43;
+    /// the Mac's `AppModel.message`).
+    public static string Message(Exception e) => Message(e.Message);
+
+    internal static string Message(string text) =>
+        Regex.Replace(text, @"(?<=\(entry dated )\d{4}-\d\d-\d\d(?=\))", m => DateOnly.TryParseExact(m.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? Date(d) : m.Value);
 
     /// Today on this PC.
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);

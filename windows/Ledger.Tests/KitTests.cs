@@ -123,6 +123,26 @@ public class FormatTests
     }
 }
 
+[Collection("Format.DateStyle")]
+public class MessageTests
+{
+    /// The core's date follows Settings > Date format; nothing else in a message changes (W6-43).
+    [Theory]
+    [InlineData(DateStyle.Short, "12/8/2026")]
+    [InlineData(DateStyle.Padded, "12/08/2026")]
+    [InlineData(DateStyle.YearFirst, "2026/12/08")]
+    public void TheEntrysDateIsShownAsChosen(DateStyle style, string shown)
+    {
+        Format.DateStyle = style;
+        try
+        {
+            Assert.Equal($"Delete it in Checking (entry dated {shown}) first.", Format.Message("Delete it in Checking (entry dated 2026-12-08) first."));
+            foreach (var other in new[] { "Backup of 2026-12-08 failed.", "(entry dated 2026-13-45)", "" }) Assert.Equal(other, Format.Message(other));
+        }
+        finally { Format.DateStyle = DateStyle.Short; }
+    }
+}
+
 public class NewFileTests
 {
     [Fact]
