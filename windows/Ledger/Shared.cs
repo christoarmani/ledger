@@ -49,6 +49,30 @@ static class Keys
     }
 }
 
+/// Closed and Activated for a window that can be opened again and again. WinUI never frees a window while either event has a
+/// handler that leads back to it, and the closed window kept its whole page (3 to 9 MB each time), so these take their
+/// handler off as the window closes. Use them instead of `Closed +=` and `Activated +=`.
+static class WindowEvents
+{
+    internal static void WhenClosed(this Window window, Action run)
+    {
+        void Once(object sender, WindowEventArgs e)
+        {
+            window.Closed -= Once;
+            run();
+        }
+        window.Closed += Once;
+    }
+
+    /// `run` is told whether the window is now the one in front.
+    internal static void WhenActivated(this Window window, Action<bool> run)
+    {
+        void Changed(object sender, WindowActivatedEventArgs e) => run(e.WindowActivationState != WindowActivationState.Deactivated);
+        window.Activated += Changed;
+        window.WhenClosed(() => window.Activated -= Changed);
+    }
+}
+
 /// Puts a window where it was last closed and remembers its normal size and place, also while it is maximized or minimized.
 /// A place on a screen that is no longer there keeps only the size, and Windows chooses where (review step 38).
 sealed class WindowPlacer

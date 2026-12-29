@@ -46,7 +46,12 @@ abstract class ExtraWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter o) { o.PreferredMinimumWidth = (int)(least.W * scale); o.PreferredMinimumHeight = (int)(least.H * scale); }
         // An open dialog here would never answer if the window went. Close() doesn't come here, so Closed forgets the dialog.
         AppWindow.Closing += (_, e) => e.Cancel = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot).Any(p => p.Child is ContentDialog) || !MayClose();
-        Closed += (_, _) => { Dialog.WindowClosed(root.XamlRoot); save(place.Place); Prefs.Save(); };
+        this.WhenClosed(() =>
+        {
+            Dialog.WindowClosed(root.XamlRoot);
+            save(place.Place);
+            Prefs.Save();
+        });
     }
 
     /// The close button, Alt+F4 or the taskbar, with no dialog open: false keeps the window. Close() itself doesn't ask.

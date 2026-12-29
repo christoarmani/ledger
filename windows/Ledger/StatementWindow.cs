@@ -74,12 +74,12 @@ sealed partial class StatementWindow : ExtraWindow
         _main.Children.Add(page);
         // Where the last one was closed; the first time 1100 × 700, room for a month of charges and their whole bank names.
         Use(_main, undo, scale, Prefs.StatementWindow, (1100, 700), (970, 480), p => Prefs.StatementWindow = p);
-        Activated += (_, e) =>
+        this.WhenActivated(active =>
         {
-            _active = e.WindowActivationState != WindowActivationState.Deactivated;
+            _active = active;
             if (_active && _namesOld) Reload();
             if (_active) AskRefunds();
-        };
+        });
         _main.Loaded += (_, _) => AskRefunds();
     }
 

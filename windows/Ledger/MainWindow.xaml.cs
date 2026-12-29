@@ -660,7 +660,7 @@ public sealed partial class MainWindow : Window
         {
             _manage = new ManageWindow(file, ManageChanged, () => Undo_Click(this, new RoutedEventArgs()), GoToFromManage, Root.RasterizationScale);
             var opened = _manage;
-            opened.Closed += (_, _) => { if (_manage == opened) _manage = null; };
+            opened.WhenClosed(() => { if (_manage == opened) _manage = null; });
         }
         _manage.Open(page);
     }
@@ -691,7 +691,7 @@ public sealed partial class MainWindow : Window
         {
             _reports = new ReportsWindow(file, () => Undo_Click(this, new RoutedEventArgs()), Root.RasterizationScale);
             var opened = _reports;
-            opened.Closed += (_, _) => { if (_reports == opened) _reports = null; };
+            opened.WhenClosed(() => { if (_reports == opened) _reports = null; });
         }
         _reports.Open((string)((FrameworkElement)sender).Tag);
     }
@@ -722,7 +722,7 @@ public sealed partial class MainWindow : Window
         }
         StatementWindow? made = null;
         made = new StatementWindow(file, accountId, card.Name, path, () => ReconcileChanged(null), () => Undo_Click(this, new RoutedEventArgs()), Root.RasterizationScale);
-        made.Closed += (_, _) => { if (_statements.GetValueOrDefault(accountId) == made) _statements.Remove(accountId); };
+        made.WhenClosed(() => { if (_statements.GetValueOrDefault(accountId) == made) _statements.Remove(accountId); });
         _statements[accountId] = made;
         made.BringToFront();
     }
@@ -746,7 +746,7 @@ public sealed partial class MainWindow : Window
             ReconcileWindow? made = null;
             made = new ReconcileWindow(file, accountId, name, () => ReconcileChanged(made), () => Undo_Click(this, new RoutedEventArgs()),
                 (id, edit) => ShowFromReconcile(accountId, id, edit), Root.RasterizationScale);
-            made.Closed += (_, _) => { if (_reconciles.GetValueOrDefault(accountId) == made) _reconciles.Remove(accountId); };
+            made.WhenClosed(() => { if (_reconciles.GetValueOrDefault(accountId) == made) _reconciles.Remove(accountId); });
             _reconciles[accountId] = w = made;
         }
         w.BringToFront();
