@@ -29,6 +29,8 @@ public sealed class Prefs
     public bool ShowReconciledDates { get; set; } = true;
     /// Deposits in green, as in Quicken and on the Mac (Chris, 2026-12-04).
     public bool GreenDeposits { get; set; } = true;
+    /// Look for an update at each launch (as on the Mac). Off, Ledger asks only when told to.
+    public bool CheckForUpdates { get; set; } = true;
     /// A calendar button beside each date box (Dad, 2026-12-15).
     public bool CalendarButtons { get; set; } = true;
     public SidebarWidth SidebarWidth { get; set; } = SidebarWidth.Normal;

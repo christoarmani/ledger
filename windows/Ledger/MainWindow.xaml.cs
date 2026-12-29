@@ -149,7 +149,7 @@ public sealed partial class MainWindow : Window
             root.Loaded += (_, _) => loaded.TrySetResult();
             await loaded.Task;
         }
-        _ = CheckForUpdate(asked: false);
+        if (Prefs.CheckForUpdates) _ = CheckForUpdate(asked: false);
         if (Prefs.LastFile is not { } last) { ShowWelcome(null); return; }
         UpdateMenus(); // no file yet
         _opening = true;
@@ -1233,7 +1233,19 @@ public sealed partial class MainWindow : Window
     readonly Updater _updater = new();
 
     /// What Settings → About says about updates.
-    internal (string Text, bool Checking, bool Ready) UpdateState { get; private set; } = ("Ledger also checks when it starts", false, false);
+    internal (string Text, bool Checking, bool Ready) UpdateState { get; private set; } = (NotChecked, false, false);
+
+    /// Before any check has said something.
+    static string NotChecked => App.Current!.Prefs.CheckForUpdates ? "Ledger also checks when it starts" : "";
+
+    /// Settings > About: whether launch looks for an update. It counts from the next launch.
+    internal void SetCheckForUpdates(bool check)
+    {
+        var said = UpdateState.Text != NotChecked;
+        Prefs.CheckForUpdates = check;
+        Prefs.Save();
+        if (!said) ShowUpdate(NotChecked, UpdateState.Checking);
+    }
 
     void ShowUpdate(string text, bool checking = false)
     {

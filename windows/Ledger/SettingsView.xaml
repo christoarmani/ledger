@@ -155,6 +155,12 @@
                 <local:SettingsRow x:Name="UpdateRow" Glyph="&#xE72C;" Title="Check for updates">
                     <Button x:Name="UpdateButton" MinWidth="120" Click="Update_Click" />
                 </local:SettingsRow>
+                <local:SettingsRow Glyph="&#xE895;" Title="Check for updates automatically">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind OnOff(AutoUpdateSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="AutoUpdateSwitch" Style="{StaticResource BareSwitch}" Toggled="AutoUpdate_Toggled" AutomationProperties.Name="Check for updates automatically" />
+                    </StackPanel>
+                </local:SettingsRow>
             </StackPanel>
         </Grid>
     </ScrollViewer>

@@ -55,6 +55,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
         CalendarSwitch.IsOn = prefs.CalendarButtons;
         ReconciledSwitch.IsOn = prefs.ShowReconciledDates;
         ClosedSwitch.IsOn = prefs.ShowClosedAccounts;
+        AutoUpdateSwitch.IsOn = prefs.CheckForUpdates;
         _loading = false;
     }
 
@@ -107,8 +108,11 @@ public sealed partial class SettingsView : UserControl, IFilePage
         UpdateButton.Content = ready ? "Restart Now" : "Check for Updates";
         if (UpdateRow.Description == text) return;
         UpdateRow.Description = text;
+        if (text.Length == 0) return; // the line is hidden, so there is nothing to announce
         FrameworkElementAutomationPeer.CreatePeerForElement(UpdateRow.DescriptionText).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
+
+    void AutoUpdate_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetCheckForUpdates(AutoUpdateSwitch.IsOn); }
 
     async void Update_Click(object sender, RoutedEventArgs e)
     {
