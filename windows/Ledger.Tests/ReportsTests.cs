@@ -157,6 +157,10 @@ public class ReportsTests : IDisposable
             rows.Select(r => (r.Name, r.Cents)));
         Assert.Equal(ReportRowKind.Heading, rows[^1].Kind);
         Assert.Equal([false, true, true, false, true, true, true, false], rows.Select(r => r.IsIndented));
+        Assert.Equal(["By account", "By category", "By payee", "By month"], Enum.GetValues<TransactionsBy>().Select(Reports.Label));
+        Assert.Equal(["By category", "By payee"], Enum.GetValues<SummaryBy>().Select(Reports.Label));
+        Assert.Equal(["Total only", "By month", "By quarter", "By year"], new[] { ReportInterval.Total, ReportInterval.Month, ReportInterval.Quarter, ReportInterval.Year }.Select(Reports.Label));
+        Assert.Equal(["This month vs. last month", "Year to date vs. last year", "Last year vs. year before"], new[] { ReportCompare.MonthToLastMonth, ReportCompare.YearToDateToLastYear, ReportCompare.LastYearToYearBefore }.Select(Reports.Label));
         Assert.Equal(["Transactions by Account", "Transactions by Category", "Transactions by Payee", "Transactions by Month"], Enum.GetValues<TransactionsBy>().Select(Reports.Title));
         Assert.Equal(3, rows.Count(r => r.Line is not null));
 
@@ -223,7 +227,7 @@ public class ReportsTests : IDisposable
         Add(_chk, "2026-12-02", "Power Co", _electric, -3000);
         var table = _f.ComparisonReport(SummaryBy.Payee, ReportCompare.MonthToLastMonth, "2026-12-05", []);
         var t = TableReport.Comparison(table, SummaryBy.Payee, ReportCompare.MonthToLastMonth, Reports.AccountsLine([]));
-        Assert.Equal(("Payee Comparison", "Payee Comparison · This Month vs. Last Month", "All accounts"), (t.Report, t.Title, t.Subtitle));
+        Assert.Equal(("Payee Comparison", "Payee Comparison · This month vs. last month", "All accounts"), (t.Report, t.Title, t.Subtitle));
         Assert.Equal(["Difference", "%"], t.AllHeaders[2..]);
         Assert.All(t.Headers, h => Assert.Contains(" – ", h)); // the dates' style is checked elsewhere
         var row = table.Rows.Single(r => r.Name == "Power Co");
@@ -233,7 +237,7 @@ public class ReportsTests : IDisposable
         Assert.Equal((1000L, "10.00"), (row.Change!.Cents, texts[2])); // less spending is above 0
         Assert.Equal(row.Change.Percent, texts[3]);
         Assert.Equal(["Power Co", .. texts[..3], row.Change.Percent.TrimEnd('%')], t.Csv().Single(r => r[0] == "Power Co")); // a plain number (W7-14)
-        Assert.Equal("Payee Comparison This Month vs. Last Month", t.CsvName);
+        Assert.Equal("Payee Comparison This month vs. last month", t.CsvName);
         Add(_chk, "2026-12-03", "New Shop", _water, -500); // nothing to compare with: no percent
         var again = TableReport.Comparison(_f.ComparisonReport(SummaryBy.Payee, ReportCompare.MonthToLastMonth, "2026-12-05", []), SummaryBy.Payee, ReportCompare.MonthToLastMonth, "");
         Assert.Equal("–", again.Table.Rows.Single(r => r.Name == "New Shop").Change!.Percent);

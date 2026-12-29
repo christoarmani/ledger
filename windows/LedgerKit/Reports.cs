@@ -50,7 +50,7 @@ internal sealed record TableReport(ReportTable Table, string[] Headers, string N
     IEnumerable<string> Plain(ReportTableRow r) =>
         [.. r.Cents.Select(Format.Money), .. r.Change is { } c ? [Format.Money(c.Cents), c.Percent == "–" ? "" : c.Percent.Replace("%", "")] : Array.Empty<string>()];
 
-    /// "Payee Comparison Last Year vs. Year Before".
+    /// "Payee Comparison Last year vs. year before".
     public string CsvName => Title.Replace(" ·", "");
 
     /// The same report with the same figures: a change to the file didn't alter it.
@@ -128,22 +128,24 @@ internal static class Reports
 {
     public const string Categories = "Itemized Categories", Balances = "Account Balances";
 
-    // The menus' choices.
-    public static string Label(TransactionsBy by) => by switch { TransactionsBy.Account => "By Account", TransactionsBy.Category => "By Category", TransactionsBy.Payee => "By Payee", _ => "By Month" };
-    public static string Label(SummaryBy by) => $"By {Name(by)}";
-    public static string Label(ReportInterval i) => i switch { ReportInterval.Total => "Total Only", ReportInterval.Month => "By Month", ReportInterval.Quarter => "By Quarter", _ => "By Year" };
+    // The menus' choices, in sentence case like the Dates menu (Chris, 2026-12-29).
+    public static string Label(TransactionsBy by) => by switch { TransactionsBy.Account => "By account", TransactionsBy.Category => "By category", TransactionsBy.Payee => "By payee", _ => "By month" };
+    public static string Label(SummaryBy by) => $"By {Name(by).ToLowerInvariant()}";
+    public static string Label(ReportInterval i) => i switch { ReportInterval.Total => "Total only", ReportInterval.Month => "By month", ReportInterval.Quarter => "By quarter", _ => "By year" };
     public static string Label(ReportCompare c) => c switch
     {
-        ReportCompare.MonthToLastMonth => "This Month vs. Last Month",
-        ReportCompare.YearToDateToLastYear => "Year to Date vs. Last Year",
-        _ => "Last Year vs. Year Before",
+        ReportCompare.MonthToLastMonth => "This month vs. last month",
+        ReportCompare.YearToDateToLastYear => "Year to date vs. last year",
+        _ => "Last year vs. year before",
     };
 
     public static string Name(SummaryBy by) => by == SummaryBy.Category ? "Category" : "Payee";
     /// "Category Summary by Month".
-    public static string TitleEnd(ReportInterval i) => i == ReportInterval.Total ? "" : $" {Label(i).Replace("By", "by")}";
+    public static string TitleEnd(ReportInterval i) => i == ReportInterval.Total ? "" : $" {InTitle(Label(i))}";
     /// "Transactions by Payee".
-    public static string Title(TransactionsBy by) => $"Transactions {Label(by).Replace("By", "by")}";
+    public static string Title(TransactionsBy by) => $"Transactions {InTitle(Label(by))}";
+    /// "by Month": a report's name keeps its capitals.
+    static string InTitle(string label) => $"by {char.ToUpperInvariant(label[3])}{label[4..]}";
 
     /// The category with its grand total, then each subcategory with its total and its entries.
     public static List<ReportRow> CategoryRows(CategoryReport r)
