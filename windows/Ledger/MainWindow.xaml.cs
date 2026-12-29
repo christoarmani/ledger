@@ -78,6 +78,8 @@ public sealed partial class MainWindow : Window
             if (Named(Nav, "MenuItemsHost") is { } items) items.Margin = new Thickness(0, 0, 0, 8);
         };
 
+        foreach (var p in ReportsWindow.Pages) ReportsMenu.Items.Add(MenuItem(p.Title, () => OpenReports(p.Key)));
+
         // Schedules and the daily backup also run when the date changes while the app is open.
         _dateTimer = DispatcherQueue.CreateTimer();
         _dateTimer.Interval = TimeSpan.FromMinutes(1);
@@ -715,7 +717,8 @@ public sealed partial class MainWindow : Window
     ReportsWindow? _reports;
 
     /// From the Reports menu: the one Reports window, at a report. It closes with the file, like Manage.
-    void Reports_Click(object sender, RoutedEventArgs e)
+    /// The one Reports window, at a page.
+    void OpenReports(string page)
     {
         if (_file is not { } file) return;
         if (_reports is null)
@@ -724,7 +727,7 @@ public sealed partial class MainWindow : Window
             var opened = _reports;
             opened.Closed += (_, _) => { if (_reports == opened) _reports = null; };
         }
-        _reports.Open((string)((FrameworkElement)sender).Tag);
+        _reports.Open(page);
     }
 
     // ---- Import Statement windows ----
@@ -1010,7 +1013,7 @@ public sealed partial class MainWindow : Window
     void UpdateMenus()
     {
         ManageScheduledItem.IsEnabled = ManagePayeesItem.IsEnabled = ManageCategoriesItem.IsEnabled = _file is not null;
-        ReportCategoriesItem.IsEnabled = ReportBalancesItem.IsEnabled = _file is not null;
+        foreach (var item in ReportsMenu.Items) item.IsEnabled = _file is not null;
         NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
         // Only with a card's register on screen.
@@ -1138,6 +1141,7 @@ public sealed partial class MainWindow : Window
     {
         if (green is { } g) Prefs.GreenDeposits = g;
         Prefs.Save();
+        _reports?.Reload(); // its amounts are green too
     }
 
     /// Like green deposits: the register is made again when it is next shown, and each dialog reads it when it opens.

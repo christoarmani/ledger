@@ -16,7 +16,12 @@ namespace Ledger;
 /// Customize tabs. Print goes through the Windows print dialog, where Microsoft Print to PDF saves the PDF.
 sealed partial class ReportsWindow : ExtraWindow
 {
-    internal const string Categories = "categories", Balances = "balances";
+    /// The reports, in the order the sidebar and the main window's Reports menu list them. `Make` takes the file and the window.
+    internal static readonly (string Key, string Title, string Glyph, Func<LedgerFile, Window, ReportPage> Make)[] Pages =
+    [
+        ("categories", "Categories", "\uE8FD", (f, w) => new CategoryReportPage(f, w)),
+        ("balances", "Balances", "\uE825", (f, w) => new BalancesReportPage(f, w)),
+    ];
 
     readonly LedgerFile _file;
     readonly NavigationView _nav;
@@ -35,8 +40,7 @@ sealed partial class ReportsWindow : ExtraWindow
             IsSettingsVisible = false,
             OpenPaneLength = 200,
         };
-        _nav.MenuItems.Add(new NavigationViewItem { Content = "Categories", Tag = Categories, Icon = new SymbolIcon(Symbol.List) });
-        _nav.MenuItems.Add(new NavigationViewItem { Content = "Balances", Tag = Balances, Icon = new FontIcon { Glyph = "" } });
+        foreach (var p in Pages) _nav.MenuItems.Add(new NavigationViewItem { Content = p.Title, Tag = p.Key, Icon = new FontIcon { Glyph = p.Glyph } });
         _nav.SelectionChanged += (_, e) => { if ((e.SelectedItem as NavigationViewItem)?.Tag is string page) Show(page); };
         var main = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
         main.Children.Add(_notice);
@@ -59,7 +63,7 @@ sealed partial class ReportsWindow : ExtraWindow
         BringToFront();
     }
 
-    void Show(string page) => _page.Content = page == Balances ? new BalancesReportPage(_file, this) : new CategoryReportPage(_file, this);
+    void Show(string page) => _page.Content = Pages.First(p => p.Key == page).Make(_file, this);
 
     /// After a change made elsewhere (an entry, an account, Undo): the report reads the file again.
     internal void Reload() => (_page.Content as IFilePage)?.Reload();

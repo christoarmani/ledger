@@ -62,10 +62,8 @@
                 <MenuFlyoutItem x:Name="MergePayeeItem" Text="Merge/Rename Payee…" Click="MergePayee_Click" />
                 <MenuFlyoutItem x:Name="HideCategoryItem" Text="Hide Category" Click="HideCategory_Click" />
             </MenuBarItem>
-            <MenuBarItem Title="Reports">
-                <MenuFlyoutItem x:Name="ReportCategoriesItem" Text="Categories" Tag="categories" Click="Reports_Click" />
-                <MenuFlyoutItem x:Name="ReportBalancesItem" Text="Balances" Tag="balances" Click="Reports_Click" />
-            </MenuBarItem>
+            <!-- Filled from ReportsWindow.Pages, the list its own sidebar shows. -->
+            <MenuBarItem x:Name="ReportsMenu" Title="Reports" />
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem x:Name="CheckUpdatesItem" Text="Check for Updates…" Click="CheckUpdates_Click" />
                 <MenuFlyoutItem Text="About Ledger" Click="About_Click" />
