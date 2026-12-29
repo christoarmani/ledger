@@ -64,7 +64,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
     void Date_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetDateStyle((DateStyle)DateBox.SelectedIndex); }
     void Sidebar_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetSidebarWidth((SidebarWidth)SidebarBox.SelectedIndex); }
     void Balance_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowBalance(BalanceSwitch.IsOn); }
-    void Green_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetRegisterLook(green: GreenSwitch.IsOn); }
+    void Green_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetGreenDeposits(GreenSwitch.IsOn); }
     void Calendar_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetCalendarButtons(CalendarSwitch.IsOn); }
     void Reconciled_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowReconciled(ReconciledSwitch.IsOn); }
     void Closed_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowClosed(ClosedSwitch.IsOn); }

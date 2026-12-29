@@ -40,6 +40,7 @@
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
                 <!-- Also in Settings > Display; each shows what the other changed. -->
+                <ToggleMenuFlyoutItem x:Name="GreenItem" Text="Show Deposits in Green" Click="ShowGreen_Click" />
                 <ToggleMenuFlyoutItem x:Name="ReconciledItem" Text="Show Reconciled Dates in Sidebar" Click="ShowReconciled_Click" />
                 <ToggleMenuFlyoutItem x:Name="ClosedItem" Text="Show Closed Accounts" Click="ShowClosed_Click" />
             </MenuBarItem>

@@ -167,6 +167,19 @@ public sealed partial class AccountView : UserControl
         Reload(keep: (view.VerticalOffset, (List.SelectedItem as ReadItem)?.Id), focus: focus);
     }
 
+    /// Show deposits in green changed: the rows made so far take their colours again. The others get theirs when they are shown.
+    internal void Recolour()
+    {
+        if (List.ItemsPanelRoot is not { } panel) return;
+        foreach (var row in panel.Children.OfType<ListViewItem>())
+        {
+            if (row is not { Content: ReadItem item, ContentTemplateRoot: Panel { Children: [Panel cells] } }) continue;
+            foreach (var cell in cells.Children.OfType<TextBlock>())
+                if (cell.Tag is "Clr") cell.Style = item.ClrStyle;
+                else if (cell.Tag is "Deposit") cell.Style = item.DepositStyle;
+        }
+    }
+
     /// After any change to the file: the open entry's Clr follows it at once, before the register is read again, which waits
     /// while something is typed.
     internal void FollowClr()

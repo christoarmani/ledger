@@ -1106,12 +1106,15 @@ public sealed partial class MainWindow : Window
         // All off first: checking one that was checked before, and lost it to another by a click, does nothing.
         foreach (var item in new[] { SizeSmall, SizeMedium, SizeLarge }) item.IsChecked = false;
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
+        GreenItem.IsChecked = Prefs.GreenDeposits;
         ReconciledItem.IsChecked = Prefs.ShowReconciledDates;
         ClosedItem.IsChecked = Prefs.ShowClosedAccounts;
         (Main.Content as SettingsView)?.ShowPrefs();
     }
 
     void TextSize_Click(object sender, RoutedEventArgs e) => SetTextSize(Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag));
+
+    void ShowGreen_Click(object sender, RoutedEventArgs e) => SetGreenDeposits(GreenItem.IsChecked);
 
     void ShowReconciled_Click(object sender, RoutedEventArgs e) => SetShowReconciled(ReconciledItem.IsChecked);
 
@@ -1162,15 +1165,17 @@ public sealed partial class MainWindow : Window
         Refresh(reloadView: false);
     }
 
-    /// Green deposits. Only Settings changes them, so the register is made again when it is next shown.
-    internal void SetRegisterLook(bool? green = null)
+    /// From the View menu the register can be on screen, perhaps with a half-typed entry, so its rows are only coloured again.
+    internal void SetGreenDeposits(bool green)
     {
-        if (green is { } g) Prefs.GreenDeposits = g;
+        Prefs.GreenDeposits = green;
         Prefs.Save();
+        ShowPrefs();
+        (Main.Content as AccountView)?.Recolour();
         _reports?.Reload(); // its amounts are green too
     }
 
-    /// Like green deposits: the register is made again when it is next shown, and each dialog reads it when it opens.
+    /// The register is made again when it is next shown, and each dialog reads it when it opens.
     internal void SetCalendarButtons(bool show)
     {
         Prefs.CalendarButtons = show;
