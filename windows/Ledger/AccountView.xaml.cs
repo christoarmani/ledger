@@ -295,6 +295,7 @@ public sealed partial class AccountView : UserControl
     {
         var row = MakeEditRow();
         row.DateBox.Text = Format.Date(LastNewDate ?? Format.Iso(Format.Today));
+        row.Opened();
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -375,9 +376,17 @@ public sealed partial class AccountView : UserControl
         List.SelectedIndex = index;
     }
 
+    /// Only when a deleted entry is what Undo would bring back.
+    void UndoDelete()
+    {
+        try { if (_file.UndoLabel() != Entries.DeletedEntry) return; }
+        catch (LedgerException) { return; }
+        _undo();
+    }
+
     EditRow MakeEditRow()
     {
-        var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
+        var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, UndoDelete = UndoDelete };
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
         Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Typeahead.Suggest(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);

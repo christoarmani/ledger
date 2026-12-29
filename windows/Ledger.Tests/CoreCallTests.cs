@@ -89,6 +89,19 @@ public class CoreCallTests : IDisposable
         Assert.Equal((0, 2u), (again.Lines.Length, again.DuplicatesSkipped));
     }
 
+    /// W6-34: Ctrl+Z in an empty new row undoes a deleted entry and no other change; it is told apart by its name.
+    [Fact]
+    public void UndoNamesADeletedEntry()
+    {
+        var id = Add(_chk, "2026-12-01", "Corner Market", _food, -500);
+        Assert.NotEqual(LedgerKit.Entries.DeletedEntry, _f.UndoLabel());
+        _f.DeleteTransaction(id, false);
+        Assert.Equal(LedgerKit.Entries.DeletedEntry, _f.UndoLabel());
+        _f.Undo();
+        Assert.Single(_f.RegisterLines(_chk));
+        Assert.NotEqual(LedgerKit.Entries.DeletedEntry, _f.UndoLabel());
+    }
+
     /// Weekly bars: each entry falls in one week's bar, the bars are in order, and they add up to the period's totals.
     [Fact]
     public void WeeklyBars()

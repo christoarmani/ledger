@@ -13,8 +13,8 @@ public sealed partial class EditRow : UserControl
 {
     internal Action? Save;
     internal Action? Cancel;
-    /// Edit → Undo for the file, used by Ctrl+Z while nothing has been typed in the row.
-    internal Action? Undo;
+    /// Brings back an entry just deleted, for Ctrl+Z in a new row nobody has typed in; does nothing after any other change.
+    internal Action? UndoDelete;
     /// Split… opens the split editor.
     internal Action? Split;
     /// The arrow keys are on a payee suggestion, so Enter picks it instead of saving the row.
@@ -64,6 +64,8 @@ public sealed partial class EditRow : UserControl
         }
         SaveButton.Click += (_, _) => Save?.Invoke();
         foreach (var box in new[] { DateBox, PaymentBox, DepositBox }) box.TextChanged += (_, _) => ClearProblem();
+        foreach (var box in new[] { DateBox, ChkBox, PaymentBox, DepositBox, MemoBox }) box.TextChanged += (_, _) => NoteTyping();
+        foreach (var box in new[] { PayeeBox, CategoryBox }) box.TextChanged += (_, _) => NoteTyping();
         PaymentBox.Tidy();
         DepositBox.Tidy();
         // An entry has one amount: typing in Payment empties Deposit and the other way round (W3-9, Chris 2026-12-05).
@@ -131,7 +133,22 @@ public sealed partial class EditRow : UserControl
     (string[] Texts, Cleared Cleared, SplitInput[]? Splits)? _saved;
 
     /// Call after filling the row from a saved entry.
-    internal void Filled() => _saved = (Texts, Cleared, KeptSplits);
+    internal void Filled()
+    {
+        _saved = (Texts, Cleared, KeptSplits);
+        Opened();
+    }
+
+    /// The fields as the row was opened. Call once a new row has its date.
+    string[]? _opened;
+    internal void Opened() => _opened = Texts;
+
+    /// Something was typed in the row, even if it was undone or cleared since.
+    bool _typedIn;
+    void NoteTyping() => _typedIn |= _opened is { } o && !o.SequenceEqual(Texts);
+
+    /// Nobody has typed in the row, not even a date.
+    bool Untouched => !_typedIn && Cleared == (_saved?.Cleared ?? Cleared.None) && _opened is { } o && o.SequenceEqual(Texts);
 
     /// The saved entry's Clr was changed elsewhere (a tick, or Reconcile's Done) while the row is open. The row follows it, or
     /// saving would undo it, unless Clr itself was changed here (the Mac's `RegisterState.load`).
@@ -181,11 +198,13 @@ public sealed partial class EditRow : UserControl
             e.Handled = true;
             Cancel?.Invoke();
         }
-        else if (e.Key == VirtualKey.Z && IsBlank && Undo is not null &&
+        else if (e.Key == VirtualKey.Z && e.OriginalSource is TextBox box &&
                  Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
         {
-            e.Handled = true;
-            Undo();
+            // Ctrl+Z in a field undoes its typing and stops there. Only in a new row nobody has typed in it brings back an entry
+            // just deleted (W6-34; the Mac's `AppModel.undoesTyping`). Edit > Undo undoes any change.
+            e.Handled = Untouched || !box.CanUndo;
+            if (Untouched && _saved is null) UndoDelete?.Invoke();
         }
         else if (ReferenceEquals(e.OriginalSource, DateBox) && DateKeys.Apply(DateBox, e.Key)) e.Handled = true;
     }

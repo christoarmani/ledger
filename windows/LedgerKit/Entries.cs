@@ -28,6 +28,9 @@ internal static class Entries
 
     // ---- The edit row ----
 
+    /// The core's name for deleting an entry, as Undo gives it (the Mac's `AppModel.deletedEntry`).
+    internal const string DeletedEntry = "Delete Entry";
+
     /// The field a problem with a register entry is in.
     internal enum Field { Date, Payment, Deposit, Category }
 
