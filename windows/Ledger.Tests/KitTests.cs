@@ -123,6 +123,24 @@ public class FormatTests
     }
 }
 
+public class NewFileTests
+{
+    [Fact]
+    public void TheFirstFreeName()
+    {
+        var folder = Directory.CreateTempSubdirectory("ledger-names").FullName;
+        try
+        {
+            Assert.Equal("Sam", NewFile.FreeName("Sam", folder));
+            File.WriteAllText(Path.Combine(folder, "Sam.ldg"), "");
+            Assert.Equal("Sam 2", NewFile.FreeName("Sam", folder));
+            File.WriteAllText(Path.Combine(folder, "Sam 2.ldg"), "");
+            Assert.Equal("Sam 3", NewFile.FreeName("Sam", folder));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}
+
 public class SyncedFolderTests
 {
     static readonly (string, string)[] Roots = [("OneDrive", @"C:\Users\sam\OneDrive"), ("Dropbox", @"D:\Dropbox\")];

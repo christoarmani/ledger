@@ -262,7 +262,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileSavePicker(AppWindow.Id)
         {
             SuggestedFolder = folder,
-            SuggestedFileName = Environment.UserName,
+            SuggestedFileName = NewFile.FreeName(Environment.UserName, folder),
             DefaultFileExtension = ".ldg",
             Title = title,
             CommitButtonText = button,
