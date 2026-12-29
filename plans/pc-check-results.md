@@ -783,7 +783,7 @@ After Manage or Reports had been opened and closed several times, Ledger crashed
 
 - **Fixed** by removing the line. Seen: four runs of the same steps closed with nothing in Windows' Application event log. Build 0 warnings and 0 errors, 151 tests pass.
 - **What it costs.** The leak the line fixed is back: about 30 graphics handles for every one of those windows closed, until Ledger is quit. Ordinary handles ended these runs near 3,050, against about 2,320 with the line.
-- **The white flash.** Chris saw the title bar flash white as these windows closed. The removed line is the likely cause. Not verified: the flash is too brief for the test tool to capture, so Chris needs to look.
+- **The white flash.** Chris saw the title bar flash white as these windows closed. The removed line is the likely cause. Chris watched test runs of the fixed build and saw no flash. The test tool can't capture it, so that is the only check.
 - **Once it crashed while in use** (16:23:23), after about ten rounds of opening and closing both windows. Likely the same cause, not proven.
 - **The public releases** do not have the line. The copy installed on this PC is 0.5.5.
 - Ledger's own `errors.log` doesn't record these crashes; Windows' Application event log does. Whether anything can be lost in such a crash was not checked. An entry is saved when you press Save.
