@@ -15,6 +15,40 @@ public sealed record BalanceGroup(string Title, List<(string Name, long Cents)> 
     public long Total => Rows.Sum(r => r.Cents);
 }
 
+/// A choice in a report's Dates menu: the Dashboard's periods, then All dates and Custom (the Mac's `ReportDates`). Not in
+/// `Period`, so the Dashboard's own menus don't get these two. `Key` is the name in Prefs.
+internal sealed record ReportDates(string Key, string Label, Period? Period)
+{
+    static readonly ReportDates All = new("AllDates", "All dates", null);
+    public static readonly ReportDates Custom = new("Custom", "Custom", null);
+    public static readonly ReportDates[] Choices = [.. Enum.GetValues<Period>().Select(p => new ReportDates(p.ToString(), Dash.Label(p), p)), All, Custom];
+
+    /// The choice kept in Prefs, or `start` the first time.
+    public static ReportDates Named(string? key, Period start) => Choices.FirstOrDefault(c => c.Key == key) ?? Choices.First(c => c.Period == start);
+
+    /// At the end of a report's title; custom days are on the line under it.
+    public string TitleEnd => this == Custom ? "" : $" · {Label}";
+
+    /// "Nothing in Auto for last year."
+    public string InSentence => this == All ? "any date" : this == Custom ? "these dates" : Label.ToLowerInvariant();
+
+    /// First and last day as YYYY-MM-DD, both included. `from` and `to` are Custom's.
+    public (string From, string To) Range(LedgerFile file, DateOnly today, DateOnly from, DateOnly to)
+    {
+        if (this == All) return file.AllDates(Format.Iso(today)) is var d ? (d.From, d.To) : default;
+        if (Period is { } p) (from, to) = Dash.Range(p, today);
+        if (from > to) (from, to) = (to, from); // typed the wrong way around
+        return (Format.Iso(from), Format.Iso(to));
+    }
+
+    /// Custom's days as kept in Prefs: January 1 and today until others are picked.
+    public static (DateOnly From, DateOnly To) CustomDays(Prefs prefs, DateOnly today) =>
+        (Day(prefs.ReportsFrom) ?? new(today.Year, 1, 1), Day(prefs.ReportsTo) ?? today);
+
+    static DateOnly? Day(string? iso) =>
+        DateOnly.TryParseExact(iso, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+}
+
 /// What the Reports window works out without the screen (docs/REPORTS.md): rows to show and print, CSV rows, balance groups
 /// and pages. The figures come from the core (core/src/reports.rs and balance_as_of).
 internal static class Reports
@@ -66,8 +100,10 @@ internal static class Reports
     }
 
     /// The line under the title: "1/1/2025 through 12/31/2025 · All accounts".
-    public static string Subtitle(DateOnly from, DateOnly to, IReadOnlyList<string> accounts) =>
-        $"{Format.Date(from)} through {Format.Date(to)} · {(accounts.Count == 0 ? "All accounts" : string.Join(", ", accounts))}";
+    public static string Subtitle((string From, string To) range, IReadOnlyList<string> accounts) =>
+        $"{Format.Date(range.From)} through {Format.Date(range.To)} · {AccountsLine(accounts)}";
+
+    public static string AccountsLine(IReadOnlyList<string> accounts) => accounts.Count == 0 ? "All accounts" : string.Join(", ", accounts);
 
     /// Every page's footer, left: "Itemized Categories printed from Dad on 1/4/2027".
     public static string Footer(string report, string fileName, DateOnly today) => $"{report} printed from {fileName} on {Format.Date(today)}";

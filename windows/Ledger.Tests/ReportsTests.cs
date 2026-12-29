@@ -115,6 +115,35 @@ public class ReportsTests : IDisposable
         Assert.Equal([new ReportRow(ReportRowKind.Heading, "Overall Total", 0)], Reports.BalanceRows([]));
     }
 
+    /// The Dates menu: the Dashboard's periods, then All dates and Custom, which the Dashboard doesn't get (W7-4).
+    [Fact]
+    public void DatesMenu()
+    {
+        Assert.Equal(Enum.GetValues<Period>().Select(Dash.Label).Concat(["All dates", "Custom"]), ReportDates.Choices.Select(c => c.Label));
+        Assert.Equal(ReportDates.Choices.Length, ReportDates.Choices.Select(c => c.Key).Distinct().Count());
+        Assert.Equal(Period.LastYear, ReportDates.Named(null, Period.LastYear).Period);
+        Assert.Equal(Period.LastYear, ReportDates.Named("gone", Period.LastYear).Period);
+        var all = ReportDates.Named("AllDates", Period.LastYear);
+        Assert.Equal((" · All dates", "any date"), (all.TitleEnd, all.InSentence));
+        Assert.Equal(("", "these dates"), (ReportDates.Custom.TitleEnd, ReportDates.Custom.InSentence));
+        Assert.Equal((" · Last year", "last year"), (ReportDates.Choices[5].TitleEnd, ReportDates.Choices[5].InSentence));
+
+        Add(_chk, "2019-05-04", "Shop", _utilities, -100);
+        Add(_chk, "2026-02-01", "Shop", _utilities, -100);
+        var today = new DateOnly(2026, 12, 5);
+        var (from, to) = ReportDates.CustomDays(new Prefs(), today);
+        Assert.Equal((new DateOnly(2026, 1, 1), today), (from, to));
+        Assert.Equal(("2025-01-01", "2025-12-31"), ReportDates.Named("LastYear", Period.YearToDate).Range(_f, today, from, to));
+        var ever = _f.AllDates("2026-12-05");
+        Assert.Equal((ever.From, ever.To), all.Range(_f, today, from, to));
+        Assert.Equal("2019-05-04", ever.From);
+
+        var prefs = new Prefs { ReportsFrom = "2026-06-30", ReportsTo = "2026-06-01" };
+        (from, to) = ReportDates.CustomDays(prefs, today);
+        Assert.Equal(("2026-06-01", "2026-06-30"), ReportDates.Custom.Range(_f, today, from, to)); // the wrong way around
+        Assert.Equal(new DateOnly(2026, 1, 1), ReportDates.CustomDays(new Prefs { ReportsFrom = "junk" }, today).From);
+    }
+
     [Fact]
     public void PagesHoldWholeRows()
     {
@@ -130,9 +159,9 @@ public class ReportsTests : IDisposable
     public void HeaderAndFooterText()
     {
         // Date text follows Format.DateStyle, which other test classes change while these run, so only the rest is checked.
-        Assert.EndsWith(" · All accounts", Reports.Subtitle(new(2025, 1, 1), new(2025, 12, 31), []));
-        Assert.Contains(" through ", Reports.Subtitle(new(2025, 1, 1), new(2025, 12, 31), []));
-        Assert.EndsWith(" · Checking, Visa", Reports.Subtitle(new(2025, 1, 1), new(2025, 12, 31), ["Checking", "Visa"]));
+        Assert.EndsWith(" · All accounts", Reports.Subtitle(("2025-01-01", "2025-12-31"), []));
+        Assert.Contains(" through ", Reports.Subtitle(("2025-01-01", "2025-12-31"), []));
+        Assert.EndsWith(" · Checking, Visa", Reports.Subtitle(("2025-01-01", "2025-12-31"), ["Checking", "Visa"]));
         Assert.StartsWith("Itemized Categories printed from Dad on ", Reports.Footer(Reports.Categories, "Dad", new(2027, 1, 4)));
     }
 }

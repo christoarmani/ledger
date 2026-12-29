@@ -85,7 +85,11 @@ abstract partial class ReportPage : UserControl, IFilePage
     readonly string _report;
     readonly string[] _columns;
     /// The page's menus, between its name and Print, or on a line of their own under them (see Wrap).
-    readonly Grid _filters = new() { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+    readonly RelativePanel _filters = new() { VerticalAlignment = VerticalAlignment.Center };
+    /// The menu that takes the room that is left, down to its MinWidth.
+    FrameworkElement? _fills;
+    /// How the menus are laid out now (see Wrap).
+    string _wrapped = "";
     readonly TextBlock _name;
     readonly StackPanel _buttons;
     readonly Button _print = new() { Content = "Print…" };
@@ -139,27 +143,132 @@ abstract partial class ReportPage : UserControl, IFilePage
 
     public abstract void Reload();
 
-    /// Puts a menu after the others. One that `fills` takes the room that is left, down to its MinWidth.
-    protected void AddFilter(FrameworkElement menu, bool fills = false)
+    /// Puts a menu after the others, `name` for its tooltip and a screen reader. One that `fills` (the last) takes the room
+    /// that is left, down to its MinWidth.
+    protected void AddFilter(FrameworkElement menu, string? name = null, bool fills = false)
     {
-        _filters.ColumnDefinitions.Add(new ColumnDefinition { Width = fills ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        Grid.SetColumn(menu, _filters.Children.Count);
+        if (name is not null)
+        {
+            AutomationProperties.SetName(menu, name);
+            ToolTipService.SetToolTip(menu, name);
+        }
+        if (fills) (_fills, menu.HorizontalAlignment) = (menu, HorizontalAlignment.Stretch);
         _filters.Children.Add(menu);
         menu.SizeChanged += (_, _) => Wrap();
     }
 
-    /// In a narrow window the menus go on a second line, so none of them is cut off. Every width used here is the same on
-    /// either line, so this can't go back and forth.
+    /// In a narrow window the menus go on a line of their own under the name, and on another when that is full, so none of
+    /// them is cut off. Every width used here is the same on any line, so this can't go back and forth.
     void Wrap()
     {
-        var menus = _filters.Children.Select((m, i) => _filters.ColumnDefinitions[i].Width.IsStar ? ((FrameworkElement)m).MinWidth : m.DesiredSize.Width);
+        const double gap = 8;
+        var menus = _filters.Children.Cast<FrameworkElement>().Where(m => m.Visibility == Visibility.Visible).ToList();
+        if (menus.Count == 0 || ActualWidth == 0) return;
+        double Wide(FrameworkElement m) => m == _fills ? m.MinWidth : Math.Max(m.MinWidth, m.DesiredSize.Width - m.Margin.Left - m.Margin.Right);
         // With the gaps between the menus, between the three parts, and at the sides (PageTitle).
-        var needed = _name.DesiredSize.Width + _buttons.DesiredSize.Width + menus.Sum() + 8 * (_filters.Children.Count - 1) + 2 * 16 + 2 * 16;
-        var under = needed > ActualWidth;
+        var room = ActualWidth - 2 * 16;
+        var under = _name.DesiredSize.Width + _buttons.DesiredSize.Width + menus.Sum(Wide) + gap * (menus.Count - 1) + 2 * 16 > room;
+        // The menus that start a line.
+        HashSet<int> starts = [0];
+        if (under)
+        {
+            var x = Wide(menus[0]);
+            for (var i = 1; i < menus.Count; i++)
+                if ((x += gap + Wide(menus[i])) > room) { starts.Add(i); x = Wide(menus[i]); }
+        }
+        var layout = $"{under} {string.Join(",", starts)} {string.Join(",", menus.Select(_filters.Children.IndexOf))}";
+        if (layout == _wrapped) return;
+        _wrapped = layout;
+
         Grid.SetRow(_filters, under ? 1 : 0);
         Grid.SetColumn(_filters, under ? 0 : 1);
         Grid.SetColumnSpan(_filters, under ? 3 : 1);
-        _filters.Margin = new Thickness(0, under ? 8 : 0, 0, 0);
+        _filters.Margin = new Thickness(0, under ? gap : 0, 0, 0);
+        FrameworkElement? before = null, first = null;
+        for (var i = 0; i < menus.Count; i++)
+        {
+            var m = menus[i];
+            foreach (var p in new[] { RelativePanel.RightOfProperty, RelativePanel.BelowProperty, RelativePanel.AlignVerticalCenterWithProperty, RelativePanel.AlignRightWithPanelProperty }) m.ClearValue(p);
+            if (starts.Contains(i))
+            {
+                if (first is not null) RelativePanel.SetBelow(m, first);
+                m.Margin = new Thickness(0, first is null ? 0 : gap, 0, 0);
+                first = m;
+            }
+            else
+            {
+                RelativePanel.SetRightOf(m, before);
+                RelativePanel.SetAlignVerticalCenterWith(m, before);
+                m.Margin = new Thickness(gap, 0, 0, 0);
+            }
+            if (m == _fills) RelativePanel.SetAlignRightWithPanel(m, true);
+            before = m;
+        }
+    }
+
+    // ---- Dates ----
+
+    ComboBox? _dates;
+
+    /// The Dates menu's choice now.
+    protected ReportDates Dates => ReportDates.Choices[Math.Max(0, _dates?.SelectedIndex ?? 0)];
+
+    /// First and last day as YYYY-MM-DD, both included.
+    protected (string From, string To) Range()
+    {
+        var (from, to) = ReportDates.CustomDays(Prefs, Format.Today);
+        return Dates.Range(File, Format.Today, from, to);
+    }
+
+    /// The Dates menu, with two date boxes beside it while it is on Custom. `report` names it in Prefs; `start` is the choice
+    /// the first time.
+    protected void AddDates(string report, Period start)
+    {
+        var key = $"{report}.dates";
+        _dates = new ComboBox { MinWidth = 150, ItemsSource = ReportDates.Choices.Select(c => c.Label).ToList() };
+        _dates.SelectedIndex = Array.IndexOf(ReportDates.Choices, ReportDates.Named(Prefs.ReportMenus.GetValueOrDefault(key), start));
+        AddFilter(_dates, "Dates");
+
+        var (from, to) = ReportDates.CustomDays(Prefs, Format.Today);
+        var custom = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children =
+            {
+                Day("First day", from, d => Prefs.ReportsFrom = d),
+                new TextBlock { Text = "to", VerticalAlignment = VerticalAlignment.Center },
+                Day("Last day", to, d => Prefs.ReportsTo = d),
+            },
+        };
+        void ShowCustom() => custom.Visibility = Dates == ReportDates.Custom ? Visibility.Visible : Visibility.Collapsed;
+        ShowCustom();
+        AddFilter(custom);
+        _dates.SelectionChanged += (_, _) =>
+        {
+            Prefs.ReportMenus[key] = Dates.Key;
+            Prefs.Save();
+            ShowCustom();
+            Wrap();
+            Reload();
+        };
+    }
+
+    /// One of Custom's boxes. Each date typed or picked shows at once; text that isn't a date yet leaves the last one shown.
+    FrameworkElement Day(string name, DateOnly day, Action<string> keep)
+    {
+        var box = new TextBox { Text = Format.Date(day), Width = 130 };
+        AutomationProperties.SetName(box, name);
+        ToolTipService.SetToolTip(box, name);
+        box.TextChanged += (_, _) =>
+        {
+            if (Format.ParseDate(box.Text, Format.Today) is not { } d || d == day) return;
+            day = d;
+            keep(Format.Iso(d));
+            Prefs.Save();
+            Reload();
+        };
+        return DateButton.Beside(box);
     }
 
     /// Shows the rows, or `empty` when there's nothing to list (no category chosen, no entries). It runs after every change to
@@ -217,7 +326,6 @@ abstract partial class ReportPage : UserControl, IFilePage
 /// Itemized Categories: one category with its subcategories and every entry in the dates and accounts chosen.
 sealed partial class CategoryReportPage : ReportPage
 {
-    readonly ComboBox _period = new() { MinWidth = 150 };
     // These widths fit the smallest window (760): the category takes what the other two leave.
     readonly ComboBox _category = new() { MinWidth = 170, PlaceholderText = "Choose a category" };
     readonly DropDownButton _accounts = new() { MaxWidth = 170 };
@@ -229,14 +337,6 @@ sealed partial class CategoryReportPage : ReportPage
     internal CategoryReportPage(LedgerFile file, Window window)
         : base(file, window, Reports.Categories, ["Date", "Description", "Memo", "Amount"], exports: true)
     {
-        foreach (var p in Enum.GetValues<Period>()) _period.Items.Add(Dash.Label(p));
-        _period.SelectedIndex = (int)(Enum.IsDefined(Prefs.ReportsPeriod) ? Prefs.ReportsPeriod : Period.LastYear);
-        _period.SelectionChanged += (_, _) =>
-        {
-            Prefs.ReportsPeriod = (Period)_period.SelectedIndex;
-            Prefs.Save();
-            Reload();
-        };
         _category.SelectionChanged += (_, _) =>
         {
             if (_filling || _category.SelectedIndex < 0) return;
@@ -245,12 +345,9 @@ sealed partial class CategoryReportPage : ReportPage
             Reload();
         };
         _accounts.Flyout = new MenuFlyout();
-        foreach (var (control, name) in new (Control, string)[] { (_period, "Dates"), (_accounts, "Accounts"), (_category, "Category") })
-        {
-            AutomationProperties.SetName(control, name);
-            ToolTipService.SetToolTip(control, name);
-            AddFilter(control, fills: control == _category);
-        }
+        AddDates("categories", Period.LastYear);
+        AddFilter(_accounts, "Accounts");
+        AddFilter(_category, "Category", fills: true);
         Reload();
     }
 
@@ -271,17 +368,16 @@ sealed partial class CategoryReportPage : ReportPage
                 Show([], "", "", Empty("", "Choose a category", "Pick a category at the top to list its entries and totals."));
                 return;
             }
-            var period = (Period)_period.SelectedIndex;
-            var (from, to) = Dash.Range(period, Format.Today);
-            var report = File.CategoryReport(Prefs.ReportsCategory, Format.Iso(from), Format.Iso(to), [.. _picked]);
-            var title = $"{report.Name} · {Dash.Label(period)}";
+            var range = Range();
+            var report = File.CategoryReport(Prefs.ReportsCategory, range.From, range.To, [.. _picked]);
+            var title = report.Name + Dates.TitleEnd;
             if (report.Groups.Length == 0)
             {
-                Show([], title, "", Empty("", "No entries", $"Nothing in {report.Name} for {Dash.Label(period).ToLowerInvariant()}."));
+                Show([], title, "", Empty("", "No entries", $"Nothing in {report.Name} for {Dates.InSentence}."));
                 return;
             }
             var names = accounts.Where(a => _picked.Contains(a.Id)).Select(a => a.Name).ToList();
-            Show(Reports.CategoryRows(report), title, Reports.Subtitle(from, to, names), csv: Reports.CategoryCsv(report), csvName: $"{report.Name} {Dash.Label(period)}");
+            Show(Reports.CategoryRows(report), title, Reports.Subtitle(range, names), csv: Reports.CategoryCsv(report), csvName: $"{report.Name} {Dates.Label}");
         }
         catch (LedgerException e) { Failed(e); }
     }
@@ -326,8 +422,12 @@ sealed partial class BalancesReportPage : ReportPage
             _day = day;
             Reload();
         };
-        AddFilter(new TextBlock { Text = "As of", VerticalAlignment = VerticalAlignment.Center });
-        AddFilter(DateButton.Beside(_asOf));
+        AddFilter(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { new TextBlock { Text = "As of", VerticalAlignment = VerticalAlignment.Center }, DateButton.Beside(_asOf) },
+        });
         Reload();
     }
 
