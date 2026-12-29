@@ -11,7 +11,11 @@ public sealed record ReportRow(ReportRowKind Kind, string Name, long? Cents, str
 
 /// A row of the Transactions report: a group's name (a Subheading without Cents), one of its entries (`Line`), "Total <group>",
 /// and at the end the Heading "Total".
-internal sealed record TransactionRow(ReportRowKind Kind, string Name, long? Cents, TransactionLine? Line = null);
+internal sealed record TransactionRow(ReportRowKind Kind, string Name, long? Cents, TransactionLine? Line = null)
+{
+    /// Entries and a group's total sit under the group's name.
+    public bool IsIndented => Kind == ReportRowKind.Entry || Kind == ReportRowKind.Subheading && Cents is not null;
+}
 
 /// Summary, Comparison or Net Worth: the core's table with the words around it (the Mac's `ReportSheet`). `Headers` has one
 /// text per column of the table; `Report` is the title without its dates, for the footer; `Changes` adds Difference and %.

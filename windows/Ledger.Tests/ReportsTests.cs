@@ -156,6 +156,8 @@ public class ReportsTests : IDisposable
         Assert.Equal([("City Water", null), ("City Water", -2000L), ("Total City Water", -2000L), ("Power Co", null), ("Power Co", -4000L), ("Power Co", -4500L), ("Total Power Co", -8500L), ("Total", -10500L)],
             rows.Select(r => (r.Name, r.Cents)));
         Assert.Equal(ReportRowKind.Heading, rows[^1].Kind);
+        Assert.Equal([false, true, true, false, true, true, true, false], rows.Select(r => r.IsIndented));
+        Assert.Equal(["Transactions by Account", "Transactions by Category", "Transactions by Payee", "Transactions by Month"], Enum.GetValues<TransactionsBy>().Select(Reports.Title));
         Assert.Equal(3, rows.Count(r => r.Line is not null));
 
         Assert.Equal(["Payee", "Category", "Memo"], Reports.TransactionColumns(TransactionsBy.Account).Select(c => c.Name));

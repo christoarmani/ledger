@@ -73,6 +73,7 @@ sealed partial class TransactionsReportPage : ReportPage
             Present(null, Empty("\uE8A5", "No entries", $"Nothing for {Dates.InSentence}."), null);
             return;
         }
+        var ends = Dates.TitleEnd; // as shown now, not as the menu is when it prints
         var columns = Reports.TransactionColumns(by);
         var rows = Reports.TransactionRows(report);
         // The same rows stay on screen, at their place in the list.
@@ -84,7 +85,8 @@ sealed partial class TransactionsReportPage : ReportPage
                 ? Rows.Spoken([Format.Date(l.Date), .. columns.Select(c => c.Text(l)), Format.Money(l.AmountCents)])
                 : Rows.Spoken(r.Name, r.Cents is { } c ? Format.Money(c) : ""));
         }
-        Present(Headings(columns), _list, new ReportSheet("", null));
+        var (title, subtitle) = (Reports.Title(by), Reports.Subtitle(range, PickedNames(accounts)));
+        Present(Headings(columns), _list, new ReportSheet(title + ends, paper => ReportLayout.Pages(paper, title + ends, subtitle, columns, rows, Footer(title))));
     }
 
     static Grid Columns(int texts, double indent)
@@ -108,12 +110,12 @@ sealed partial class TransactionsReportPage : ReportPage
     static Grid Row(TransactionRow r, (string Name, Func<TransactionLine, string> Text)[] columns)
     {
         var last = columns.Length + 1;
-        var g = Columns(columns.Length, r.Kind == ReportRowKind.Entry || r.Kind == ReportRowKind.Subheading && r.Cents is not null ? 16 : 0);
+        var g = Columns(columns.Length, r.IsIndented ? 16 : 0);
         g.Padding = new Thickness(16, 4, 16, 4);
         if (r.Line is { } line)
         {
             ReportLayout.Cell(g, Format.Date(line.Date), 0, null, null);
-            for (var i = 0; i < columns.Length; i++) ReportLayout.Cell(g, columns[i].Text(line), i + 1, null, null);
+            for (var i = 0; i < columns.Length; i++) ReportLayout.Cell(g, columns[i].Text(line).ReplaceLineEndings(" "), i + 1, null, null);
         }
         else Grid.SetColumnSpan(ReportLayout.Cell(g, r.Name, 0, null, null, bold: true), last);
         if (r.Cents is { } c) ReportLayout.Cell(g, Format.Money(c), last, null, null, bold: r.Line is null, right: true).Style = ReportList.AmountStyle(c);

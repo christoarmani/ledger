@@ -605,6 +605,44 @@ static class ReportLayout
         })]);
     }
 
+    /// Transactions: the date, the text columns sharing the room equally, and the amount. A group's name and "Total <group>"
+    /// run across the columns.
+    internal static List<Lazy<UIElement>> Pages(Size paper, string title, string subtitle, (string Name, Func<TransactionLine, string> Text)[] columns, List<TransactionRow> rows, string footer)
+    {
+        var measure = new Measure();
+        var amount = rows.Select(r => r.Cents is { } c ? measure.Width(Format.Money(c)) : 0).Append(measure.Width("Amount")).Max();
+        var last = columns.Length + 1;
+        Grid Make(double indent)
+        {
+            var g = new Grid { ColumnSpacing = 8, Padding = new Thickness(indent, 0, 0, 0), ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(82 + Step - indent) } } };
+            foreach (var _ in columns) g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(amount) });
+            return g;
+        }
+        Grid Headings(Brush ink)
+        {
+            var g = Make(Step);
+            Cell(g, "Date", 0, ink, BodySize, bold: true);
+            for (var i = 0; i < columns.Length; i++) Cell(g, columns[i].Name, i + 1, ink, BodySize, bold: true);
+            Cell(g, "Amount", last, ink, BodySize, bold: true, right: true);
+            return g;
+        }
+        Grid Row(int n, Brush ink)
+        {
+            var r = rows[n];
+            var g = Make(r.IsIndented ? Step : 0);
+            if (r.Line is { } line)
+            {
+                Cell(g, Format.Date(line.Date), 0, ink, BodySize);
+                for (var i = 0; i < columns.Length; i++) Cell(g, columns[i].Text(line).ReplaceLineEndings(" "), i + 1, ink, BodySize);
+            }
+            else Grid.SetColumnSpan(Cell(g, r.Name, 0, ink, BodySize, bold: true), r.Cents is null ? last + 1 : last);
+            if (r.Cents is { } c) Cell(g, Format.Money(c), last, ink, BodySize, bold: r.Line is null, right: true);
+            return g;
+        }
+        return Pages(paper, title, subtitle, footer, rows.Count, [(Headings, Row)]);
+    }
+
     /// How wide a printed text is, in bold, which is the wider. Digits are all as wide as each other, so texts that differ
     /// only in theirs are measured once.
     sealed class Measure
@@ -639,7 +677,7 @@ static class ReportLayout
             top.Children.Add(Line(subtitle, BodySize, gray, SubtitleHeight));
             var headings = part.Headings(black);
             headings.Height = HeadingsHeight;
-            headings.Margin = new Thickness(headings.Margin.Left, 12, 0, 0);
+            headings.Margin = new Thickness(0, 12, 0, 0);
             top.Children.Add(headings);
             for (var r = p.First; r < p.First + p.Count; r++)
             {
