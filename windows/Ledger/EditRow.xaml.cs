@@ -205,10 +205,12 @@ static class DateKeys
         _ => null,
     };
 
-    /// Moves the date for one of the keys; false for any other key.
+    static bool Down(VirtualKey k) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    /// Moves the date for one of the keys; false for any other key, and with Ctrl or Alt held: Ctrl+T is Transfer Money.
     internal static bool Apply(TextBox box, VirtualKey key)
     {
-        if (Shift(key) is not { } shift) return false;
+        if (Shift(key) is not { } shift || Down(VirtualKey.Control) || Down(VirtualKey.Menu)) return false;
         var today = Format.Today;
         var date = shift == 0 ? today : (Format.ParseDate(box.Text, today) ?? today).AddDays(shift);
         box.Text = Format.Date(date);
