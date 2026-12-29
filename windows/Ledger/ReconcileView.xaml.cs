@@ -1,5 +1,6 @@
 using LedgerKit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using uniffi.ledger_core;
@@ -56,6 +57,10 @@ public sealed partial class ReconcileView : UserControl
         TitleText.Text = $"Reconcile: {accountName}";
         var kind = file.Accounts().FirstOrDefault(a => a.Id == accountId)?.Kind;
         _sign = kind == AccountKind.Credit ? -1 : 1;
+        // A card's lists are named as its register's columns are (W6-42).
+        if (kind == AccountKind.Credit) (PaymentsHead.Text, DepositsHead.Text) = ("Charges", "Payments");
+        AutomationProperties.SetName(Payments, PaymentsHead.Text);
+        AutomationProperties.SetName(Deposits, DepositsHead.Text);
         _showChk = kind is AccountKind.Checking or AccountKind.Cash;
         Loaded += (_, _) => Reload();
     }
