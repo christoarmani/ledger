@@ -212,15 +212,17 @@ public class PrefsTests
         var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
         try
         {
-            new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
+            new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, Appearance = Appearance.Dark, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
                 Window = new WindowPlace(-1910, 20, 1500, 900, true), ReportMenus = { ["transactions.dates"] = "AllDates" }, ReportsFrom = "2026-01-01" }.Save(path);
             var p = Prefs.Load(path);
             Assert.Equal(("AllDates", "2026-01-01", null), (p.ReportMenus["transactions.dates"], p.ReportsFrom, p.ReportsTo)); // the reports' menus (W7-5)
             Assert.Equal(new WindowPlace(-1910, 20, 1500, 900, true), p.Window);
             Assert.Equal((@"C:\x\Sam.ldg", TextSize.Large, true, false, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance, p.ShowReconciledDates));
             Assert.Equal(DateStyle.YearFirst, p.DateStyle);
+            Assert.Equal(Appearance.Dark, p.Appearance);
             File.WriteAllText(path, "{}"); // saved before the setting existed
             Assert.Equal(DateStyle.Short, Prefs.Load(path).DateStyle);
+            Assert.Equal(Appearance.System, Prefs.Load(path).Appearance); // follows Windows until one is chosen
             Assert.True(Prefs.Load(path).ShowEndingBalance);
             Assert.True(Prefs.Load(path).ShowReconciledDates);
             Assert.Null(Prefs.Load(path).Window); // the first time: 1200 × 800

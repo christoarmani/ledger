@@ -135,9 +135,9 @@ abstract partial class TableReportPage : ReportPage
     protected TableReportPage(LedgerFile file, Window window, string name, string glyph) : base(file, window, name)
     {
         _glyph = glyph;
-        // The chart takes its colours as plain colours, which don't follow a switch between light and dark (as the Dashboard's).
-        ActualThemeChanged += (_, _) => { _table = null; Reload(); };
     }
+
+    protected override void Redraw() { _table = null; Reload(); }
 
     /// `nothing` is said when the report has no rows. `chart` is the title of the one above the table, bars or a line.
     protected void Show(TableReport t, string nothing, (string Title, bool Bars)? chart = null)

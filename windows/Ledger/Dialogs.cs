@@ -48,9 +48,13 @@ partial class Dialog : ContentDialog
         if (IsOpen) return ContentDialogResult.None;
         _open = this;
         OpenIn = XamlRoot;
+        RequestedTheme = Look.Theme; // a dialog doesn't take its window's
         try { return await base.ShowAsync(); }
         finally { if (_open == this) (_open, OpenIn) = (null, null); }
     }
+
+    /// Settings > Appearance changed while a dialog is open in another window.
+    internal static void FollowLook() { if (_open is { } d) d.RequestedTheme = Look.Theme; }
 
     /// The window at `root` has closed. A dialog still open in it never answers, so without this every later dialog would be
     /// refused and the main window couldn't be closed.

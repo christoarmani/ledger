@@ -26,7 +26,6 @@ abstract class ExtraWindow : Window
     {
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.SetIcon(SharedIcon);
         Bar = new TitleBar { IconSource = IconSource() };
         SetTitle(title);
@@ -45,6 +44,7 @@ abstract class ExtraWindow : Window
         root.KeyboardAccelerators.Add(ctrlZ);
         Content = root;
         SetTitleBar(Bar);
+        Look.Apply(this);
 
         var place = new WindowPlacer(AppWindow, saved, new Windows.Graphics.SizeInt32((int)(first.W * scale), (int)(first.H * scale)));
         if (AppWindow.Presenter is OverlappedPresenter o) { o.PreferredMinimumWidth = (int)(least.W * scale); o.PreferredMinimumHeight = (int)(least.H * scale); }

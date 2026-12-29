@@ -7,6 +7,9 @@ public enum TextSize { Small, Medium, Large }
 /// 1/4/2027, 01/04/2027 or 2027/01/04.
 public enum DateStyle { Short, Padded, YearFirst }
 
+/// Follow Windows, or always light or dark (as on the Mac).
+public enum Appearance { System, Light, Dark }
+
 /// The sidebar is 220, 260 or 290 pixels wide. Wide fits Dad's longest account name, 3 characters past Normal (Chris, 2026-12-16).
 public enum SidebarWidth { Narrow, Normal, Wide }
 
@@ -18,6 +21,7 @@ public sealed record WindowPlace(int X, int Y, int Width, int Height, bool Maxim
 public sealed class Prefs
 {
     public string? LastFile { get; set; }
+    public Appearance Appearance { get; set; } = Appearance.System;
     public TextSize TextSize { get; set; } = TextSize.Medium;
     public DateStyle DateStyle { get; set; } = DateStyle.Short;
     public bool ShowClosedAccounts { get; set; }

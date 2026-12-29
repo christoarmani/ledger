@@ -46,6 +46,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
     {
         var prefs = App.Current!.Prefs;
         _loading = true;
+        AppearanceBox.SelectedIndex = (int)prefs.Appearance;
         SizeBox.SelectedIndex = (int)prefs.TextSize;
         DateBox.SelectedIndex = (int)prefs.DateStyle;
         SidebarBox.SelectedIndex = (int)prefs.SidebarWidth;
@@ -57,6 +58,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
         _loading = false;
     }
 
+    void Appearance_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetAppearance((Appearance)AppearanceBox.SelectedIndex); }
     void Size_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetTextSize((TextSize)SizeBox.SelectedIndex); }
     void Date_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetDateStyle((DateStyle)DateBox.SelectedIndex); }
     void Sidebar_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetSidebarWidth((SidebarWidth)SidebarBox.SelectedIndex); }

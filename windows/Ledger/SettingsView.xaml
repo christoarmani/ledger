@@ -46,6 +46,13 @@
                 <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" />
 
                 <TextBlock Text="Display" Style="{StaticResource GroupHeading}" />
+                <local:SettingsRow Glyph="&#xE793;" Title="Appearance">
+                    <ComboBox x:Name="AppearanceBox" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Appearance_Changed" AutomationProperties.Name="Appearance">
+                        <x:String>System</x:String>
+                        <x:String>Light</x:String>
+                        <x:String>Dark</x:String>
+                    </ComboBox>
+                </local:SettingsRow>
                 <local:SettingsRow Glyph="&#xE8E9;" Title="Text size" Description="In the register and lists">
                     <ComboBox x:Name="SizeBox" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Size_Changed" AutomationProperties.Name="Text size">
                         <x:String>Small</x:String>

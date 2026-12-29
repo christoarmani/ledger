@@ -81,6 +81,7 @@ sealed partial class StatementWindow : ExtraWindow
             if (_active) AskRefunds();
         });
         _main.Loaded += (_, _) => AskRefunds();
+        Look.WhenChanged(_main, () => _rows.ForEach(ShowStatus)); // their colours are looked up
     }
 
     /// Once, over the lines. Cancel closes the window and adds nothing. While a dialog is open in another window it can't be

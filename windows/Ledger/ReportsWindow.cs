@@ -131,6 +131,7 @@ abstract partial class ReportPage : UserControl, IFilePage
         Grid.SetColumn(_buttons, 2);
         top.Children.Add(_buttons);
         SizeChanged += (_, _) => Wrap();
+        Look.WhenChanged(this, Redraw);
 
         var layout = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
         layout.Children.Add(top);
@@ -153,6 +154,9 @@ abstract partial class ReportPage : UserControl, IFilePage
         }
         catch (LedgerException e) { Failed(e); }
     }
+
+    /// The theme changed: a chart and an empty state have plain colours, which don't follow it (as the Dashboard's).
+    protected virtual void Redraw() => Reload();
 
     protected abstract void Load(Account[] accounts);
 

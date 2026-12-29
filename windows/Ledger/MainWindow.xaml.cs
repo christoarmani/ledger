@@ -43,7 +43,7 @@ public sealed partial class MainWindow : Window
         Nav.PreviewKeyDown += Nav_PreviewKeyDown;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+        Look.Apply(this);
         AppWindow.SetIcon(ExtraWindow.Icon);
         const uint getIcon = 0x7F; // WM_GETICON
         const nint big = 1; // ICON_BIG
@@ -1084,8 +1084,7 @@ public sealed partial class MainWindow : Window
     bool QuestionOpen()
     {
         if (!Dialog.IsOpen) return false;
-        IEnumerable<ExtraWindow?> others = [_manage, _reports, .. _reconciles.Values, .. _statements.Values];
-        if (others.FirstOrDefault(w => w?.Content?.XamlRoot is { } r && r == Dialog.OpenIn) is { } owner) owner.BringToFront();
+        if (ExtraWindows.FirstOrDefault(w => w.Content?.XamlRoot is { } r && r == Dialog.OpenIn) is { } owner) owner.BringToFront();
         else BringToFront();
         return true;
     }
@@ -1120,6 +1119,19 @@ public sealed partial class MainWindow : Window
         ShowPrefs();
         Refresh();
     }
+
+    /// Light, dark or as Windows, at once in every open window and a dialog open in another one.
+    internal void SetAppearance(Appearance appearance)
+    {
+        if (appearance == Prefs.Appearance) return;
+        Prefs.Appearance = appearance;
+        Prefs.Save();
+        foreach (var w in ExtraWindows.Append<Window>(this)) Look.Apply(w);
+        Dialog.FollowLook();
+    }
+
+    /// Every other window that is open.
+    IEnumerable<ExtraWindow> ExtraWindows => ((IEnumerable<ExtraWindow?>)[_manage, _reports, .. _reconciles.Values, .. _statements.Values]).OfType<ExtraWindow>();
 
     static double PaneLength(SidebarWidth width) => width switch { SidebarWidth.Narrow => 220, SidebarWidth.Wide => 290, _ => 260 };
 
