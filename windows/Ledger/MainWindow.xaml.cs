@@ -145,10 +145,23 @@ public sealed partial class MainWindow : Window
         }
         _ = CheckForUpdate(asked: false);
         if (Prefs.LastFile is not { } last) { ShowWelcome(null); return; }
-        if (!File.Exists(last)) { ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file."); return; }
-        try { await Use(LedgerFile.Open(last)); }
+        UpdateMenus(); // no file yet
+        _opening = true;
+        try
+        {
+            // Off the screen thread, as Import is: a sleeping network drive can take a minute to answer. Nothing else has the
+            // file until it is open.
+            var file = await Dialogs.Wait(Root, $"Opening {Path.GetFileName(last)}…", () => File.Exists(last) ? LedgerFile.Open(last) : null);
+            _opening = false;
+            if (file is null) ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file.");
+            else await Use(file);
+        }
         catch (LedgerException e) { ShowWelcome($"{Path.GetFileName(last)}: {e.Message}"); }
+        finally { _opening = false; }
     }
+
+    /// The last file is being opened at launch. The window can't be closed meanwhile.
+    bool _opening;
 
     /// Keeps the window big enough for the sidebar and every page at the current text size. AppWindow sizes are in
     /// physical pixels and include the frame. Never more than the screen has room for.
@@ -994,7 +1007,7 @@ public sealed partial class MainWindow : Window
     /// False when a half-typed entry has to be asked about first; the window then closes itself unless the answer is Cancel.
     bool MayCloseNow()
     {
-        if (_importing) { BringToFront(); return false; }
+        if (_importing || _opening) { BringToFront(); return false; }
         if (QuestionOpen()) return false;
         var leave = MayCloseFile();
         if (leave.IsCompletedSuccessfully) return leave.Result;
