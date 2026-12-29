@@ -1022,7 +1022,7 @@ public sealed partial class MainWindow : Window
         CloseAccountItem.Text = shown is { Closed: true } ? "Reopen Account" : "Close Account";
         var reconcile = shown is null ? null : _reconciles.GetValueOrDefault(shown.Id);
         MarkAllItem.IsEnabled = StatementDetailsItem.IsEnabled = FinishLaterItem.IsEnabled = CancelReconcileItem.IsEnabled = reconcile is not null;
-        MarkAllItem.Text = reconcile?.AllTicked == true ? "Un-Mark All" : "Mark All";
+        MarkAllItem.Text = reconcile?.AllTicked == true ? "Unmark All" : "Mark All";
         MergePayeeItem.IsEnabled = _manage?.HasPayee == true;
         var hidden = _manage?.CategoryHidden;
         HideCategoryItem.IsEnabled = hidden is not null;
