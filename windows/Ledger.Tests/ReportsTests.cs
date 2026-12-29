@@ -74,6 +74,12 @@ public class ReportsTests : IDisposable
         Assert.Equal(("Power Co", "January", -4000L), (rows[4].Name, rows[4].Memo, rows[4].Cents!.Value));
         Assert.Equal(("Water", -2000L), (rows[6].Name, rows[6].Cents!.Value));
 
+        // Folded away: Electric's two entries; then everything under the category, whatever Electric is.
+        Assert.All(Reports.Unfolded(rows, _ => false), Assert.True);
+        Assert.Equal([true, true, true, true, false, false, true, true], Reports.Unfolded(rows, r => r == rows[3]));
+        Assert.Equal([true, false, false, false, false, false, false, false], Reports.Unfolded(rows, r => r == rows[0]));
+        Assert.Equal([true, false, false, false, false, false, false, false], Reports.Unfolded(rows, r => r == rows[0] || r == rows[3]));
+
         var csv = Reports.CategoryCsv(report);
         Assert.Equal(["Subcategory", "Date", "Description", "Memo", "Amount"], csv[0]);
         Assert.Equal(5, csv.Count);

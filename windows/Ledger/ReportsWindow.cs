@@ -393,9 +393,15 @@ abstract partial class RowsReportPage : ReportPage
     readonly string[] _columns;
     List<ReportRow> _rows = [];
     ScrollViewer? _shown;
+    /// A heading can fold away the rows under it. Print and Export have them all the same, as on the Mac.
+    readonly bool _folds;
+    /// The headings folded now. Not kept: a report opens with every row, as on the Mac.
+    readonly HashSet<(ReportRowKind, string)> _folded = [];
+    /// Left of the names, for the arrows.
+    double Gutter => _folds ? 20 * Cols.Scale : 0;
 
-    protected RowsReportPage(LedgerFile file, Window window, string report, string[] columns, bool exports) : base(file, window, report, exports) =>
-        (_report, _columns) = (report, columns);
+    protected RowsReportPage(LedgerFile file, Window window, string report, string[] columns, bool exports, bool folds = false) : base(file, window, report, exports) =>
+        (_report, _columns, _folds) = (report, columns, folds);
 
     /// Shows the rows. It runs after every change to the file, and making hundreds of rows is slow, so rows that are the same
     /// as on screen stay, at their place in the list.
@@ -408,20 +414,68 @@ abstract partial class RowsReportPage : ReportPage
             foreach (var r in rows)
             {
                 var row = ReportLayout.Row(r, _columns.Length > 2, Cols.Scale, null);
-                row.Padding = new Thickness(16, 4, 16, 4);
+                row.Padding = new Thickness(16 + Gutter, 4, 16, 4);
+                if (_folds && r.Kind != ReportRowKind.Entry) row.Children.Add(Arrow(r, list));
                 list.Children.Add(row);
             }
+            Fold(list);
             _shown = new ScrollViewer { Content = list };
         }
-        Present(ReportLayout.Headings(_columns, Cols.Scale, null), _shown, new ReportSheet(title,
+        Present(ScreenHeadings(), _shown, new ReportSheet(title,
             paper => ReportLayout.Pages(paper, title, subtitle, _columns, rows, Footer(_report)), csv is { Count: > 1 } ? () => csv : null, csvName));
+    }
+
+    /// The arrow before a heading's name: down while the rows under it show, right while they're folded, as Manage's sections.
+    Button Arrow(ReportRow r, StackPanel list)
+    {
+        var icon = new FontIcon { FontSize = 12 * Cols.Scale };
+        var arrow = new Button
+        {
+            Content = icon,
+            Width = Gutter,
+            Padding = new Thickness(0),
+            Margin = new Thickness(-Gutter - 2, -4, 0, -4),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+        };
+        void Say()
+        {
+            var folded = _folded.Contains((r.Kind, r.Name));
+            icon.Glyph = folded ? "\uE76C" : "\uE70D";
+            AutomationProperties.SetName(arrow, $"{r.Name}, {(folded ? "collapsed" : "expanded")}");
+        }
+        Say();
+        arrow.Click += (_, _) =>
+        {
+            if (!_folded.Remove((r.Kind, r.Name))) _folded.Add((r.Kind, r.Name));
+            Say();
+            Fold(list);
+        };
+        return arrow;
+    }
+
+    /// Hides the rows under the folded headings.
+    void Fold(StackPanel list)
+    {
+        if (!_folds) return;
+        var shown = Reports.Unfolded(_rows, r => _folded.Contains((r.Kind, r.Name)));
+        for (var i = 0; i < shown.Length; i++) list.Children[i].Visibility = shown[i] ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    FrameworkElement ScreenHeadings()
+    {
+        var headings = ReportLayout.Headings(_columns, Cols.Scale, null);
+        headings.Padding = new Thickness(Gutter, 0, 0, 0);
+        return headings;
     }
 
     /// Nothing to list: no category chosen, or no entries. The headings stay.
     protected void ShowEmpty(string glyph, string title, string message)
     {
         _shown = null;
-        Present(ReportLayout.Headings(_columns, Cols.Scale, null), Empty(glyph, title, message), null);
+        Present(ScreenHeadings(), Empty(glyph, title, message), null);
     }
 }
 
@@ -434,7 +488,7 @@ sealed partial class CategoryReportPage : RowsReportPage
     bool _filling;
 
     internal CategoryReportPage(LedgerFile file, Window window)
-        : base(file, window, Reports.Categories, ["Date", "Description", "Memo", "Amount"], exports: true)
+        : base(file, window, Reports.Categories, ["Date", "Description", "Memo", "Amount"], exports: true, folds: true)
     {
         _category.SelectionChanged += (_, _) =>
         {

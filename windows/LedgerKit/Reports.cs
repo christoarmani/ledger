@@ -159,6 +159,22 @@ internal static class Reports
         return rows;
     }
 
+    /// Which of the Categories report's rows are on screen when some are folded: the category's own row hides everything under
+    /// it, a subcategory's row its entries. Print and Export have every row, folded or not, as on the Mac.
+    public static bool[] Unfolded(IReadOnlyList<ReportRow> rows, Func<ReportRow, bool> folded)
+    {
+        var shown = new bool[rows.Count];
+        bool top = true, group = true;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            shown[i] = r.Kind switch { ReportRowKind.Heading => true, ReportRowKind.Subheading => top, _ => top && group };
+            if (r.Kind == ReportRowKind.Heading) (top, group) = (!folded(r), true);
+            else if (r.Kind == ReportRowKind.Subheading) group = !folded(r);
+        }
+        return shown;
+    }
+
     /// The Mac's columns, one row per entry.
     public static List<string[]> CategoryCsv(CategoryReport r) =>
         [["Subcategory", "Date", "Description", "Memo", "Amount"],
