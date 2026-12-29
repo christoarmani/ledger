@@ -17,6 +17,7 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="NewAccountItem" Text="New Account…" Click="NewAccount_Click" />
                 <MenuFlyoutItem x:Name="MoveAccountsItem" Text="Move Accounts…" Click="MoveAccounts_Click" />
+                <MenuFlyoutItem x:Name="CloseFileItem" Text="Close File" Click="CloseFile_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="BackUpItem" Text="Back Up Now…" Click="BackUp_Click" />
                 <MenuFlyoutItem x:Name="RestoreItem" Text="Restore…" Click="Restore_Click" />

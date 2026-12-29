@@ -346,6 +346,17 @@ public sealed partial class MainWindow : Window
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't open this file", ex); }
     }
 
+    /// Back to the welcome screen, which the next launch shows too (as on the Mac). A half-typed entry and Import Statement
+    /// lines are asked about first; Manage, Reports, Reconcile and Import Statement close with the file.
+    async void CloseFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file is null || QuestionOpen() || !await MayCloseFile()) return;
+        Prefs.LastFile = null;
+        Prefs.Save();
+        ShowWelcome(null);
+        Notice.FileChanged(); // no Undo without a file
+    }
+
     internal async void BackUp_Click(object sender, RoutedEventArgs e)
     {
         if (_file is null) return;
@@ -1017,7 +1028,7 @@ public sealed partial class MainWindow : Window
     {
         ManageScheduledItem.IsEnabled = ManagePayeesItem.IsEnabled = ManageCategoriesItem.IsEnabled = _file is not null;
         foreach (var item in ReportsMenu.Items) item.IsEnabled = _file is not null;
-        NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
+        NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = CloseFileItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
         // Only with a card's register on screen.
         ImportStatementItem.IsEnabled = Main.Content is AccountView { Kind: AccountKind.Credit } view
