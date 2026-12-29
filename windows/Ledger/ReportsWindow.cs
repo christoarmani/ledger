@@ -141,7 +141,20 @@ abstract partial class ReportPage : UserControl, IFilePage
         Content = layout;
     }
 
-    public abstract void Reload();
+    /// Reads the file again: when the page opens, when one of its menus changes, and after every change to the file.
+    public void Reload()
+    {
+        try
+        {
+            var accounts = File.Accounts();
+            _picked.IntersectWith(accounts.Select(a => a.Id));
+            AccountsMenu(accounts);
+            Load(accounts);
+        }
+        catch (LedgerException e) { Failed(e); }
+    }
+
+    protected abstract void Load(Account[] accounts);
 
     /// Puts a menu after the others, `name` for its tooltip and a screen reader. One that `fills` (the last) takes the room
     /// that is left, down to its MinWidth.
@@ -204,6 +217,57 @@ abstract partial class ReportPage : UserControl, IFilePage
             if (m == _fills) RelativePanel.SetAlignRightWithPanel(m, true);
             before = m;
         }
+    }
+
+    // ---- Accounts, and a report's own menus ----
+
+    DropDownButton? _accounts;
+    /// Empty: every account, closed ones included, like Quicken's All Accounts. Not kept: a report opens on all of them.
+    readonly HashSet<long> _picked = [];
+
+    /// The accounts picked, for the core; none means every account.
+    protected long[] Picked => [.. _picked];
+    /// Their names, for the line under the title.
+    protected List<string> PickedNames(Account[] accounts) => [.. accounts.Where(a => _picked.Contains(a.Id)).Select(a => a.Name)];
+
+    protected void AddAccounts() => AddFilter(_accounts = new DropDownButton { MaxWidth = 170, Flyout = new MenuFlyout() }, "Accounts");
+
+    /// All accounts, or a tick per account; closed ones are listed too, as Quicken's All Accounts counts them.
+    void AccountsMenu(Account[] accounts)
+    {
+        if (_accounts is null) return;
+        var picked = _picked.Count == 0 ? "All accounts"
+            : _picked.Count == 1 ? accounts.First(a => _picked.Contains(a.Id)).Name
+            : Format.Count(_picked.Count, "account", "accounts");
+        _accounts.Content = new TextBlock { Text = picked, TextTrimming = TextTrimming.CharacterEllipsis };
+        var menu = (MenuFlyout)_accounts.Flyout;
+        menu.Items.Clear();
+        var all = new ToggleMenuFlyoutItem { Text = "All accounts", IsChecked = _picked.Count == 0 };
+        all.Click += (_, _) => { _picked.Clear(); Reload(); };
+        menu.Items.Add(all);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var a in accounts)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = Format.AccountName(a.Name, a.Closed), IsChecked = _picked.Contains(a.Id) };
+            item.Click += (_, _) => { if (!_picked.Remove(a.Id)) _picked.Add(a.Id); Reload(); };
+            menu.Items.Add(item);
+        }
+    }
+
+    /// A menu of the report's own, such as Group by. It is kept in Prefs as `key` and starts on the first choice. Returns
+    /// what gives its choice now.
+    protected Func<T> AddChoice<T>(string name, string key, params (T Value, string Label)[] choices) where T : struct, Enum
+    {
+        var box = new ComboBox { ItemsSource = choices.Select(c => c.Label).ToList() };
+        box.SelectedIndex = Math.Max(0, Array.FindIndex(choices, c => c.Value.ToString() == Prefs.ReportMenus.GetValueOrDefault(key)));
+        box.SelectionChanged += (_, _) =>
+        {
+            Prefs.ReportMenus[key] = choices[box.SelectedIndex].Value.ToString();
+            Prefs.Save();
+            Reload();
+        };
+        AddFilter(box, name);
+        return () => choices[Math.Max(0, box.SelectedIndex)].Value;
     }
 
     // ---- Dates ----
@@ -326,11 +390,8 @@ abstract partial class ReportPage : UserControl, IFilePage
 /// Itemized Categories: one category with its subcategories and every entry in the dates and accounts chosen.
 sealed partial class CategoryReportPage : ReportPage
 {
-    // These widths fit the smallest window (760): the category takes what the other two leave.
+    // The widths fit the smallest window (760): the category takes what the other two menus leave.
     readonly ComboBox _category = new() { MinWidth = 170, PlaceholderText = "Choose a category" };
-    readonly DropDownButton _accounts = new() { MaxWidth = 170 };
-    /// Empty: every account, closed ones included, like Quicken's All Accounts.
-    readonly HashSet<long> _picked = [];
     CategoryRow[] _categories = [];
     bool _filling;
 
@@ -344,63 +405,33 @@ sealed partial class CategoryReportPage : ReportPage
             Prefs.Save();
             Reload();
         };
-        _accounts.Flyout = new MenuFlyout();
         AddDates("categories", Period.LastYear);
-        AddFilter(_accounts, "Accounts");
+        AddAccounts();
         AddFilter(_category, "Category", fills: true);
         Reload();
     }
 
-    public override void Reload()
+    protected override void Load(Account[] accounts)
     {
-        try
+        _categories = [.. File.Categories("", CategoryFilter.All).Where(c => c.Kind != "transfer")];
+        _filling = true;
+        _category.ItemsSource = _categories.Select(c => c.FullName).ToList();
+        _category.SelectedIndex = Array.FindIndex(_categories, c => c.Id == Prefs.ReportsCategory);
+        _filling = false;
+        if (_category.SelectedIndex < 0)
         {
-            var accounts = File.Accounts();
-            _picked.IntersectWith(accounts.Select(a => a.Id));
-            AccountsMenu(accounts);
-            _categories = [.. File.Categories("", CategoryFilter.All).Where(c => c.Kind != "transfer")];
-            _filling = true;
-            _category.ItemsSource = _categories.Select(c => c.FullName).ToList();
-            _category.SelectedIndex = Array.FindIndex(_categories, c => c.Id == Prefs.ReportsCategory);
-            _filling = false;
-            if (_category.SelectedIndex < 0)
-            {
-                Show([], "", "", Empty("", "Choose a category", "Pick a category at the top to list its entries and totals."));
-                return;
-            }
-            var range = Range();
-            var report = File.CategoryReport(Prefs.ReportsCategory, range.From, range.To, [.. _picked]);
-            var title = report.Name + Dates.TitleEnd;
-            if (report.Groups.Length == 0)
-            {
-                Show([], title, "", Empty("", "No entries", $"Nothing in {report.Name} for {Dates.InSentence}."));
-                return;
-            }
-            var names = accounts.Where(a => _picked.Contains(a.Id)).Select(a => a.Name).ToList();
-            Show(Reports.CategoryRows(report), title, Reports.Subtitle(range, names), csv: Reports.CategoryCsv(report), csvName: $"{report.Name} {Dates.Label}");
+            Show([], "", "", Empty("\uE8FD", "Choose a category", "Pick a category at the top to list its entries and totals."));
+            return;
         }
-        catch (LedgerException e) { Failed(e); }
-    }
-
-    /// All accounts, or a tick per account; closed ones are listed too, as Quicken's All Accounts counts them.
-    void AccountsMenu(Account[] accounts)
-    {
-        var picked = _picked.Count == 0 ? "All accounts"
-            : _picked.Count == 1 ? accounts.First(a => _picked.Contains(a.Id)).Name
-            : Format.Count(_picked.Count, "account", "accounts");
-        _accounts.Content = new TextBlock { Text = picked, TextTrimming = TextTrimming.CharacterEllipsis };
-        var menu = (MenuFlyout)_accounts.Flyout;
-        menu.Items.Clear();
-        var all = new ToggleMenuFlyoutItem { Text = "All accounts", IsChecked = _picked.Count == 0 };
-        all.Click += (_, _) => { _picked.Clear(); Reload(); };
-        menu.Items.Add(all);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        foreach (var a in accounts)
+        var range = Range();
+        var report = File.CategoryReport(Prefs.ReportsCategory, range.From, range.To, Picked);
+        var title = report.Name + Dates.TitleEnd;
+        if (report.Groups.Length == 0)
         {
-            var item = new ToggleMenuFlyoutItem { Text = Format.AccountName(a.Name, a.Closed), IsChecked = _picked.Contains(a.Id) };
-            item.Click += (_, _) => { if (!_picked.Remove(a.Id)) _picked.Add(a.Id); Reload(); };
-            menu.Items.Add(item);
+            Show([], title, "", Empty("\uE8FD", "No entries", $"Nothing in {report.Name} for {Dates.InSentence}."));
+            return;
         }
+        Show(Reports.CategoryRows(report), title, Reports.Subtitle(range, PickedNames(accounts)), csv: Reports.CategoryCsv(report), csvName: $"{report.Name} {Dates.Label}");
     }
 }
 
@@ -431,14 +462,10 @@ sealed partial class BalancesReportPage : ReportPage
         Reload();
     }
 
-    public override void Reload()
+    protected override void Load(Account[] accounts)
     {
-        try
-        {
-            var groups = Reports.BalanceGroups(File.Accounts(), id => File.BalanceAsOf(id, Format.Iso(_day)));
-            Show(Reports.BalanceRows(groups), Reports.Balances, $"As of {Format.Date(_day)}");
-        }
-        catch (LedgerException e) { Failed(e); }
+        var groups = Reports.BalanceGroups(accounts, id => File.BalanceAsOf(id, Format.Iso(_day)));
+        Show(Reports.BalanceRows(groups), Reports.Balances, $"As of {Format.Date(_day)}");
     }
 }
 
