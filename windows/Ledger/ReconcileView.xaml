@@ -39,7 +39,7 @@
         </Grid>
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" ColumnSpacing="24" Padding="16,0">
             <Grid RowDefinitions="Auto,*,Auto">
-                <TextBlock Text="Payments and checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
+                <TextBlock x:Name="PaymentsHead" Text="Payments and checks" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
                     <ListView x:Name="Payments" Style="{StaticResource RowList}" SelectionMode="Extended" ItemTemplate="{StaticResource TickTemplate}"
                               ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" PreviewKeyDown="List_PreviewKeyDown" />
@@ -53,7 +53,7 @@
             <!-- Faint line between the two lists (Dad, 2026-12-15). -->
             <Border Grid.Column="1" Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
             <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto">
-                <TextBlock Text="Deposits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
+                <TextBlock x:Name="DepositsHead" Text="Deposits" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
                 <Grid Grid.Row="1">
                     <ListView x:Name="Deposits" Style="{StaticResource RowList}" SelectionMode="Extended" ItemTemplate="{StaticResource TickTemplate}"
                               ItemContainerStyle="{StaticResource TickRow}" ContextRequested="List_ContextRequested" PreviewKeyDown="List_PreviewKeyDown" />

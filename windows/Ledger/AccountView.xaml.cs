@@ -54,6 +54,7 @@ public sealed partial class AccountView : UserControl
         Kind = account.Kind;
         Cols.ShowChk = Kind is AccountKind.Checking or AccountKind.Cash;
         InitializeComponent();
+        (PaymentHead.Text, DepositHead.Text) = (Amounts.Out, Amounts.In);
         Rows.Setup(List);
         List.ContainerContentChanging += HostEditRow;
         _file = file;
@@ -84,10 +85,13 @@ public sealed partial class AccountView : UserControl
         {
             var id = JumpTo;
             var edit = JumpToEdit;
-            (JumpTo, JumpToEdit) = (null, false);
-            Reload(id);
+            var keyboard = _wantsKeyboard;
+            (JumpTo, JumpToEdit, _wantsKeyboard) = (null, false, false);
+            Reload(id, focus: !keyboard);
             if (id is not null) List.SelectedItem = _items.OfType<ReadItem>().FirstOrDefault(i => i.Id == id);
             if (id is { } open && edit) BeginEdit(open);
+            // Once the rows are made, or there is none to take the keyboard.
+            if (keyboard) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => TakeKeyboard());
         };
     }
 
@@ -163,6 +167,32 @@ public sealed partial class AccountView : UserControl
         Reload(keep: (view.VerticalOffset, (List.SelectedItem as ReadItem)?.Id), focus: focus);
     }
 
+    /// Show deposits in green changed: the rows made so far take their colours again. The others get theirs when they are shown.
+    internal void Recolour()
+    {
+        if (List.ItemsPanelRoot is not { } panel) return;
+        foreach (var row in panel.Children.OfType<ListViewItem>())
+        {
+            if (row is not { Content: ReadItem item, ContentTemplateRoot: Panel { Children: [Panel cells] } }) continue;
+            foreach (var cell in cells.Children.OfType<TextBlock>())
+                if (cell.Tag is "Clr") cell.Style = item.ClrStyle;
+                else if (cell.Tag is "Deposit") cell.Style = item.DepositStyle;
+        }
+    }
+
+    /// After any change to the file: the open entry's Clr follows it at once, before the register is read again, which waits
+    /// while something is typed.
+    internal void FollowClr()
+    {
+        if (_edit is not { IsNew: false } edit) return;
+        Cleared now;
+        try { now = _file.Transaction(edit.Id).Cleared; }
+        catch (LedgerException) { return; } // deleted meanwhile
+        edit.Row.FollowClr(now);
+        // Esc puts this line back.
+        if (Array.FindIndex(_rows, r => r.Id == edit.Id) is var i and >= 0) _rows[i] = _rows[i] with { Cleared = now };
+    }
+
     /// Reads the register again. Scrolls to `showId` if given, otherwise to the blank new row at the bottom; `keep` instead
     /// goes back to a scroll position, with an entry selected.
     public void Reload(long? showId = null, (double Offset, long? Selected)? keep = null, bool focus = true)
@@ -195,8 +225,12 @@ public sealed partial class AccountView : UserControl
         var f = _filter = FilterBox.Text.Trim();
         var shown = f.Length == 0 ? _rows : _rows.Where(r => Matches(r, f));
         _items = new ObservableCollection<object>(shown.Select(Read));
-        _edit = null;
         List.ItemsSource = _items;
+        // A search that matches nothing says so, as the Manage pages do (and the Mac).
+        if (f.Length > 0 && _items.Count == 0) NoMatch.NoResults(f);
+        else NoMatch.Hide();
+        _edit?.Drop();
+        _edit = null;
         AddNewRow(focus: showId is null && focusNewRow && keep is null);
         if (keep is { } k)
         {
@@ -216,7 +250,8 @@ public sealed partial class AccountView : UserControl
         new[] { t.Payee, t.Memo, t.ChkNo, t.Category, Format.Money(Math.Abs(t.AmountCents)) }
             .Any(s => s.Contains(f, StringComparison.OrdinalIgnoreCase));
 
-    static ReadItem Read(RegisterLine t) => new(t);
+    ReadItem Read(RegisterLine t) => new(t, Amounts);
+    AmountNames Amounts => AmountNames.Of(Kind);
 
     /// Typing searches once it pauses; clearing the box or putting text back shows the register at once.
     void FilterBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -282,6 +317,7 @@ public sealed partial class AccountView : UserControl
     {
         var row = MakeEditRow();
         row.DateBox.Text = Format.Date(LastNewDate ?? Format.Iso(Format.Today));
+        row.Opened();
         row.ChkBox.PlaceholderText = _nextCheck ?? "Chk #";
         _edit = new EditItem(row, EditItem.NewRow);
         _items.Add(_edit);
@@ -289,14 +325,14 @@ public sealed partial class AccountView : UserControl
     }
 
     /// Asks what to do with a changed edit row before it closes. True when it was saved, may be thrown away, or has no
-    /// changes; false to keep editing. A save reloads the register at `showId`.
-    internal async Task<bool> MayClose(long? showId = null)
+    /// changes; false to keep editing. A save reloads the register at `showId`; `focus` false: its new row doesn't take the cursor.
+    internal async Task<bool> MayClose(long? showId = null, bool focus = true)
     {
         if (_edit is not { } edit || !IsChanged) return true;
         var ask = new Dialog(XamlRoot, edit.IsNew ? "Save this new entry?" : "Save changes to this entry?", "Save") { SecondaryButtonText = "Don't Save" };
         return await ask.ShowAsync() switch
         {
-            ContentDialogResult.Primary => await Save(showId),
+            ContentDialogResult.Primary => await Save(showId, focus),
             ContentDialogResult.Secondary => true,
             _ => false,
         };
@@ -317,6 +353,29 @@ public sealed partial class AccountView : UserControl
 
     internal void FocusEdit() => _edit?.Row.FocusRow();
 
+    /// Set when the keyboard is asked for before the page has loaded.
+    bool _wantsKeyboard;
+
+    /// Puts the keyboard in the register (Enter in the accounts list, Esc from an open row): on `entry`, else the selected
+    /// entry, else the newest. An open row gets it instead, at its date (W6-27; the Mac's `RegisterState.takeKeyboard`).
+    internal void TakeKeyboard(long? entry = null)
+    {
+        if (!IsLoaded) { _wantsKeyboard = true; return; }
+        if (Found.Visibility == Visibility.Visible) return;
+        var entries = _items.OfType<ReadItem>();
+        // A blank new row is always there, so it isn't an open one. With no entries it is all there is.
+        if (_edit is { } open && !(open.IsNew && open.Row.IsBlank) || (entries.FirstOrDefault(i => i.Id == entry) ?? List.SelectedItem as ReadItem ?? entries.LastOrDefault()) is not { } target)
+        {
+            FocusEdit();
+            return;
+        }
+        List.SelectedItem = target;
+        List.ScrollIntoView(target);
+        List.UpdateLayout();
+        if (List.ContainerFromItem(target) is ListViewItem row) row.Focus(FocusState.Keyboard);
+        else List.Focus(FocusState.Keyboard);
+    }
+
     /// Opens a saved entry for editing in place. The row being edited closes first; a blank new row is dropped.
     async void BeginEdit(long id)
     {
@@ -333,6 +392,7 @@ public sealed partial class AccountView : UserControl
         catch (LedgerException e) { _ = Dialogs.Error(XamlRoot, "Couldn't open this entry", e); return; }
         if (_edit is { IsNew: false }) _items[_items.IndexOf(_edit)] = Read(_rows.First(r => r.Id == _edit.Id));
         else if (_edit is not null) { _items.Remove(_edit); index = _items.IndexOf(_items.OfType<ReadItem>().First(i => i.Id == id)); }
+        _edit?.Drop();
         var row = MakeEditRow();
         row.DateBox.Text = Format.Date(t.Date);
         row.ChkBox.Text = t.ChkNo;
@@ -343,6 +403,7 @@ public sealed partial class AccountView : UserControl
         row.CategoryBox.Text = line.Category;
         row.MemoBox.Text = t.Memo;
         if (t.Splits.Length > 1) row.KeptSplits = t.Splits.Select(s => new SplitInput(s.CategoryId, s.TransferAccountId, s.AmountCents, s.Memo)).ToArray();
+        else row.LineMemo = t.Splits.FirstOrDefault()?.Memo ?? "";
         row.Filled();
         _edit = new EditItem(row, id);
         _items[index] = _edit;
@@ -350,21 +411,38 @@ public sealed partial class AccountView : UserControl
         FocusWhenLoaded(row);
     }
 
-    /// Esc: an entry goes back to plain text; the new row is emptied. Asks first if that would lose something.
+    /// Esc: an entry goes back to plain text; the new row is emptied. Asks first if that would lose something. The keyboard
+    /// goes to the entry in the register; from a new one, to it if it was saved, else to the newest (W6-27).
     async void CancelEdit()
     {
-        if (_edit is not { } open || !await MayClose() || _edit != open) return; // another row now: it was saved
-        if (_edit.IsNew) { Show(); return; }
-        var index = _items.IndexOf(_edit);
-        _items[index] = Read(_rows.First(r => r.Id == _edit.Id));
-        _edit = null;
-        AddNewRow(focus: false);
-        List.SelectedIndex = index;
+        if (_edit is not { } open) return;
+        long? entry = open.IsNew ? null : open.Id;
+        var before = _rows;
+        if (!await MayClose(entry, focus: false)) return;
+        if (_edit != open) entry ??= _rows.ExceptBy(before.Select(r => r.Id), r => r.Id).FirstOrDefault()?.Id; // another row now: it was saved
+        else if (open.IsNew) Show(focusNewRow: false);
+        else
+        {
+            _items[_items.IndexOf(open)] = Read(_rows.First(r => r.Id == open.Id));
+            open.Drop();
+            _edit = null;
+            AddNewRow(focus: false);
+        }
+        TakeKeyboard(entry);
+    }
+
+    /// Only when a deleted entry is what Undo would bring back.
+    void UndoDelete()
+    {
+        try { if (_file.UndoLabel() != Entries.DeletedEntry) return; }
+        catch (LedgerException) { return; }
+        _undo();
     }
 
     EditRow MakeEditRow()
     {
-        var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, Undo = _undo };
+        var row = new EditRow { Save = async () => await Save(), Cancel = CancelEdit, UndoDelete = UndoDelete };
+        row.NameAmounts(Amounts);
         row.Split = () => OpenSplit(row);
         row.PayeeBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) row.PayeeHighlighted = false; };
         Typeahead.Add(row.PayeeBox, q => q.Trim().Length == 0 ? null : Typeahead.Suggest(_file.Payees(q).Select(p => p.Name), q), leaving: name => row.PayeePick = name);
@@ -437,7 +515,7 @@ public sealed partial class AccountView : UserControl
     // ---- Saving ----
 
     /// True when the entry was saved. The register is then loaded again, at `showId` or the blank new row.
-    async Task<bool> Save(long? showId = null)
+    async Task<bool> Save(long? showId = null, bool focus = true)
     {
         if (_edit is not { } edit) return false;
         var row = edit.Row;
@@ -461,7 +539,7 @@ public sealed partial class AccountView : UserControl
         // midnight they start on the new day (Chris, 2026-12-04).
         if (edit.IsNew) LastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
         _sidebarChanged();
-        Reload(showId); // and a new blank row, cursor in Date
+        Reload(showId, focus: focus); // and a new blank row, cursor in Date
         return true;
     }
 
@@ -469,8 +547,8 @@ public sealed partial class AccountView : UserControl
     TxnInput? Input(EditRow row, Action<string, Control?> show)
     {
         var typed = new Entries.Typed(row.DateBox.Text, row.ChkBox.Text, row.PayeeBox.Text, row.PaymentBox.Text, row.DepositBox.Text,
-            row.CategoryBox.Text, row.MemoBox.Text, row.Cleared);
-        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Format.Today, out var problem) is { } input) return input;
+            row.CategoryBox.Text, row.MemoBox.Text, row.Cleared, row.LineMemoToSave);
+        if (Entries.Input(AccountId, typed, row.KeptSplits, _names!, Amounts, Format.Today, out var problem) is { } input) return input;
         var (text, where) = problem!.Value;
         show(text, where switch
         {
@@ -493,7 +571,7 @@ public sealed partial class AccountView : UserControl
             {
                 if (!await Dialogs.Reconciled(XamlRoot)) return false;
             }
-            catch (LedgerException.Invalid e) when (refused is not null) { refused(e.Message); return false; }
+            catch (LedgerException.Invalid e) when (refused is not null) { refused(Format.Message(e)); return false; }
             catch (LedgerException e) { await Dialogs.Error(XamlRoot, failed, e); return false; }
         }
     }
@@ -514,6 +592,7 @@ public sealed partial class AccountView : UserControl
         if (lines.Length == 1)
         {
             row.KeptSplits = null;
+            row.LineMemo = lines[0].Memo;
             row.CategoryBox.Text = _names.Of(lines[0].CategoryId, lines[0].TransferAccountId);
         }
         else row.KeptSplits = lines;
@@ -568,6 +647,8 @@ public sealed partial class AccountView : UserControl
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: ReadItem r }) { e.Handled = true; BeginEdit(r.Id); }
+        // The arrow keys can stop on the row being edited, the blank new one too: Enter goes in at its date.
+        else if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem { Content: EditItem open }) { e.Handled = true; open.Row.FocusRow(); }
         // On a selected row only: in a field, Delete deletes text (N18).
         else if (e.Key == VirtualKey.Delete && e.OriginalSource is ListViewItem { Content: ReadItem d } && Line(d.Id) is { } line) { e.Handled = true; DeleteEntry(line); }
         // On a selected row the list pages by itself and takes the selection along.

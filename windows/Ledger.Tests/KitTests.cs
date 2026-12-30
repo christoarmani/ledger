@@ -123,6 +123,44 @@ public class FormatTests
     }
 }
 
+[Collection("Format.DateStyle")]
+public class MessageTests
+{
+    /// The core's date follows Settings > Date format; nothing else in a message changes (W6-43).
+    [Theory]
+    [InlineData(DateStyle.Short, "12/8/2026")]
+    [InlineData(DateStyle.Padded, "12/08/2026")]
+    [InlineData(DateStyle.YearFirst, "2026/12/08")]
+    public void TheEntrysDateIsShownAsChosen(DateStyle style, string shown)
+    {
+        Format.DateStyle = style;
+        try
+        {
+            Assert.Equal($"Delete it in Checking (entry dated {shown}) first.", Format.Message("Delete it in Checking (entry dated 2026-12-08) first."));
+            foreach (var other in new[] { "Backup of 2026-12-08 failed.", "(entry dated 2026-13-45)", "" }) Assert.Equal(other, Format.Message(other));
+        }
+        finally { Format.DateStyle = DateStyle.Short; }
+    }
+}
+
+public class NewFileTests
+{
+    [Fact]
+    public void TheFirstFreeName()
+    {
+        var folder = Directory.CreateTempSubdirectory("ledger-names").FullName;
+        try
+        {
+            Assert.Equal("Sam", NewFile.FreeName("Sam", folder));
+            File.WriteAllText(Path.Combine(folder, "Sam.ldg"), "");
+            Assert.Equal("Sam 2", NewFile.FreeName("Sam", folder));
+            File.WriteAllText(Path.Combine(folder, "Sam 2.ldg"), "");
+            Assert.Equal("Sam 3", NewFile.FreeName("Sam", folder));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}
+
 public class SyncedFolderTests
 {
     static readonly (string, string)[] Roots = [("OneDrive", @"C:\Users\sam\OneDrive"), ("Dropbox", @"D:\Dropbox\")];
@@ -174,16 +212,24 @@ public class PrefsTests
         var path = Path.Combine(Path.GetTempPath(), $"ledger-prefs-{Guid.NewGuid()}.json");
         try
         {
-            new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
-                Window = new WindowPlace(-1910, 20, 1500, 900, true) }.Save(path);
+            new Prefs { LastFile = @"C:\x\Sam.ldg", TextSize = TextSize.Large, DateStyle = DateStyle.YearFirst, Appearance = Appearance.Dark, CheckForUpdates = false, ShowClosedAccounts = true, ShowEndingBalance = false, ShowReconciledDates = false,
+                Window = new WindowPlace(-1910, 20, 1500, 900, true), ReportMenus = { ["transactions.dates"] = "AllDates" }, ReportsFrom = "2026-01-01" }.Save(path);
             var p = Prefs.Load(path);
+            Assert.Equal(("AllDates", "2026-01-01", null), (p.ReportMenus["transactions.dates"], p.ReportsFrom, p.ReportsTo)); // the reports' menus (W7-5)
             Assert.Equal(new WindowPlace(-1910, 20, 1500, 900, true), p.Window);
             Assert.Equal((@"C:\x\Sam.ldg", TextSize.Large, true, false, false), (p.LastFile, p.TextSize, p.ShowClosedAccounts, p.ShowEndingBalance, p.ShowReconciledDates));
             Assert.Equal(DateStyle.YearFirst, p.DateStyle);
+            Assert.Equal((Appearance.Dark, false), (p.Appearance, p.CheckForUpdates));
             File.WriteAllText(path, "{}"); // saved before the setting existed
             Assert.Equal(DateStyle.Short, Prefs.Load(path).DateStyle);
+            Assert.Equal(Appearance.System, Prefs.Load(path).Appearance); // follows Windows until one is chosen
             Assert.True(Prefs.Load(path).ShowEndingBalance);
             Assert.True(Prefs.Load(path).ShowReconciledDates);
+            Assert.True(Prefs.Load(path).CheckForUpdates);
+            Assert.False(Prefs.Load(path).CalendarButtons); // off until asked for
+            File.WriteAllText(path, """{ "CalendarButtons": true }"""); // from when they started on: they stay
+            Assert.True(Prefs.Load(path).CalendarButtons);
+            File.WriteAllText(path, "{}");
             Assert.Null(Prefs.Load(path).Window); // the first time: 1200 × 800
             File.WriteAllText(path, "{ not json");
             Assert.Null(Prefs.Load(path).LastFile);
@@ -325,6 +371,24 @@ public class CoreTests
             Assert.Equal("Date,Account,Chk #,Payee,Category,Memo,Amount,Clr", lines[0]);
             Assert.Equal((int)rows, lines.Length - 1);
             Assert.All(lines[1..], l => Assert.Contains(",Wallet,", l));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    /// W6-13, W6-26: what the check window lists: an amount that can't be read, and dates read as long ago (W6-23).
+    [Fact]
+    public void ImportWarnings()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            var qif = Path.Combine(dir, "Warnings.qif");
+            File.WriteAllText(qif, "!Account\nNChecking\nTBank\n^\n!Type:Bank\nD12/1'26\nT-5.00\nPCorner Market\n^\nD12/2'26\nT12x.50\nPPizza Place\n^\nD12/15/26\nT-1.00\nPNew Shop\n^\n");
+            var r = LedgerCoreMethods.ImportQif(qif, Path.Combine(dir, "New.ldg"), null, "2026-12-02");
+            using var f = r.File;
+            Assert.Equal(["Line 11: The amount “12x.50” can’t be read, so it was entered as 0.",
+                "1 entry is dated before 1946. A date like 12/15/26 is read as 1926, as Quicken writes it."], r.Report.Warnings);
+            Assert.Equal(-600L, r.Report.Accounts.Single().EndingBalanceCents);
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -534,6 +598,33 @@ public class CoreTests
         var one = group with { Lines = lines[..1] };
         Assert.Null(Entries.MissedEntries(one, "2026-12-04"));
         Assert.Equal(2u, Entries.MissedEntries(one with { NextDue = "2026-11-04" }, "2026-12-04"));
+    }
+
+    /// W6-16: more than a year to catch up is asked about first, with the count; up to a year, or a paused schedule, isn't.
+    [Fact]
+    public void LongCatchUpAsks()
+    {
+        var dir = Directory.CreateTempSubdirectory("ledger-test-").FullName;
+        try
+        {
+            using var f = LedgerFile.Create(Path.Combine(dir, "Test.ldg"));
+            var chk = f.CreateAccount("Checking", AccountKind.Checking);
+            var rent = new ScheduleInput("Rent", "bill", Frequency.Monthly, 4, "2026-12-04", true, [new ScheduleLine(chk, "Rent", "", "", [new SplitInput(null, null, -1000, "")])]);
+            var id = f.CreateSchedule(rent);
+
+            Assert.Equal(0ul, f.LongCatchUp("2026-12-29")); // four weeks late, one entry
+            Assert.Equal(0ul, f.LongCatchUp("2027-12-04"));
+            var n = f.LongCatchUp("2028-12-04");
+            Assert.Equal(25ul, n);
+            Assert.Equal(n, Entries.MissedEntries(rent, "2028-12-04")); // what Save asks about, so it isn't asked again
+            Assert.Equal(("Enter 25 scheduled entries?", "Your computer’s date is December 4, 2028. If that’s wrong, correct it first and open Ledger again."),
+                Entries.LongCatchUpQuestion(n, new DateOnly(2028, 12, 4)));
+            Assert.Empty(f.RegisterLines(chk)); // asking enters nothing
+
+            f.EditSchedule(id, rent with { Active = false });
+            Assert.Equal(0ul, f.LongCatchUp("2028-12-04"));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     /// Step 5: a monthly group of 13 transfers, entered and caught up, in This Month and in both registers.

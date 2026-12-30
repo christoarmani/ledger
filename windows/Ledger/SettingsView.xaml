@@ -46,6 +46,13 @@
                 <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" />
 
                 <TextBlock Text="Display" Style="{StaticResource GroupHeading}" />
+                <local:SettingsRow Glyph="&#xE793;" Title="Appearance">
+                    <ComboBox x:Name="AppearanceBox" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Appearance_Changed" AutomationProperties.Name="Appearance">
+                        <x:String>System</x:String>
+                        <x:String>Light</x:String>
+                        <x:String>Dark</x:String>
+                    </ComboBox>
+                </local:SettingsRow>
                 <local:SettingsRow Glyph="&#xE8E9;" Title="Text size" Description="In the register and lists">
                     <ComboBox x:Name="SizeBox" MinWidth="160" VerticalAlignment="Center" SelectionChanged="Size_Changed" AutomationProperties.Name="Text size">
                         <x:String>Small</x:String>
@@ -147,6 +154,12 @@
                 <local:SettingsRow x:Name="VersionRow" Glyph="&#xE946;" Title="Ledger for Windows" />
                 <local:SettingsRow x:Name="UpdateRow" Glyph="&#xE72C;" Title="Check for updates">
                     <Button x:Name="UpdateButton" MinWidth="120" Click="Update_Click" />
+                </local:SettingsRow>
+                <local:SettingsRow Glyph="&#xE895;" Title="Check for updates automatically">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind OnOff(AutoUpdateSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="AutoUpdateSwitch" Style="{StaticResource BareSwitch}" Toggled="AutoUpdate_Toggled" AutomationProperties.Name="Check for updates automatically" />
+                    </StackPanel>
                 </local:SettingsRow>
             </StackPanel>
         </Grid>

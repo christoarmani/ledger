@@ -17,8 +17,8 @@
                     <TextBlock Grid.Column="2" Text="{x:Bind Payee}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="3" Text="{x:Bind Payment}" TextAlignment="Right" />
                     <!-- Clicking Clr opens Uncleared / Cleared / Reconciled. -->
-                    <TextBlock Grid.Column="4" Text="{x:Bind Clr}" Style="{x:Bind ClrStyle}" TextAlignment="Center" Tapped="Clr_Tapped" />
-                    <TextBlock Grid.Column="5" Text="{x:Bind Deposit}" Style="{x:Bind DepositStyle}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="4" Text="{x:Bind Clr}" Tag="Clr" Style="{x:Bind ClrStyle}" TextAlignment="Center" Tapped="Clr_Tapped" />
+                    <TextBlock Grid.Column="5" Text="{x:Bind Deposit}" Tag="Deposit" Style="{x:Bind DepositStyle}" TextAlignment="Right" />
                     <TextBlock Grid.Column="6" Text="{x:Bind Balance}" TextAlignment="Right" Style="{x:Bind BalanceStyle}" />
                     <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -73,9 +73,9 @@
                 <TextBlock Text="Date" TextAlignment="Right" Margin="{x:Bind local:Cols.DateText}" />
                 <TextBlock Grid.Column="1" Text="Chk #" Visibility="{x:Bind local:Cols.ChkVisibility}" />
                 <TextBlock Grid.Column="2" Text="Payee" />
-                <TextBlock Grid.Column="3" Text="Payment" TextAlignment="Right" />
+                <TextBlock x:Name="PaymentHead" Grid.Column="3" TextAlignment="Right" />
                 <TextBlock Grid.Column="4" Text="Clr" TextAlignment="Center" />
-                <TextBlock Grid.Column="5" Text="Deposit" TextAlignment="Right" />
+                <TextBlock x:Name="DepositHead" Grid.Column="5" TextAlignment="Right" />
                 <TextBlock Grid.Column="6" Text="Balance" TextAlignment="Right" />
             </Grid>
             <Grid Grid.Row="1">
@@ -89,6 +89,8 @@
                     PreviewKeyDown="List_PreviewKeyDown"
                     DoubleTapped="List_DoubleTapped"
                     ContextRequested="List_ContextRequested" />
+                <!-- Under the blank new entry, which stays. -->
+                <local:EmptyState x:Name="NoMatch" IsHitTestVisible="False" />
             </Grid>
             <!-- Settings → Show ending balance -->
             <Border x:Name="BalanceBar" Grid.Row="2" Style="{StaticResource PageFooter}">

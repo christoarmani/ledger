@@ -1,4 +1,5 @@
 using LedgerKit;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,6 +16,9 @@ abstract class ExtraWindow : Window
     protected readonly TitleBar Bar;
     /// Ledger's icon, for the taskbar and for a title bar, which draws none unless given one.
     internal static readonly string Icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Ledger.ico");
+    /// The main window's own copy of it, which the other windows share: a window that loads the file keeps its copy, three
+    /// graphics handles, after it closes.
+    internal static IconId SharedIcon;
     internal static ImageIconSource IconSource() => new() { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Icon)) };
     protected static Prefs Prefs => App.Current!.Prefs;
 
@@ -22,8 +26,7 @@ abstract class ExtraWindow : Window
     {
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        AppWindow.SetIcon(Icon);
+        AppWindow.SetIcon(SharedIcon);
         Bar = new TitleBar { IconSource = IconSource() };
         SetTitle(title);
     }
@@ -41,12 +44,20 @@ abstract class ExtraWindow : Window
         root.KeyboardAccelerators.Add(ctrlZ);
         Content = root;
         SetTitleBar(Bar);
+        Look.Apply(this);
 
         var place = new WindowPlacer(AppWindow, saved, new Windows.Graphics.SizeInt32((int)(first.W * scale), (int)(first.H * scale)));
         if (AppWindow.Presenter is OverlappedPresenter o) { o.PreferredMinimumWidth = (int)(least.W * scale); o.PreferredMinimumHeight = (int)(least.H * scale); }
-        // An open dialog here would never answer if the window went, and every later dialog would be refused.
+        // An open dialog here would never answer if the window went. Close() doesn't come here, so Closed forgets the dialog.
         AppWindow.Closing += (_, e) => e.Cancel = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot).Any(p => p.Child is ContentDialog) || !MayClose();
-        Closed += (_, _) => { save(place.Place); Prefs.Save(); };
+        this.WhenClosed(() =>
+        {
+            Dialog.WindowClosed(root.XamlRoot);
+            save(place.Place);
+            Prefs.Save();
+            // The title bar is left as it is. Resetting it here gave back about 30 graphics handles a window, but Ledger then
+            // crashed as it closed and the bar flashed white (PC check, crash on close).
+        });
     }
 
     /// The close button, Alt+F4 or the taskbar, with no dialog open: false keeps the window. Close() itself doesn't ask.

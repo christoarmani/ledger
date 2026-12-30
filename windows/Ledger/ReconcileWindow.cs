@@ -46,6 +46,10 @@ sealed partial class ReconcileWindow : ExtraWindow
     }
 
     internal long AccountId => _accountId;
+    internal bool AllTicked => (_page.Content as ReconcileView)?.AllTicked == true;
+
+    /// The main window's Account menu: the button of that name.
+    internal void Press(string button) => (_page.Content as ReconcileView)?.Press(button);
 
     void SetName(string name)
     {

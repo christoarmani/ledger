@@ -46,6 +46,7 @@ public sealed partial class SettingsView : UserControl, IFilePage
     {
         var prefs = App.Current!.Prefs;
         _loading = true;
+        AppearanceBox.SelectedIndex = (int)prefs.Appearance;
         SizeBox.SelectedIndex = (int)prefs.TextSize;
         DateBox.SelectedIndex = (int)prefs.DateStyle;
         SidebarBox.SelectedIndex = (int)prefs.SidebarWidth;
@@ -54,14 +55,16 @@ public sealed partial class SettingsView : UserControl, IFilePage
         CalendarSwitch.IsOn = prefs.CalendarButtons;
         ReconciledSwitch.IsOn = prefs.ShowReconciledDates;
         ClosedSwitch.IsOn = prefs.ShowClosedAccounts;
+        AutoUpdateSwitch.IsOn = prefs.CheckForUpdates;
         _loading = false;
     }
 
+    void Appearance_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetAppearance((Appearance)AppearanceBox.SelectedIndex); }
     void Size_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetTextSize((TextSize)SizeBox.SelectedIndex); }
     void Date_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetDateStyle((DateStyle)DateBox.SelectedIndex); }
     void Sidebar_Changed(object sender, SelectionChangedEventArgs e) { if (!_loading) _window.SetSidebarWidth((SidebarWidth)SidebarBox.SelectedIndex); }
     void Balance_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowBalance(BalanceSwitch.IsOn); }
-    void Green_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetRegisterLook(green: GreenSwitch.IsOn); }
+    void Green_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetGreenDeposits(GreenSwitch.IsOn); }
     void Calendar_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetCalendarButtons(CalendarSwitch.IsOn); }
     void Reconciled_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowReconciled(ReconciledSwitch.IsOn); }
     void Closed_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetShowClosed(ClosedSwitch.IsOn); }
@@ -105,8 +108,11 @@ public sealed partial class SettingsView : UserControl, IFilePage
         UpdateButton.Content = ready ? "Restart Now" : "Check for Updates";
         if (UpdateRow.Description == text) return;
         UpdateRow.Description = text;
+        if (text.Length == 0) return; // the line is hidden, so there is nothing to announce
         FrameworkElementAutomationPeer.CreatePeerForElement(UpdateRow.DescriptionText).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
+
+    void AutoUpdate_Toggled(object sender, RoutedEventArgs e) { if (!_loading) _window.SetCheckForUpdates(AutoUpdateSwitch.IsOn); }
 
     async void Update_Click(object sender, RoutedEventArgs e)
     {
@@ -167,9 +173,24 @@ public sealed partial class SettingsView : UserControl, IFilePage
         else Reload();
     }
 
+    /// A folder that already has another ledger's backups under this file's name is refused (Chris, 2026-12-22): the two would
+    /// replace each other. Asked off the screen thread, since a network drive can be slow to answer.
     /// A newly set folder gets today's backup at once, even if another folder had it already, so a problem shows now.
     async void SetFolder(string? folder)
     {
+        if (folder is not null)
+        {
+            var (asked, taken) = (_file, false);
+            try { taken = await Dialogs.Wait(XamlRoot, "Checking the folder…", () => asked.OtherLedgerIn(folder)); }
+            catch (LedgerException) { } // the backup below meets the same trouble, and Reload shows it
+            if (taken)
+            {
+                if (await Dialogs.Confirm(XamlRoot, $"This folder already has backups of another ledger called “{Path.GetFileNameWithoutExtension(_file.Path())}”.",
+                        "Choose a different folder so they don’t replace each other.", "Choose Another Folder…")) await ChooseFolder();
+                else Reload(); // the switch goes back too
+                return;
+            }
+        }
         try
         {
             _file.SetSetting("backup.folder", folder);

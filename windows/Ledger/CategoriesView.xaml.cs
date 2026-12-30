@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,7 +9,7 @@ using Windows.System;
 
 namespace Ledger;
 
-public sealed class CategoryItem
+public sealed partial class CategoryItem : INotifyPropertyChanged
 {
     public long Id { get; init; }
     /// The full name at the left edge (its parent isn't above it: searching, filtering, a hidden parent, or hidden itself).
@@ -18,8 +20,29 @@ public sealed class CategoryItem
     /// In the Hidden section.
     public bool Hidden { get; init; }
     public Visibility HiddenVisibility => Hidden ? Visibility.Visible : Visibility.Collapsed;
+    /// How far in it is, 0 at the left edge.
+    public int Level { get; init; }
+    /// It has subcategories under it here, to fold away or show; in a search's flat list none has.
+    public bool Folds { get; init; }
+    public bool Open
+    {
+        get;
+        set
+        {
+            field = value;
+            PropertyChanged?.Invoke(this, new(nameof(Chevron)));
+            PropertyChanged?.Invoke(this, new(nameof(ArrowName)));
+        }
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
+    /// Under Hidden's arrow at the left edge, and as tall as the row, whose padding is 8.
+    public Thickness ArrowMargin => new(Level * 20 - 4, -8, 0, -8);
+    public Visibility ArrowVisibility => Folds ? Visibility.Visible : Visibility.Collapsed;
+    /// Down when open, right when closed, as a section's.
+    public string Chevron => Open ? "\uE70D" : "\uE76C";
+    public string ArrowName => Open ? "Collapse" : "Expand";
     public Style? TextStyle => Hidden ? TextStyles.Secondary : null;
-    public override string ToString() => Rows.Spoken(Hidden ? $"{Name}, hidden" : Name, Type, Description);
+    public override string ToString() => Rows.Spoken(Hidden ? $"{Name}, hidden" : Name, Folds ? Open ? "expanded" : "collapsed" : "", Type, Description);
 }
 
 /// Wireframe 11, like CategoriesView in mac/Ledger/PayeesCategories.swift.
@@ -29,6 +52,11 @@ public sealed partial class CategoriesView : UserControl, IFilePage
     readonly Action _changed;
     /// Every category, whatever the search and filter.
     CategoryRow[] _all = [];
+    /// The categories whose subcategories show. Not kept: the outline starts folded, as on the Mac.
+    readonly HashSet<long> _open = [];
+    ObservableCollection<object> _items = [];
+    /// Every row of the outline, under open and folded categories alike.
+    List<CategoryItem> _outline = [];
 
     LedgerFile IFilePage.File => _file;
 
@@ -40,10 +68,13 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         _file = file;
         _changed = changed;
         Rows.Headings(Header);
+        Keys.Add(this, VirtualKey.F, () => SearchBox.Focus(FocusState.Keyboard));
         Loaded += (_, _) => Reload();
     }
 
-    CategoryRow? Selected => Row(List.SelectedItem);
+    internal void ToggleHidden() { if (Selected is { } c) Hide(c, !c.Hidden); }
+
+    internal CategoryRow? Selected => Row(List.SelectedItem);
     CategoryRow? Row(object? item) => item is CategoryItem i ? _all.FirstOrDefault(c => c.Id == i.Id) : null;
 
     /// Reads the list again, keeping the search, the filter and the selected category. Shown categories are an outline;
@@ -58,13 +89,14 @@ public sealed partial class CategoriesView : UserControl, IFilePage
             var search = SearchBox.Text.Trim();
             var filter = Filter.SelectedItem == IncomeTab ? CategoryFilter.Income : Filter.SelectedItem == ExpenseTab ? CategoryFilter.Expense : CategoryFilter.All;
             var rows = Read(search, filter);
-            var items = new List<object>(Outline([.. rows.Where(r => !r.Hidden)], flat: search.Length > 0));
+            _outline = Outline([.. rows.Where(r => !r.Hidden)], flat: search.Length > 0);
+            var items = _items = new(Unfolded(_outline));
             var hidden = rows.Where(r => r.Hidden).ToArray();
             if (hidden.Length > 0)
             {
                 var open = App.Current!.Prefs.HiddenCategoriesOpen;
                 items.Add(new SectionItem("\uED1A", "Hidden", hidden.Length, "category", "categories", open));
-                if (open) items.AddRange(hidden.Select(r => Item(r, 0, r.FullName)));
+                if (open) foreach (var r in hidden) items.Add(Item(r, 0, r.FullName, folds: false));
             }
             List.ItemsSource = items;
             ShowEmpty(items.Count == 0, search, filter);
@@ -92,7 +124,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
 
     /// Each category followed by its subcategories. One whose parent isn't listed (filtered out, or hidden) starts at the left
     /// by its full name.
-    static List<CategoryItem> Outline(CategoryRow[] rows, bool flat)
+    List<CategoryItem> Outline(CategoryRow[] rows, bool flat)
     {
         var shown = rows.Select(r => r.Id).ToHashSet();
         var children = rows.ToLookup(r => !flat && r.ParentId is { } p && shown.Contains(p) ? p : 0);
@@ -101,7 +133,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         {
             foreach (var r in children[parent])
             {
-                items.Add(Item(r, level, level == 0 ? r.FullName : r.Name));
+                items.Add(Item(r, level, level == 0 ? r.FullName : r.Name, folds: !flat && children[r.Id].Any()));
                 if (!flat) Add(r.Id, level + 1);
             }
         }
@@ -109,11 +141,58 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         return items;
     }
 
-    static CategoryItem Item(CategoryRow r, int level, string name) => new()
+    /// The rows to list: not those under a folded category.
+    static IEnumerable<CategoryItem> Unfolded(IEnumerable<CategoryItem> rows)
+    {
+        var folded = int.MaxValue; // the level of the folded category the rows are under
+        foreach (var r in rows)
+        {
+            if (r.Level > folded) continue;
+            folded = r.Folds && !r.Open ? r.Level : int.MaxValue;
+            yield return r;
+        }
+    }
+
+    /// Shows a category's subcategories or folds them away. Only their rows come and go, so the list keeps its place. A
+    /// selected row that is folded away leaves the selection on the category.
+    void Fold(CategoryItem item, bool open)
+    {
+        var at = _items.IndexOf(item);
+        if (at < 0 || !item.Folds || item.Open == open) return;
+        item.Open = open;
+        if (open)
+        {
+            _open.Add(item.Id);
+            var under = _outline.Skip(_outline.IndexOf(item) + 1).TakeWhile(r => r.Level > item.Level);
+            foreach (var r in Unfolded(under)) _items.Insert(++at, r);
+        }
+        else
+        {
+            _open.Remove(item.Id);
+            var count = _items.Skip(at + 1).TakeWhile(r => r is CategoryItem c && c.Level > item.Level).Count();
+            if (List.SelectedIndex > at && List.SelectedIndex <= at + count) List.SelectedItem = item;
+            for (; count > 0; count--) _items.RemoveAt(at + 1);
+        }
+        Rows.Restripe(List);
+    }
+
+    void Arrow_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is CategoryItem i) Fold(i, !i.Open);
+    }
+
+    /// Two quick clicks on the arrow don't edit the category.
+    void Arrow_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e) => e.Handled = true;
+
+    CategoryItem Item(CategoryRow r, int level, string name, bool folds) => new()
     {
         Id = r.Id,
         Name = name,
-        Indent = new Thickness(level * 20, 0, 0, 0),
+        // 20 for the arrows, so names line up under Hidden's.
+        Indent = new Thickness((level + 1) * 20, 0, 0, 0),
+        Level = level,
+        Folds = folds,
+        Open = _open.Contains(r.Id),
         Type = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(r.Kind),
         Description = r.Description,
         Hidden = r.Hidden,
@@ -148,7 +227,8 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         if ((e.OriginalSource as FrameworkElement)?.DataContext is CategoryItem i) Edit(Row(i));
     }
 
-    /// Enter edits; on the Hidden header Enter or Space opens or closes it, and Right and Left open and close it.
+    /// Enter edits; on the Hidden header Enter or Space opens or closes it, and Right and Left open and close it and
+    /// a category with subcategories.
     void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         switch (e.OriginalSource)
@@ -157,6 +237,10 @@ public sealed partial class CategoriesView : UserControl, IFilePage
                 || (e.Key == VirtualKey.Right && !s.Open) || (e.Key == VirtualKey.Left && s.Open):
                 e.Handled = true;
                 Toggle(!s.Open);
+                break;
+            case ListViewItem { Content: CategoryItem { Folds: true } i } when (e.Key == VirtualKey.Right && !i.Open) || (e.Key == VirtualKey.Left && i.Open):
+                e.Handled = true;
+                Fold(i, !i.Open);
                 break;
             case ListViewItem { Content: CategoryItem i } when e.Key == VirtualKey.Enter:
                 e.Handled = true;
@@ -175,7 +259,7 @@ public sealed partial class CategoriesView : UserControl, IFilePage
         var edit = new MenuFlyoutItem { Text = "Edit" };
         edit.Click += (_, _) => Edit(Row(item));
         var hide = new MenuFlyoutItem { Text = item.Hidden ? "Unhide" : "Hide" };
-        hide.Click += (_, _) => { if (Row(item) is { } c) Hide(c, !c.Hidden); };
+        hide.Click += (_, _) => ToggleHidden();
         var delete = new MenuFlyoutItem { Text = "Delete" };
         delete.Click += Delete_Click;
         var menu = new MenuFlyout { Items = { edit, hide, new MenuFlyoutSeparator(), delete } };

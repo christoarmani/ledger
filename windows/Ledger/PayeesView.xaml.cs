@@ -37,10 +37,13 @@ public sealed partial class PayeesView : UserControl, IFilePage
         _file = file;
         _changed = changed;
         Rows.Headings(Header);
+        Keys.Add(this, VirtualKey.F, () => SearchBox.Focus(FocusState.Keyboard));
         Loaded += (_, _) => Reload();
     }
 
-    Payee? Selected => List.SelectedItem is PayeeItem i ? _payees.FirstOrDefault(p => p.Id == i.Id) : null;
+    internal void MergeSelected() { if (Selected is { } p) Merge(p); }
+
+    internal Payee? Selected => List.SelectedItem is PayeeItem i ? _payees.FirstOrDefault(p => p.Id == i.Id) : null;
 
     /// Reads the list again, keeping the search and the selected payee.
     public void Reload()
@@ -107,7 +110,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
         var edit = new MenuFlyoutItem { Text = "Edit" };
         edit.Click += (_, _) => Edit(Selected);
         var merge = new MenuFlyoutItem { Text = "Merge/Rename" };
-        merge.Click += (_, _) => { if (Selected is { } p) Merge(p); };
+        merge.Click += (_, _) => MergeSelected();
         var delete = new MenuFlyoutItem { Text = "Delete" };
         delete.Click += Delete_Click;
         var menu = new MenuFlyout { Items = { edit, merge, delete } };
@@ -165,7 +168,7 @@ public sealed partial class PayeesView : UserControl, IFilePage
                 if (names.Parse(category.Text, out var problem) is not { } ids) return problem;
                 to = ids;
             }
-            // The core drops the split mark on any edit, so an unchanged payee is left alone.
+            // Nothing changed, nothing saved: a save would be an Undo step that undoes nothing.
             if (cents != payee.AmountCents || to != (payee.CategoryId, payee.TransferAccountId)) _file.EditPayee(payee.Id, cents, to.Category, to.Transfer);
             foreach (var n in removed) _file.RemoveBankName(n);
             return null;

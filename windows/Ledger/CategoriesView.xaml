@@ -17,6 +17,11 @@
                     <FontIcon Glyph="&#xED1A;" FontSize="14" Visibility="{x:Bind HiddenVisibility}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                     <TextBlock Text="{x:Bind Name}" Style="{x:Bind TextStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </StackPanel>
+                <!-- In the room to the left of the name (Indent). Right and Left on the row do the same, so it is no tab stop. -->
+                <Button Width="20" Margin="{x:Bind ArrowMargin}" Padding="0" VerticalAlignment="Stretch" Background="Transparent" BorderThickness="0" IsTabStop="False"
+                        Visibility="{x:Bind ArrowVisibility}" AutomationProperties.Name="{x:Bind ArrowName, Mode=OneWay}" Click="Arrow_Click" DoubleTapped="Arrow_DoubleTapped">
+                    <FontIcon Glyph="{x:Bind Chevron, Mode=OneWay}" FontSize="12" />
+                </Button>
                 <TextBlock Grid.Column="1" Text="{x:Bind Type}" Style="{x:Bind TextStyle}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="{x:Bind Description}" Style="{x:Bind TextStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </Grid>
@@ -54,7 +59,7 @@
                 <ColumnDefinition Width="{x:Bind local:Cols.Amount}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Name" />
+            <TextBlock Text="Name" Margin="20,0,0,0" />
             <TextBlock Grid.Column="1" Text="Type" />
             <TextBlock Grid.Column="2" Text="Description" />
         </Grid>

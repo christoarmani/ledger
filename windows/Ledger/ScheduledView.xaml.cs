@@ -318,7 +318,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         try
         {
             File.EditSchedule(s.Id, input);
-            if (active) File.RunDueSchedules(today);
+            if (active) await Dialogs.EnterDueSchedules(XamlRoot, File, Format.Today, Entries.MissedEntries(input, today) ?? 0);
         }
         catch (LedgerException e) { await Dialogs.Error(XamlRoot, active ? $"Couldn't resume “{s.Input.Name}”" : $"Couldn't pause “{s.Input.Name}”", e); }
         _changed();
@@ -339,8 +339,7 @@ public sealed partial class ScheduledView : UserControl, IFilePage
         if (!editor.Saved && !editor.Deleted) return;
         // A schedule due today or earlier is entered right away, as it would be at the next launch. Not after a delete, which
         // must stay the latest change for Undo.
-        try { if (editor.Saved) File.RunDueSchedules(Format.Iso(Format.Today)); }
-        catch (LedgerException e) { await Dialogs.Error(XamlRoot, "Couldn't enter the due schedules", e); }
+        if (editor.Saved) await Dialogs.EnterDueSchedules(XamlRoot, File, Format.Today, editor.Confirmed);
         _changed();
         Reload();
         if (editor.Deleted) ShowDeleted(schedule!.Input.Name);
