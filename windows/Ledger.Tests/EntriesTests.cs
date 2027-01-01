@@ -57,6 +57,18 @@ public class EntriesTests
         Assert.Equal(("There's no account named [Visa].", Entries.Field.Category), Input(Row(payment: "1", category: "[Visa]")).Problem);
     }
 
+    /// Saving offers to create a category nobody has, but not for a transfer, a split entry or a subcategory.
+    [Fact]
+    public void AnUnknownCategoryCanBeCreated()
+    {
+        Assert.Equal("Fuel", Entries.UnknownCategory(" Fuel ", null, Names));
+        Assert.Null(Entries.UnknownCategory("[Visa]", null, Names));
+        Assert.Null(Entries.UnknownCategory("--Split--", [new(1, null, -500, "a"), new(3, null, -700, "b")], Names));
+        Assert.Null(Entries.UnknownCategory("Food:Fuel", null, Names));
+        Assert.Null(Entries.UnknownCategory("salary", null, Names)); // there is one
+        Assert.Null(Entries.UnknownCategory("", null, Names));
+    }
+
     /// The memo typed on a one-line split, or a Quicken line's own memo: kept by any other change, replaced by a new Memo.
     [Fact]
     public void TheOneLinesMemoIsKept()

@@ -528,7 +528,14 @@ public sealed partial class AccountView : UserControl
             List.UpdateLayout();
             List.ScrollIntoView(edit);
         }
-        if (Input(row, Problem) is not { } input) return false;
+        (string Text, Control? Box) wrong = ("", null);
+        if (Input(row, (text, box) => wrong = (text, box)) is not { } input)
+        {
+            if (wrong.Box == row.CategoryBox && Entries.UnknownCategory(row.CategoryBox.Text, row.KeptSplits, _names!) is { } name &&
+                await CreateCategory(row, name)) return await Save(showId, focus);
+            Problem(wrong.Text, wrong.Box);
+            return false;
+        }
         var saved = await Attempt("Couldn't save this entry", allow =>
         {
             if (edit.IsNew) _file.AddTransaction(input);
@@ -540,6 +547,19 @@ public sealed partial class AccountView : UserControl
         if (edit.IsNew) LastNewDate = input.Date == Format.Iso(Format.Today) ? null : input.Date;
         _sidebarChanged();
         Reload(showId, focus: focus); // and a new blank row, cursor in Date
+        return true;
+    }
+
+    /// Asks whether to create the category typed on an entry that no category has. True when it was created.
+    async Task<bool> CreateCategory(EditRow row, string name)
+    {
+        var ask = new Dialog(XamlRoot, $"There's no category named “{name}”. Create it?", "Create Category");
+        if (await ask.ShowAsync() != ContentDialogResult.Primary) return false;
+        // Money in makes it an income category; Manage can change that.
+        var income = row.PaymentBox.Text.Trim().Length == 0 && row.DepositBox.Text.Trim().Length > 0;
+        if (!await Attempt($"Couldn't create “{name}”", _ => _file.CreateCategory(null, name, income, ""))) return false;
+        _names = new Names(_file);
+        _sidebarChanged();
         return true;
     }
 

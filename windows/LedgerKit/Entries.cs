@@ -71,6 +71,15 @@ internal static class Entries
         return null;
     }
 
+    /// The name in the Category box when no category has it and one could be made from it (not a transfer, a split or a
+    /// subcategory): saving offers to create it, so a new file's first entry isn't sent to Manage first (the Mac's
+    /// `RegisterState.unknownCategory`).
+    internal static string? UnknownCategory(string category, SplitInput[]? kept, Names names)
+    {
+        var name = category.Trim();
+        return kept is null && !name.StartsWith('[') && !name.Contains(':') && names.Parse(name, out _) is null ? name : null;
+    }
+
     /// A blank amount box is 0; text that isn't a number is null.
     static long? Amount(string s) => s.Trim().Length == 0 ? 0 : LedgerCoreMethods.ParseMoney(s);
 
