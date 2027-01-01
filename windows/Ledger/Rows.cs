@@ -9,7 +9,7 @@ namespace Ledger;
 static class Rows
 {
     /// The Clr menu, for a saved row and the row being edited alike: Uncleared / Cleared / Reconciled with a check on
-    /// `current`. Whoever calls `pick` asks first when leaving Reconciled.
+    /// `current`. Leaving Reconciled is asked about by `pick` on a saved row, and by Save on the row being edited.
     internal static MenuFlyout ClrMenu(uniffi.ledger_core.Cleared current, Action<uniffi.ledger_core.Cleared> pick)
     {
         var menu = new MenuFlyout();
@@ -57,7 +57,7 @@ static class Rows
 
     /// Text size and stripes for each list's rows (with the RowList style). A list has no border, so its
     /// BorderBrush holds the stripe brush, and a theme change reaches it.
-    /// Every change that moves rows gives the list a new ItemsSource, which prepares every row again.
+    /// Every change that moves rows gives the list a new ItemsSource, which prepares every row again, or calls Restripe.
     internal static void Setup(params ListView[] lists)
     {
         foreach (var list in lists)
@@ -69,11 +69,7 @@ static class Rows
                 e.ItemContainer.FontSize = Cols.FontSize;
                 Stripe(list, e.ItemContainer, e.ItemIndex);
             };
-            list.RegisterPropertyChangedCallback(Control.BorderBrushProperty, (_, _) =>
-            {
-                if (list.ItemsPanelRoot is not { } panel) return;
-                foreach (var row in panel.Children.OfType<ListViewItem>()) Stripe(list, row, list.IndexFromContainer(row));
-            });
+            list.RegisterPropertyChangedCallback(Control.BorderBrushProperty, (_, _) => Restripe(list));
             // The list's own clip lets a half-scrolled last row draw over the footer in a long register.
             list.Loaded += (_, _) => // Parent is null until then
             {
@@ -81,6 +77,15 @@ static class Rows
                 host.Clip ??= host.Compositor.CreateInsetClip();
             };
         }
+    }
+
+    /// After a theme change, or rows that came or went in place.
+    internal static void Restripe(ListView list)
+    {
+        if (list.ItemsPanelRoot is not { } panel) return;
+        list.UpdateLayout();
+        foreach (var row in panel.Children.OfType<ListViewItem>())
+            if (list.IndexFromContainer(row) is >= 0 and var index) Stripe(list, row, index);
     }
 
     /// On the row template's root (a Grid), because the stock ListViewItem never paints its own Background. The stripe is

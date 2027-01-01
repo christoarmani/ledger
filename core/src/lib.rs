@@ -10,6 +10,7 @@ pub mod payees;
 pub mod qif;
 pub mod reconcile;
 pub mod register;
+pub mod reports;
 pub mod schedules;
 pub mod search;
 pub mod statement;

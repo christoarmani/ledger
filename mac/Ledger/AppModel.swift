@@ -358,6 +358,7 @@ final class AppModel {
     static func windowKind(_ window: NSWindow?) -> String {
         let id = (window?.sheetParent ?? window)?.identifier?.rawValue ?? ""
         if id.hasPrefix("manage") { return "manage" }
+        if id.hasPrefix("reports") { return "reports" }
         if id.hasPrefix("reconcile") { return "reconcile" }
         if id.hasPrefix("statement") { return "statement" }
         if id.contains("Settings") { return "settings" }

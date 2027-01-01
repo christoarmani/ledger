@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using uniffi.ledger_core;
 
 namespace LedgerKit;
@@ -29,6 +30,13 @@ public static class Format
         LedgerCoreMethods.ParseDate(text, Iso(today), DateStyle == DateStyle.YearFirst) is { } iso
             ? DateOnly.ParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
 
+    /// A core message as shown: the date in "(entry dated 2026-12-08)" follows Settings → Date format, the rest stays (W6-43;
+    /// the Mac's `AppModel.message`).
+    public static string Message(Exception e) => Message(e.Message);
+
+    internal static string Message(string text) =>
+        Regex.Replace(text, @"(?<=\(entry dated )\d{4}-\d\d-\d\d(?=\))", m => DateOnly.TryParseExact(m.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? Date(d) : m.Value);
+
     /// Today on this PC.
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
@@ -49,4 +57,12 @@ public static class Format
     /// A date for a date field: "11/30/2026", or as chosen.
     public static string Date(DateOnly date) =>
         date.ToString(DateStyle switch { DateStyle.Padded => "MM/dd/yyyy", DateStyle.YearFirst => "yyyy/MM/dd", _ => "M/d/yyyy" }, CultureInfo.InvariantCulture);
+}
+
+/// What the register calls money out and money in. A credit card has charges and payments, everything else payments and
+/// deposits (W6-37, Chris 2026-12-24; the Mac's `AmountNames`).
+internal sealed record AmountNames(string Out, string In)
+{
+    static readonly AmountNames Bank = new("Payment", "Deposit"), Card = new("Charge", "Payment");
+    internal static AmountNames Of(AccountKind? kind) => kind == AccountKind.Credit ? Card : Bank;
 }

@@ -12,7 +12,8 @@ namespace Ledger;
 /// (Chris, 2026-12-02). Every dialog in the app is one of these.
 partial class Dialog : ContentDialog
 {
-    internal static bool IsOpen { get; private set; }
+    static Dialog? _open;
+    internal static bool IsOpen => _open is not null;
     /// Where the open one is, so a click refused because of it can bring its window forward.
     internal static XamlRoot? OpenIn { get; private set; }
 
@@ -45,10 +46,21 @@ partial class Dialog : ContentDialog
     public new async Task<ContentDialogResult> ShowAsync()
     {
         if (IsOpen) return ContentDialogResult.None;
-        IsOpen = true;
+        _open = this;
         OpenIn = XamlRoot;
+        RequestedTheme = Look.Theme; // a dialog doesn't take its window's
         try { return await base.ShowAsync(); }
-        finally { IsOpen = false; OpenIn = null; }
+        finally { if (_open == this) (_open, OpenIn) = (null, null); }
+    }
+
+    /// Settings > Appearance changed while a dialog is open in another window.
+    internal static void FollowLook() { if (_open is { } d) d.RequestedTheme = Look.Theme; }
+
+    /// The window at `root` has closed. A dialog still open in it never answers, so without this every later dialog would be
+    /// refused and the main window couldn't be closed.
+    internal static void WindowClosed(XamlRoot? root)
+    {
+        if (root is not null && OpenIn == root) (_open, OpenIn) = (null, null);
     }
 
     protected override void OnApplyTemplate()
@@ -95,16 +107,16 @@ static class Notice
     internal static void Attach(Window window, InfoBar bar, Action<Action> resize)
     {
         _bars[bar] = resize;
-        window.Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) _active = bar; };
+        window.WhenActivated(active => { if (active) _active = bar; });
         // The last window to close leaves no bar to move to; the app is closing then.
-        window.Closed += (_, _) =>
+        window.WhenClosed(() =>
         {
             _bars.Remove(bar);
             if (_active == bar) _active = null;
             if (_bar != bar) return;
             _timer.Stop();
             if (_bars.Keys.FirstOrDefault() is { } left) (_bar, _resize) = (left, _bars[left]);
-        };
+        });
         bar.PointerEntered += (_, _) => _mouseIn = true;
         bar.PointerExited += (_, _) => _mouseIn = false;
         bar.Closed += (_, _) => { if (bar == _bar) { _timer.Stop(); _mouseIn = false; } };
@@ -177,9 +189,28 @@ static class Dialogs
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 
+    /// Enters every schedule due up to `today`. Going back more than a year it asks first, unless that many were already
+    /// `confirmed` (W6-16; the Mac's `runDueSchedules`). `asking` runs before the question. Not Now, or a dialog already
+    /// open, enters nothing; the next launch or day asks again.
+    public static async Task EnterDueSchedules(XamlRoot root, LedgerFile file, DateOnly today, ulong confirmed = 0, Action? asking = null)
+    {
+        try
+        {
+            if (file.LongCatchUp(Format.Iso(today)) is var n && n > confirmed)
+            {
+                asking?.Invoke();
+                var (title, text) = Entries.LongCatchUpQuestion(n, today);
+                var d = new Dialog(root, title, "Enter Them") { Content = Text(text), CloseButtonText = "Not Now", DefaultButton = ContentDialogButton.Close };
+                if (await d.ShowAsync() != ContentDialogResult.Primary) return;
+            }
+            file.RunDueSchedules(Format.Iso(today));
+        }
+        catch (LedgerException e) { await Error(root, "Couldn't enter the due schedules", e); }
+    }
+
     /// `failed` says what didn't work ("Couldn't restore"); the text is the core's own message.
     public static Task Error(XamlRoot root, string failed, Exception e) => Message(root, failed,
-        e is LedgerException.TooNew ? "This file was made by a newer version of Ledger. Update Ledger, then open it again." : e.Message);
+        e is LedgerException.TooNew ? "This file was made by a newer version of Ledger. Update Ledger, then open it again." : Format.Message(e));
 
     /// Shows `content` with `ok` and `no`; returns true on `ok`.
     public static async Task<bool> Ask(XamlRoot root, string title, UIElement content, string ok, string no = "Cancel")
@@ -226,7 +257,7 @@ static class Dialogs
         d.PrimaryButtonClick += (_, e) =>
         {
             try { d.Error.Text = save() ?? ""; }
-            catch (LedgerException ex) { d.Error.Text = ex.Message; }
+            catch (LedgerException ex) { d.Error.Text = Format.Message(ex); }
             e.Cancel = d.Error.Text.Length > 0;
         };
         return d;

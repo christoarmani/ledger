@@ -15,5 +15,5 @@ static class TextStyles
 
     /// A style or brush from the app's resources by name.
     internal static Style Get(string key) => (Style)Application.Current.Resources[key];
-    internal static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    internal static Brush Brush(string key) => (Brush)(Look.Colours is { } c && c.TryGetValue(key, out var b) ? b : Application.Current.Resources[key]);
 }

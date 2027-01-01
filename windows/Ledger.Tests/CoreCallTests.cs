@@ -70,6 +70,64 @@ public class CoreCallTests : IDisposable
         Assert.NotEqual(PayeeMatch.Known, _f.PreviewStatement(_visa, Csv("dec2.csv", "12/10/2026,NEW SHOP 77,5.00")).Lines[0].Matched);
     }
 
+    /// W6-14: a charge typed by hand is marked, the closer of two equal ones only. Left out, it isn't entered again, and the
+    /// same statement later skips it.
+    [Fact]
+    public void StatementLineAlreadyInRegister()
+    {
+        Add(_visa, "2026-12-20", "Coffee Bar", _food, -525);
+        var csv = Csv("dec.csv", "12/22/2026,COFFEE BAR 123 SMALLTOWN MI,5.25", "12/23/2026,CORNER CAFE 9,5.25");
+
+        var lines = _f.PreviewStatement(_visa, csv).Lines;
+        var coffee = lines.Single(l => l.BankName.StartsWith("COFFEE"));
+        var cafe = lines.Single(l => l.BankName.StartsWith("CORNER"));
+        Assert.Equal((true, false), (coffee.InRegister, cafe.InRegister));
+
+        Assert.Equal(1u, _f.AddStatementExcept(_visa, [cafe with { Payee = "Corner Cafe", CategoryId = _food }], [coffee]));
+        Assert.Equal(-1050L, _f.EndingBalance(_visa));
+        var again = _f.PreviewStatement(_visa, csv);
+        Assert.Equal((0, 2u), (again.Lines.Length, again.DuplicatesSkipped));
+    }
+
+    /// W6-20: a file that is mostly refunds comes with a mark to ask about; one refund among few lines doesn't.
+    [Fact]
+    public void StatementMostlyRefunds()
+    {
+        var refunds = _f.PreviewStatementAsking(_visa, Csv("refunds.csv", "12/01/2026,STORE A,-5.00", "12/02/2026,STORE B,-6.00", "12/03/2026,STORE C,-7.00"));
+        Assert.True(refunds.MostlyRefunds);
+        Assert.Equal([500L, 600L, 700L], refunds.Lines.Select(l => l.AmountCents));
+        Assert.False(_f.PreviewStatementAsking(_visa, Csv("one.csv", "12/01/2026,STORE A,-5.00")).MostlyRefunds);
+    }
+
+    /// W6-34: Ctrl+Z in an empty new row undoes a deleted entry and no other change; it is told apart by its name.
+    [Fact]
+    public void UndoNamesADeletedEntry()
+    {
+        var id = Add(_chk, "2026-12-01", "Corner Market", _food, -500);
+        Assert.NotEqual(LedgerKit.Entries.DeletedEntry, _f.UndoLabel());
+        _f.DeleteTransaction(id, false);
+        Assert.Equal(LedgerKit.Entries.DeletedEntry, _f.UndoLabel());
+        _f.Undo();
+        Assert.Single(_f.RegisterLines(_chk));
+        Assert.NotEqual(LedgerKit.Entries.DeletedEntry, _f.UndoLabel());
+    }
+
+    /// W6-17: saving a row with the R taken off is refused until allowed, so the register asks once, at Save. A memo alone
+    /// saves without a question.
+    [Fact]
+    public void TakingTheROffIsAskedAtSave()
+    {
+        var id = Add(_chk, "2026-12-01", "Corner Market", _food, -500);
+        _f.SetCleared(id, Cleared.Reconciled);
+        TxnInput Row(string memo, Cleared cleared) => new(_chk, "2026-12-01", "", "Corner Market", memo, cleared, [new SplitInput(_food, null, -500, "")]);
+
+        _f.EditTransaction(id, Row("lunch", Cleared.Reconciled), false);
+        Assert.Throws<LedgerException.Reconciled>(() => _f.EditTransaction(id, Row("lunch", Cleared.None), false));
+        Assert.Equal(Cleared.Reconciled, _f.Transaction(id).Cleared);
+        _f.EditTransaction(id, Row("lunch", Cleared.None), true);
+        Assert.Equal(Cleared.None, _f.Transaction(id).Cleared);
+    }
+
     /// Weekly bars: each entry falls in one week's bar, the bars are in order, and they add up to the period's totals.
     [Fact]
     public void WeeklyBars()
@@ -87,6 +145,18 @@ public class CoreCallTests : IDisposable
         // The two Corner Market entries are two weeks apart, so in different bars.
         Assert.Equal(2, weeks.Count(w => w.ExpenseCents != 0));
         Assert.Equal(_f.IncomeExpenseByMonth("2026-11-01", "2026-11-30", []).Single().IncomeCents, weeks.Sum(w => w.IncomeCents));
+    }
+
+    /// W6-36: Top spending payees' "X of Y". A payee with more refunded than spent is in neither, so X is never above Y.
+    [Fact]
+    public void PayeesTotalLeavesRefundsOut()
+    {
+        Add(_chk, "2026-11-02", "Store A", _food, -10000);
+        Add(_chk, "2026-11-04", "Store B", _food, 5000);
+
+        Assert.Equal([("Store A", 10000L)], _f.TopPayees("2026-11-01", "2026-11-30", [], 10).Select(p => (p.Payee, p.Cents)));
+        Assert.Equal(10000L, _f.PayeesTotal("2026-11-01", "2026-11-30", []));
+        Assert.Equal(5000L, _f.SpendingByCategory("2026-11-01", "2026-11-30", []).Sum(c => c.Cents));
     }
 
     /// Balance history: assets and liabilities at each date, as the registers show them.
@@ -135,20 +205,33 @@ public class CoreCallTests : IDisposable
 /// Import Statement's rules for one line (LedgerKit.Statement).
 public class StatementRuleTests
 {
-    static ImportLine Line(PayeeMatch matched, string payee) => new("2026-12-01", "CORNER MARKET 0042", "CORNER MARKET", -1234, payee, matched, null, 1, false);
+    static ImportLine Line(PayeeMatch matched, string payee, bool inRegister = false) => new("2026-12-01", "CORNER MARKET 0042", "CORNER MARKET", -1234, payee, matched, null, 1, inRegister);
     static readonly string[] Payees = ["Corner Market", "Pizza Place"];
 
     [Fact]
     public void Status()
     {
         var suggested = Line(PayeeMatch.Suggested, "Corner Market");
-        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(suggested, " ", "Food", Payees));
-        Assert.Equal(("Needs category", true), LedgerKit.Statement.Status(suggested, "Corner Market", "", Payees));
-        Assert.Equal(("Suggested", false), LedgerKit.Statement.Status(suggested, "Corner Market", "Food", Payees));
+        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(suggested, true, " ", 7, Payees));
+        Assert.Equal(("Needs category", true), LedgerKit.Statement.Status(suggested, true, "Corner Market", null, Payees));
+        Assert.Equal(("Suggested", false), LedgerKit.Statement.Status(suggested, true, "Corner Market", 7, Payees));
         // Another existing payee, in other capitals: not new, and no longer the suggestion.
-        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, "pizza place", "Food", Payees));
-        Assert.Equal(("New payee", false), LedgerKit.Statement.Status(suggested, "New Shop", "Food", Payees));
-        Assert.Equal(("", false), LedgerKit.Statement.Status(Line(PayeeMatch.Known, "Corner Market"), "Corner Market", "Food", Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, true, "pizza place", 7, Payees));
+        Assert.Equal(("New payee", false), LedgerKit.Statement.Status(suggested, true, "New Shop", 7, Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(Line(PayeeMatch.Known, "Corner Market"), true, "Corner Market", 7, Payees));
+        // Not ticked: nothing is needed, and only a line already in the register says why. Ticked, it is like any other.
+        var typed = Line(PayeeMatch.New, "", inRegister: true);
+        Assert.Equal(("Already in register", false), LedgerKit.Statement.Status(typed, false, "", null, Payees));
+        Assert.Equal(("Needs payee", true), LedgerKit.Statement.Status(typed, true, "", null, Payees));
+        Assert.Equal(("", false), LedgerKit.Statement.Status(suggested, false, "", null, Payees));
+    }
+
+    [Fact]
+    public void ATransferOrAnUnknownNameIsNoCategory()
+    {
+        CategoryRow Row(long id, string name, string kind) => new(id, null, name, name, kind, "", false, 1);
+        var names = new LedgerKit.Names([Row(7, "Food", "expense"), Row(8, "[Checking]", "transfer")]);
+        Assert.Equal([null, null, null, null, 7L], new[] { "", "[Checking]", " [checking]", "Nope", " food " }.Select(t => LedgerKit.Statement.Category(names, t)));
     }
 
     [Fact]
@@ -157,9 +240,10 @@ public class StatementRuleTests
         Assert.True(LedgerKit.Statement.Answered(Line(PayeeMatch.Known, "Corner Market"), "Food"));
         Assert.False(LedgerKit.Statement.Answered(Line(PayeeMatch.Known, "Corner Market"), " "));
         Assert.False(LedgerKit.Statement.Answered(Line(PayeeMatch.Suggested, "Corner Market"), "Food"));
+        Assert.True(LedgerKit.Statement.Answered(Line(PayeeMatch.New, "", inRegister: true), "")); // starts unticked
         Assert.False(LedgerKit.Statement.CanAdd([]));
-        Assert.False(LedgerKit.Statement.CanAdd([("Corner Market", "Food"), ("New Shop", "")]));
-        Assert.True(LedgerKit.Statement.CanAdd([("Corner Market", "Food"), ("New Shop", "Food")]));
+        Assert.False(LedgerKit.Statement.CanAdd([("Corner Market", 7), ("New Shop", null)]));
+        Assert.True(LedgerKit.Statement.CanAdd([("Corner Market", 7), ("New Shop", 7)]));
         Assert.Equal(["Add", "Add 1 Entry", "Add 2 Entries"], new[] { 0, 1, 2 }.Select(LedgerKit.Statement.AddLabel));
     }
 }

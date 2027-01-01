@@ -74,13 +74,29 @@ sealed partial class ImportCheckDialog : Dialog
             TextWrapping = TextWrapping.Wrap,
         }, 0);
         Add(new ScrollViewer { Content = table, MaxHeight = 400 }, 1);
+        var notes = new StackPanel { Spacing = 12 };
+        // Shut at first: most are harmless, but an amount that couldn't be read came in as 0.00 (W6-13).
+        if (report.Warnings.Length > 0)
+            notes.Children.Add(new Expander
+            {
+                Header = $"{Format.Count(report.Warnings.Length, "line", "lines")} in the file to check",
+                Content = new ScrollViewer
+                {
+                    Content = new TextBlock { Text = string.Join("\n", report.Warnings), Style = TextStyles.Secondary, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                    MaxHeight = 100,
+                    Padding = new Thickness(0, 0, 16, 0),
+                },
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            });
         if (report.SkippedAccounts.Length > 0)
-            Add(new TextBlock
+            notes.Children.Add(new TextBlock
             {
                 Text = "Not imported: " + string.Join(", ", report.SkippedAccounts.Select(s => $"{s.Name} ({s.QifType})")),
                 Style = TextStyles.Secondary,
                 TextWrapping = TextWrapping.Wrap,
-            }, 2);
+            });
+        Add(notes, 2);
         Add(_count, 3);
         _balances = panel;
         _closedPage = ClosedPage(report);

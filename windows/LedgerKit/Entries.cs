@@ -20,26 +20,41 @@ internal static class Entries
     internal static ulong? MissedEntries(ScheduleInput s, string today) =>
         LedgerCoreMethods.ScheduleCatchUpCount(s, today) is var n && n > (ulong)s.Lines.Length ? n : null;
 
+    /// The question before catching up schedules that go back more than a year (W6-16, Chris 2026-12-22): the PC's date may be
+    /// wrong. `n` is the core's LongCatchUp.
+    internal static (string Title, string Text) LongCatchUpQuestion(ulong n, DateOnly today) => (
+        $"Enter {Format.Count((long)n, "scheduled entry", "scheduled entries")}?",
+        $"Your computer’s date is {Format.Month(today, "MMMM d, yyyy")}. If that’s wrong, correct it first and open Ledger again.");
+
     // ---- The edit row ----
+
+    /// The core's name for deleting an entry, as Undo gives it (the Mac's `AppModel.deletedEntry`).
+    internal const string DeletedEntry = "Delete Entry";
 
     /// The field a problem with a register entry is in.
     internal enum Field { Date, Payment, Deposit, Category }
 
-    /// The edit row's fields as typed.
-    internal sealed record Typed(string Date, string Chk, string Payee, string Payment, string Deposit, string Category, string Memo, Cleared Cleared);
+    /// The edit row's fields as typed. `LineMemo` is the memo of an unsplit entry's one line, which the row doesn't show.
+    internal sealed record Typed(string Date, string Chk, string Payee, string Payment, string Deposit, string Category, string Memo, Cleared Cleared, string LineMemo = "");
+
+    /// The one line's memo to save. Only the split editor shows it, and exports and search prefer it: a new Memo on the row
+    /// replaces it, unless it was changed as well (the Mac's `RegisterState.input`).
+    internal static string LineMemo(string memo, string line, string savedMemo, string savedLine) =>
+        memo != savedMemo && line == savedLine ? "" : line;
 
     internal const string AmountHint = "Enter the amount as a number, like 12.50.";
 
     /// The core input for a register entry, or null with `problem` saying what's wrong and in which field. `kept` is a split
-    /// entry's lines: the split editor changes those, and here only the other fields count.
-    internal static TxnInput? Input(long accountId, Typed t, SplitInput[]? kept, Names names, DateOnly today, out (string Text, Field Where)? problem)
+    /// entry's lines: the split editor changes those, and here only the other fields count. `amounts` is what the account
+    /// calls its two amounts.
+    internal static TxnInput? Input(long accountId, Typed t, SplitInput[]? kept, Names names, AmountNames amounts, DateOnly today, out (string Text, Field Where)? problem)
     {
-        var input = Make(accountId, t, kept, names, today, out var wrong);
+        var input = Make(accountId, t, kept, names, amounts, today, out var wrong);
         problem = wrong;
         return input;
     }
 
-    static TxnInput? Make(long accountId, Typed t, SplitInput[]? kept, Names names, DateOnly today, out (string, Field)? problem)
+    static TxnInput? Make(long accountId, Typed t, SplitInput[]? kept, Names names, AmountNames amounts, DateOnly today, out (string, Field)? problem)
     {
         problem = null;
         if (Format.ParseDate(t.Date, today) is not { } date) problem = ($"Enter the date as {Format.DateHint}.", Field.Date);
@@ -47,12 +62,12 @@ internal static class Entries
         else if (Amount(t.Deposit) is not { } dep) problem = (AmountHint, Field.Deposit);
         // 0.00 is fine when typed. A split entry's amount comes from its lines.
         else if (kept is null && t.Payment.Trim().Length == 0 && t.Deposit.Trim().Length == 0)
-            problem = ("Enter a payment or deposit amount. Use 0.00 for an entry with no amount.", Field.Payment);
+            problem = ($"Enter a {amounts.Out.ToLowerInvariant()} or {amounts.In.ToLowerInvariant()} amount. Use 0.00 for an entry with no amount.", Field.Payment);
         else if (kept is not null)
             return new TxnInput(accountId, Format.Iso(date), t.Chk.Trim(), t.Payee.Trim(), t.Memo, t.Cleared, kept);
         else if (names.Parse(t.Category, out var wrong) is not { } ids) problem = (wrong!, Field.Category);
         else
-            return new TxnInput(accountId, Format.Iso(date), t.Chk.Trim(), t.Payee.Trim(), t.Memo, t.Cleared, [new SplitInput(ids.Category, ids.Transfer, dep - pay, "")]);
+            return new TxnInput(accountId, Format.Iso(date), t.Chk.Trim(), t.Payee.Trim(), t.Memo, t.Cleared, [new SplitInput(ids.Category, ids.Transfer, dep - pay, t.LineMemo)]);
         return null;
     }
 

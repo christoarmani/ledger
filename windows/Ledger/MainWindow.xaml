@@ -17,6 +17,7 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="NewAccountItem" Text="New Account…" Click="NewAccount_Click" />
                 <MenuFlyoutItem x:Name="MoveAccountsItem" Text="Move Accounts…" Click="MoveAccounts_Click" />
+                <MenuFlyoutItem x:Name="CloseFileItem" Text="Close File" Click="CloseFile_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="BackUpItem" Text="Back Up Now…" Click="BackUp_Click" />
                 <MenuFlyoutItem x:Name="RestoreItem" Text="Restore…" Click="Restore_Click" />
@@ -39,14 +40,32 @@
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
                 <!-- Also in Settings > Display; each shows what the other changed. -->
+                <ToggleMenuFlyoutItem x:Name="GreenItem" Text="Show Deposits in Green" Click="ShowGreen_Click" />
                 <ToggleMenuFlyoutItem x:Name="ReconciledItem" Text="Show Reconciled Dates in Sidebar" Click="ShowReconciled_Click" />
                 <ToggleMenuFlyoutItem x:Name="ClosedItem" Text="Show Closed Accounts" Click="ShowClosed_Click" />
+            </MenuBarItem>
+            <!-- The account on screen, as in its right-click menu; then the buttons of its Reconcile window, while it is open.
+                 Tab goes back and forth between that window's two lists, so the keyboard needs them here. -->
+            <MenuBarItem Title="Account">
+                <MenuFlyoutItem x:Name="EditAccountItem" Text="Edit Account…" Click="EditShown_Click" />
+                <MenuFlyoutItem x:Name="CloseAccountItem" Text="Close Account" Click="CloseShown_Click" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem x:Name="MarkAllItem" Text="Mark All" Tag="mark" Click="Reconcile_Click" />
+                <MenuFlyoutItem x:Name="StatementDetailsItem" Text="Statement Details…" Tag="details" Click="Reconcile_Click" />
+                <MenuFlyoutItem x:Name="FinishLaterItem" Text="Finish Reconcile Later" Tag="later" Click="Reconcile_Click" />
+                <MenuFlyoutItem x:Name="CancelReconcileItem" Text="Cancel Reconcile" Tag="cancel" Click="Reconcile_Click" />
             </MenuBarItem>
             <MenuBarItem Title="Manage">
                 <MenuFlyoutItem x:Name="ManageScheduledItem" Text="Scheduled" Tag="scheduled" Click="Manage_Click" />
                 <MenuFlyoutItem x:Name="ManagePayeesItem" Text="Payees" Tag="payees" Click="Manage_Click" />
                 <MenuFlyoutItem x:Name="ManageCategoriesItem" Text="Categories" Tag="categories" Click="Manage_Click" />
+                <MenuFlyoutSeparator />
+                <!-- The row selected in the Manage window, as in its right-click menu. -->
+                <MenuFlyoutItem x:Name="MergePayeeItem" Text="Merge/Rename Payee…" Click="MergePayee_Click" />
+                <MenuFlyoutItem x:Name="HideCategoryItem" Text="Hide Category" Click="HideCategory_Click" />
             </MenuBarItem>
+            <!-- Filled from ReportsWindow.Pages, the list its own sidebar shows. -->
+            <MenuBarItem x:Name="ReportsMenu" Title="Reports" />
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem x:Name="CheckUpdatesItem" Text="Check for Updates…" Click="CheckUpdates_Click" />
                 <MenuFlyoutItem Text="About Ledger" Click="About_Click" />

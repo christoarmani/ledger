@@ -7,6 +7,9 @@ public enum TextSize { Small, Medium, Large }
 /// 1/4/2027, 01/04/2027 or 2027/01/04.
 public enum DateStyle { Short, Padded, YearFirst }
 
+/// Follow Windows, or always light or dark (as on the Mac).
+public enum Appearance { System, Light, Dark }
+
 /// The sidebar is 220, 260 or 290 pixels wide. Wide fits Dad's longest account name, 3 characters past Normal (Chris, 2026-12-16).
 public enum SidebarWidth { Narrow, Normal, Wide }
 
@@ -18,6 +21,7 @@ public sealed record WindowPlace(int X, int Y, int Width, int Height, bool Maxim
 public sealed class Prefs
 {
     public string? LastFile { get; set; }
+    public Appearance Appearance { get; set; } = Appearance.System;
     public TextSize TextSize { get; set; } = TextSize.Medium;
     public DateStyle DateStyle { get; set; } = DateStyle.Short;
     public bool ShowClosedAccounts { get; set; }
@@ -25,8 +29,10 @@ public sealed class Prefs
     public bool ShowReconciledDates { get; set; } = true;
     /// Deposits in green, as in Quicken and on the Mac (Chris, 2026-12-04).
     public bool GreenDeposits { get; set; } = true;
+    /// Look for an update at each launch (as on the Mac). Off, Ledger asks only when told to.
+    public bool CheckForUpdates { get; set; } = true;
     /// A calendar button beside each date box (Dad, 2026-12-15).
-    public bool CalendarButtons { get; set; } = true;
+    public bool CalendarButtons { get; set; }
     public SidebarWidth SidebarWidth { get; set; } = SidebarWidth.Normal;
     public WindowPlace? Window { get; set; }
     /// The Manage window (Scheduled, Payees, Categories).
@@ -34,6 +40,14 @@ public sealed class Prefs
     /// The last Reconcile window closed, for the next one (Chris, 2026-12-06).
     public WindowPlace? ReconcileWindow { get; set; }
     public WindowPlace? StatementWindow { get; set; }
+    /// The Reports window, and Itemized Categories' last category (0 = none), kept so it reopens on it, as on the Mac.
+    public WindowPlace? ReportsWindow { get; set; }
+    public long ReportsCategory { get; set; }
+    /// Each report's own menus by "report.menu" ("transactions.dates": "LastYear"), and the days of the Dates menu's Custom,
+    /// which all reports share (YYYY-MM-DD; none until one is typed). The accounts picked aren't kept.
+    public Dictionary<string, string> ReportMenus { get; set; } = [];
+    public string? ReportsFrom { get; set; }
+    public string? ReportsTo { get; set; }
     /// Manage: the Hidden section of Categories and the Paused section of Scheduled are open (Chris, 2026-12-04).
     public bool HiddenCategoriesOpen { get; set; } = true;
     public bool PausedSchedulesOpen { get; set; } = true;

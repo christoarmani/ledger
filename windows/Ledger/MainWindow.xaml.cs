@@ -43,8 +43,11 @@ public sealed partial class MainWindow : Window
         Nav.PreviewKeyDown += Nav_PreviewKeyDown;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+        Look.Apply(this);
         AppWindow.SetIcon(ExtraWindow.Icon);
+        const uint getIcon = 0x7F; // WM_GETICON
+        const nint big = 1; // ICON_BIG
+        ExtraWindow.SharedIcon = Microsoft.UI.Win32Interop.GetIconIdFromIcon(SendMessage(WinRT.Interop.WindowNative.GetWindowHandle(this), getIcon, big, 0));
         Bar.IconSource = ExtraWindow.IconSource();
         PlaceWindow();
         Cols.Use(Prefs.TextSize);
@@ -78,6 +81,8 @@ public sealed partial class MainWindow : Window
             if (Named(Nav, "MenuItemsHost") is { } items) items.Margin = new Thickness(0, 0, 0, 8);
         };
 
+        foreach (var p in ReportsWindow.Pages) ReportsMenu.Items.Add(MenuItem(p.Title, () => OpenReports(p.Key)));
+
         // Schedules and the daily backup also run when the date changes while the app is open.
         _dateTimer = DispatcherQueue.CreateTimer();
         _dateTimer.Interval = TimeSpan.FromMinutes(1);
@@ -101,6 +106,7 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) =>
         {
             _isActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (_isActive) UpdateMenus(); // Account and Manage follow what is open and selected in the other windows
             if (!_isActive || !_readOnActivate) return;
             _readOnActivate = false;
             if (_pageIsOld && !Dialog.IsOpen && Main.Content is not AccountView { IsChanged: true }) Refresh();
@@ -143,12 +149,25 @@ public sealed partial class MainWindow : Window
             root.Loaded += (_, _) => loaded.TrySetResult();
             await loaded.Task;
         }
-        _ = CheckForUpdate(asked: false);
+        if (Prefs.CheckForUpdates) _ = CheckForUpdate(asked: false);
         if (Prefs.LastFile is not { } last) { ShowWelcome(null); return; }
-        if (!File.Exists(last)) { ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file."); return; }
-        try { await Use(LedgerFile.Open(last)); }
+        UpdateMenus(); // no file yet
+        _opening = true;
+        try
+        {
+            // Off the screen thread, as Import is: a sleeping network drive can take a minute to answer. Nothing else has the
+            // file until it is open.
+            var file = await Dialogs.Wait(Root, $"Opening {Path.GetFileName(last)}…", () => File.Exists(last) ? LedgerFile.Open(last) : null);
+            _opening = false;
+            if (file is null) ShowWelcome($"Couldn't find {last}. Open it from its new place, or create a new file.");
+            else await Use(file);
+        }
         catch (LedgerException e) { ShowWelcome($"{Path.GetFileName(last)}: {e.Message}"); }
+        finally { _opening = false; }
     }
+
+    /// The last file is being opened at launch. The window can't be closed meanwhile.
+    bool _opening;
 
     /// Keeps the window big enough for the sidebar and every page at the current text size. AppWindow sizes are in
     /// physical pixels and include the frame. Never more than the screen has room for.
@@ -248,7 +267,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileSavePicker(AppWindow.Id)
         {
             SuggestedFolder = folder,
-            SuggestedFileName = Environment.UserName,
+            SuggestedFileName = NewFile.FreeName(Environment.UserName, folder),
             DefaultFileExtension = ".ldg",
             Title = title,
             CommitButtonText = button,
@@ -263,7 +282,7 @@ public sealed partial class MainWindow : Window
             try { Directory.Delete(folder); }
             catch (IOException) { } // only tidying up
         }
-        if (result is null) return null;
+        if (result is null || QuestionOpen()) return null; // opened in another window while the picker was up
         if (!await SyncedFolderOk(result.Path, $"{button} Anyway")) return null;
         if (File.Exists(result.Path))
         {
@@ -289,7 +308,7 @@ public sealed partial class MainWindow : Window
     {
         var picker = new FileOpenPicker(AppWindow.Id) { Title = "Choose the Quicken Export (QIF)", CommitButtonText = "Choose" };
         picker.FileTypeFilter.Add(".qif");
-        if (await picker.PickSingleFileAsync() is not { } qif) return;
+        if (await picker.PickSingleFileAsync() is not { } qif || QuestionOpen()) return;
         if (await PickNewFile("Save Your New Ledger File", "Save") is not { } path) return;
         ImportResult imported;
         try { imported = await Dialogs.Wait(Root, "Importing…", () => LedgerCoreMethods.ImportQif(qif.Path, path, null, Format.Iso(Format.Today))); }
@@ -317,12 +336,25 @@ public sealed partial class MainWindow : Window
         var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = "Open" };
         picker.FileTypeFilter.Add(".ldg");
         if (await picker.PickSingleFileAsync() is not { } result) return;
-        if (IsOpenFile(result.Path)) return;
+        // Asked again: the picker holds only this window, so a dialog may have been opened in Manage meanwhile. Opening the file
+        // would close Manage, and what was typed in it, without asking.
+        if (QuestionOpen() || IsOpenFile(result.Path)) return;
         if (!await SyncedFolderOk(result.Path, "Open Anyway")) return;
         // Asked once a file is picked, so cancelling the picker leaves a half-typed entry and Import Statement windows alone.
         if (!await MayCloseFile()) return;
         try { await Use(LedgerFile.Open(result.Path)); }
         catch (LedgerException ex) { await Dialogs.Error(Root, "Couldn't open this file", ex); }
+    }
+
+    /// Back to the welcome screen, which the next launch shows too (as on the Mac). A half-typed entry and Import Statement
+    /// lines are asked about first; Manage, Reports, Reconcile and Import Statement close with the file.
+    async void CloseFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_file is null || QuestionOpen() || !await MayCloseFile()) return;
+        Prefs.LastFile = null;
+        Prefs.Save();
+        ShowWelcome(null);
+        Notice.FileChanged(); // no Undo without a file
     }
 
     internal async void BackUp_Click(object sender, RoutedEventArgs e)
@@ -436,12 +468,8 @@ public sealed partial class MainWindow : Window
     async Task RunDailyTasks()
     {
         if (_file is null) return;
-        var today = Format.Iso(_today);
-        try
-        {
-            _file.RunDueSchedules(today);
-        }
-        catch (LedgerException e) { await Dialogs.Error(Root, "Couldn't enter the due schedules", e); }
+        // Before the question the sidebar and Dashboard are this file's, not the last one's.
+        await Dialogs.EnterDueSchedules(Root, _file, _today, asking: () => Refresh(reloadView: false));
         BackUpIfDue();
     }
 
@@ -481,7 +509,9 @@ public sealed partial class MainWindow : Window
         Notice.FileChanged();
         UpdateMenus();
         if (_file is null) return;
+        if (Main.Content is AccountView register && register.OpenFile == _file) register.FollowClr();
         if (reloadManage) _manage?.Reload();
+        _reports?.Reload();
         // Reconcile windows read the reconcile again (Undo, an edit in the register), except the one the change came from,
         // which keeps its scroll place and selection.
         foreach (var w in _reconciles.Values.ToList()) if (w != from) w.Reload(_file.Accounts().FirstOrDefault(a => a.Id == w.AccountId)?.Name);
@@ -603,9 +633,39 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(MenuItem("Edit Account…", () => EditAccount(a)));
         if (a.Kind == AccountKind.Credit && !a.Closed) menu.Items.Add(MenuItem("Import Statement…", () => ImportStatement(a.Id)));
         menu.Items.Add(MenuItem("Move Accounts…", MoveAccounts));
-        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed))));
+        menu.Items.Add(MenuItem(a.Closed ? "Reopen Account" : "Close Account", () => ToggleClosed(a)));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("New Account…", () => NewAccount_Click(this, new RoutedEventArgs())));
+    }
+
+    void ToggleClosed(Account a) => Mutate(a.Closed ? "Couldn't reopen the account" : "Couldn't close the account", f => f.SetAccountClosed(a.Id, !a.Closed));
+
+    /// The account whose register is on screen: what the Account menu acts on.
+    Account? ShownAccount() => Main.Content is AccountView v ? _file?.Accounts().FirstOrDefault(a => a.Id == v.AccountId) : null;
+
+    void EditShown_Click(object sender, RoutedEventArgs e) { if (!QuestionOpen() && ShownAccount() is { } a) EditAccount(a); }
+    void CloseShown_Click(object sender, RoutedEventArgs e) { if (!QuestionOpen() && ShownAccount() is { } a) ToggleClosed(a); }
+
+    /// The Reconcile window of the account on screen comes forward and does what its own button does.
+    void Reconcile_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || ShownAccount() is not { } a || !_reconciles.TryGetValue(a.Id, out var w)) return;
+        w.BringToFront();
+        w.Press((string)((FrameworkElement)sender).Tag);
+    }
+
+    void MergePayee_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || _manage is not { } m) return;
+        m.BringToFront();
+        m.MergePayee();
+    }
+
+    void HideCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (QuestionOpen() || _manage is not { } m) return;
+        m.BringToFront();
+        m.ToggleHidden();
     }
 
     static MenuFlyoutItem MenuItem(string text, Action click)
@@ -647,7 +707,7 @@ public sealed partial class MainWindow : Window
         {
             _manage = new ManageWindow(file, ManageChanged, () => Undo_Click(this, new RoutedEventArgs()), GoToFromManage, Root.RasterizationScale);
             var opened = _manage;
-            opened.Closed += (_, _) => { if (_manage == opened) _manage = null; };
+            opened.WhenClosed(() => { if (_manage == opened) _manage = null; });
         }
         _manage.Open(page);
     }
@@ -657,10 +717,31 @@ public sealed partial class MainWindow : Window
         var m = _manage;
         _manage = null;
         m?.Close();
+        var r = _reports;
+        _reports = null;
+        r?.Close();
         foreach (var w in _reconciles.Values.ToList()) w.Close();
         _reconciles.Clear();
         foreach (var w in _statements.Values.ToList()) w.Close();
         _statements.Clear();
+    }
+
+    // ---- Reports window ----
+
+    ReportsWindow? _reports;
+
+    /// From the Reports menu: the one Reports window, at a report. It closes with the file, like Manage.
+    /// The one Reports window, at a page.
+    void OpenReports(string page)
+    {
+        if (_file is not { } file) return;
+        if (_reports is null)
+        {
+            _reports = new ReportsWindow(file, () => Undo_Click(this, new RoutedEventArgs()), Root.RasterizationScale);
+            var opened = _reports;
+            opened.WhenClosed(() => { if (_reports == opened) _reports = null; });
+        }
+        _reports.Open(page);
     }
 
     // ---- Import Statement windows ----
@@ -689,7 +770,7 @@ public sealed partial class MainWindow : Window
         }
         StatementWindow? made = null;
         made = new StatementWindow(file, accountId, card.Name, path, () => ReconcileChanged(null), () => Undo_Click(this, new RoutedEventArgs()), Root.RasterizationScale);
-        made.Closed += (_, _) => { if (_statements.GetValueOrDefault(accountId) == made) _statements.Remove(accountId); };
+        made.WhenClosed(() => { if (_statements.GetValueOrDefault(accountId) == made) _statements.Remove(accountId); });
         _statements[accountId] = made;
         made.BringToFront();
     }
@@ -713,7 +794,7 @@ public sealed partial class MainWindow : Window
             ReconcileWindow? made = null;
             made = new ReconcileWindow(file, accountId, name, () => ReconcileChanged(made), () => Undo_Click(this, new RoutedEventArgs()),
                 (id, edit) => ShowFromReconcile(accountId, id, edit), Root.RasterizationScale);
-            made.Closed += (_, _) => { if (_reconciles.GetValueOrDefault(accountId) == made) _reconciles.Remove(accountId); };
+            made.WhenClosed(() => { if (_reconciles.GetValueOrDefault(accountId) == made) _reconciles.Remove(accountId); });
             _reconciles[accountId] = w = made;
         }
         w.BringToFront();
@@ -754,10 +835,12 @@ public sealed partial class MainWindow : Window
     }
 
     /// Tab and Shift+Tab move down and up the list of pages as the arrow keys do, opening each (W3-11, Chris 2026-12-05).
-    /// Past the first or last, Tab leaves the list as usual.
+    /// Past the first or last, Tab leaves the list as usual. Enter goes to the account's register (W6-27).
     void Nav_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != Windows.System.VirtualKey.Tab || e.OriginalSource is not NavigationViewItem from) return;
+        if (e.OriginalSource is not NavigationViewItem from) return;
+        if (e.Key == Windows.System.VirtualKey.Enter && from.Tag is long account) { e.Handled = true; GoToRegister(account); return; }
+        if (e.Key != Windows.System.VirtualKey.Tab) return;
         var items = Nav.MenuItems.OfType<NavigationViewItem>().ToList();
         var at = items.IndexOf(from);
         if (at < 0) return;
@@ -774,6 +857,20 @@ public sealed partial class MainWindow : Window
             void Back(object s, RoutedEventArgs a) { page.Loaded -= Back; DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => item.Focus(FocusState.Keyboard)); }
             page.Loaded += Back;
         }
+    }
+
+    /// Enter on an account in the list: its register is opened, if it isn't yet, and gets the keyboard.
+    async void GoToRegister(long accountId)
+    {
+        if (!Equals(accountId, _shown))
+        {
+            if (!await MayLeave()) return;
+            _reselecting = true;
+            Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, accountId));
+            _reselecting = false;
+            ShowPage(accountId);
+        }
+        (Main.Content as AccountView)?.TakeKeyboard();
     }
 
     async void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -930,11 +1027,23 @@ public sealed partial class MainWindow : Window
     void UpdateMenus()
     {
         ManageScheduledItem.IsEnabled = ManagePayeesItem.IsEnabled = ManageCategoriesItem.IsEnabled = _file is not null;
-        NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
+        foreach (var item in ReportsMenu.Items) item.IsEnabled = _file is not null;
+        NewAccountItem.IsEnabled = MoveAccountsItem.IsEnabled = CloseFileItem.IsEnabled = BackUpItem.IsEnabled = RestoreItem.IsEnabled = ExportItem.IsEnabled = _file is not null;
         UndoItem.IsEnabled = _file?.CanUndo() ?? false;
         // Only with a card's register on screen.
         ImportStatementItem.IsEnabled = Main.Content is AccountView { Kind: AccountKind.Credit } view
             && _file?.Accounts().FirstOrDefault(a => a.Id == view.AccountId) is { Closed: false };
+
+        var shown = ShownAccount();
+        EditAccountItem.IsEnabled = CloseAccountItem.IsEnabled = shown is not null;
+        CloseAccountItem.Text = shown is { Closed: true } ? "Reopen Account" : "Close Account";
+        var reconcile = shown is null ? null : _reconciles.GetValueOrDefault(shown.Id);
+        MarkAllItem.IsEnabled = StatementDetailsItem.IsEnabled = FinishLaterItem.IsEnabled = CancelReconcileItem.IsEnabled = reconcile is not null;
+        MarkAllItem.Text = reconcile?.AllTicked == true ? "Unmark All" : "Mark All";
+        MergePayeeItem.IsEnabled = _manage?.HasPayee == true;
+        var hidden = _manage?.CategoryHidden;
+        HideCategoryItem.IsEnabled = hidden is not null;
+        HideCategoryItem.Text = hidden == true ? "Unhide Category" : "Hide Category";
     }
 
     /// From the menu, Ctrl+Z and the bar. It would throw away a half-typed entry, so it asks first.
@@ -957,7 +1066,7 @@ public sealed partial class MainWindow : Window
     /// False when a half-typed entry has to be asked about first; the window then closes itself unless the answer is Cancel.
     bool MayCloseNow()
     {
-        if (_importing) { BringToFront(); return false; }
+        if (_importing || _opening) { BringToFront(); return false; }
         if (QuestionOpen()) return false;
         var leave = MayCloseFile();
         if (leave.IsCompletedSuccessfully) return leave.Result;
@@ -986,8 +1095,7 @@ public sealed partial class MainWindow : Window
     bool QuestionOpen()
     {
         if (!Dialog.IsOpen) return false;
-        IEnumerable<ExtraWindow?> others = [_manage, .. _reconciles.Values, .. _statements.Values];
-        if (others.FirstOrDefault(w => w?.Content?.XamlRoot is { } r && r == Dialog.OpenIn) is { } owner) owner.BringToFront();
+        if (ExtraWindows.FirstOrDefault(w => w.Content?.XamlRoot is { } r && r == Dialog.OpenIn) is { } owner) owner.BringToFront();
         else BringToFront();
         return true;
     }
@@ -998,12 +1106,15 @@ public sealed partial class MainWindow : Window
         // All off first: checking one that was checked before, and lost it to another by a click, does nothing.
         foreach (var item in new[] { SizeSmall, SizeMedium, SizeLarge }) item.IsChecked = false;
         (Prefs.TextSize switch { TextSize.Small => SizeSmall, TextSize.Large => SizeLarge, _ => SizeMedium }).IsChecked = true;
+        GreenItem.IsChecked = Prefs.GreenDeposits;
         ReconciledItem.IsChecked = Prefs.ShowReconciledDates;
         ClosedItem.IsChecked = Prefs.ShowClosedAccounts;
         (Main.Content as SettingsView)?.ShowPrefs();
     }
 
     void TextSize_Click(object sender, RoutedEventArgs e) => SetTextSize(Enum.Parse<TextSize>((string)((FrameworkElement)sender).Tag));
+
+    void ShowGreen_Click(object sender, RoutedEventArgs e) => SetGreenDeposits(GreenItem.IsChecked);
 
     void ShowReconciled_Click(object sender, RoutedEventArgs e) => SetShowReconciled(ReconciledItem.IsChecked);
 
@@ -1023,6 +1134,19 @@ public sealed partial class MainWindow : Window
         Refresh();
     }
 
+    /// Light, dark or as Windows, at once in every open window and a dialog open in another one.
+    internal void SetAppearance(Appearance appearance)
+    {
+        if (appearance == Prefs.Appearance) return;
+        Prefs.Appearance = appearance;
+        Prefs.Save();
+        foreach (var w in ExtraWindows.Append<Window>(this)) Look.Apply(w);
+        Dialog.FollowLook();
+    }
+
+    /// Every other window that is open.
+    IEnumerable<ExtraWindow> ExtraWindows => ((IEnumerable<ExtraWindow?>)[_manage, _reports, .. _reconciles.Values, .. _statements.Values]).OfType<ExtraWindow>();
+
     static double PaneLength(SidebarWidth width) => width switch { SidebarWidth.Narrow => 220, SidebarWidth.Wide => 290, _ => 260 };
 
     internal void SetSidebarWidth(SidebarWidth width)
@@ -1041,14 +1165,17 @@ public sealed partial class MainWindow : Window
         Refresh(reloadView: false);
     }
 
-    /// Green deposits. Only Settings changes them, so the register is made again when it is next shown.
-    internal void SetRegisterLook(bool? green = null)
+    /// From the View menu the register can be on screen, perhaps with a half-typed entry, so its rows are only coloured again.
+    internal void SetGreenDeposits(bool green)
     {
-        if (green is { } g) Prefs.GreenDeposits = g;
+        Prefs.GreenDeposits = green;
         Prefs.Save();
+        ShowPrefs();
+        (Main.Content as AccountView)?.Recolour();
+        _reports?.Reload(); // its amounts are green too
     }
 
-    /// Like green deposits: the register is made again when it is next shown, and each dialog reads it when it opens.
+    /// The register is made again when it is next shown, and each dialog reads it when it opens.
     internal void SetCalendarButtons(bool show)
     {
         Prefs.CalendarButtons = show;
@@ -1072,6 +1199,7 @@ public sealed partial class MainWindow : Window
         Cols.Use(size);
         SetMinimumSize();
         _manage?.Rebuild();
+        _reports?.Rebuild();
         foreach (var w in _reconciles.Values) w.Rebuild();
         foreach (var w in _statements.Values) w.Resize();
         if (_shown is not { } tag || Main.Content is SettingsView) return;
@@ -1121,7 +1249,19 @@ public sealed partial class MainWindow : Window
     readonly Updater _updater = new();
 
     /// What Settings → About says about updates.
-    internal (string Text, bool Checking, bool Ready) UpdateState { get; private set; } = ("Ledger also checks when it starts", false, false);
+    internal (string Text, bool Checking, bool Ready) UpdateState { get; private set; } = (NotChecked, false, false);
+
+    /// Before any check has said something.
+    static string NotChecked => App.Current!.Prefs.CheckForUpdates ? "Ledger also checks when it starts" : "";
+
+    /// Settings > About: whether launch looks for an update. It counts from the next launch.
+    internal void SetCheckForUpdates(bool check)
+    {
+        var said = UpdateState.Text != NotChecked;
+        Prefs.CheckForUpdates = check;
+        Prefs.Save();
+        if (!said) ShowUpdate(NotChecked, UpdateState.Checking);
+    }
 
     void ShowUpdate(string text, bool checking = false)
     {
@@ -1165,4 +1305,7 @@ public sealed partial class MainWindow : Window
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint hwnd);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial nint SendMessage(nint hwnd, uint message, nint w, nint l);
 }
