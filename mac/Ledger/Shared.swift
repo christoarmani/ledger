@@ -65,9 +65,9 @@ extension SheetTitle where Trailing == EmptyView {
 }
 
 extension View {
-    /// Lumenor's `sheetHeader`: the header over the top of the form. On macOS 26 a sheet that scrolls gets it in a
-    /// `safeAreaBar`, so rows go under the soft scroll edge instead of showing through the title; one that fits keeps
-    /// a plain inset (in the bar, hovering lit a line along the first card's top).
+    /// Lumenor's `sheetHeader`: the header over the top of the form. On macOS 26, once rows have scrolled under it, it
+    /// is a `safeAreaBar`, so they go under the soft scroll edge instead of showing through the title. At the top it is
+    /// a plain inset: the bar draws a line under it in an inactive window, and while the pointer is over it.
     @ViewBuilder
     func sheetHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
         if #available(macOS 26.0, *) {
@@ -81,19 +81,17 @@ extension View {
 @available(macOS 26.0, *)
 private struct SheetHeaderBar<Header: View>: ViewModifier {
     let header: Header
-    @State private var fits = true
+    @State private var atTop = true
 
     func body(content: Content) -> some View {
         content.contentMargins(.top, underHeader, for: .scrollIndicators)
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .onScrollGeometryChange(for: Bool.self) { g in
-                g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom <= g.containerSize.height + 1
-            } action: { _, now in fits = now }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, now in atTop = now }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if fits { header }
+                if atTop { header }
             }
-            .safeAreaBar(edge: .top, spacing: fits ? 0 : -underHeader) {
-                if !fits { header.padding(.bottom, underHeader) }
+            .safeAreaBar(edge: .top, spacing: atTop ? 0 : -underHeader) {
+                if !atTop { header.padding(.bottom, underHeader) }
             }
     }
 }
