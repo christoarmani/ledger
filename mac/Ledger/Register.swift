@@ -237,6 +237,8 @@ struct RegisterView: View {
     @State private var guarded: Guarded?
     /// The entry the delete question is about (N14).
     @State private var deletingEntry: RegisterLine?
+    /// A category name typed on an entry that no category has, while asking whether to create it; `then` as in `save`.
+    @State private var newCategory: (name: String, then: () -> Void)?
     @State private var splitting = false
     @State private var reconciling = false
     /// Relabel's Filter: a magnifier in the toolbar opens the field in a popover (Chris, 2026-12-04), so it can sit left of the actions.
@@ -309,6 +311,19 @@ struct RegisterView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Changing it will change your reconciled balance.")
+            }
+            .confirmationDialog("There’s no category named “\(newCategory?.name ?? "")”. Create it?",
+                                isPresented: Binding(get: { newCategory != nil }, set: { if !$0 { newCategory = nil } }), presenting: newCategory) { new in
+                Button("Create Category") {
+                    guard let file = model.file else { return }
+                    do {
+                        // Money in makes it an income category; Manage can change that.
+                        _ = try file.createCategory(parentId: nil, name: new.name, income: reg.draft.payment.isEmpty && !reg.draft.deposit.isEmpty, description: "")
+                        reload(); model.changed()
+                        save(then: new.then)
+                    } catch { model.alert = AppModel.message(error) }
+                }
+                Button("Cancel", role: .cancel) { reg.fieldError = DraftError("There’s no category named \(new.name).", field: .category) }
             }
             .textControlSize()  // the toolbar stays outside it, or its circles turn into ovals
             .toolbar {
@@ -428,7 +443,8 @@ struct RegisterView: View {
             attempt(change, then: { reload(); then() })
         } catch {
             // Shown next to its field (the cursor goes there too); anything else as an alert.
-            if error.field != nil { reg.fieldError = error } else { model.alert = error.message }
+            if error.field == .category, let name = reg.unknownCategory { newCategory = (name, then) }
+            else if error.field != nil { reg.fieldError = error } else { model.alert = error.message }
         }
     }
 

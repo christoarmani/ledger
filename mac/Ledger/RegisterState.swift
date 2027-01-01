@@ -191,6 +191,14 @@ final class RegisterState {
                                  memo: draft.memo, cleared: draft.cleared, splits: splits))
     }
 
+    /// The name in the Category box when no category has it and one could be made from it (not a transfer, a split or a
+    /// subcategory): saving offers to create it, so a new file's first entry isn't sent to Manage first.
+    var unknownCategory: String? {
+        let name = draft.category.trimmingCharacters(in: .whitespaces)
+        guard draft.keptSplits == nil, !name.isEmpty, !name.hasPrefix("["), !name.contains(":"), categoryIds[name.lowercased()] == nil else { return nil }
+        return name
+    }
+
     /// The change that saves the open row; its argument is allowReconciled. Nil when there is nothing to save:
     /// Enter on an untouched new row saves nothing.
     func saving() throws(DraftError) -> ((Bool) throws -> Void)? {
